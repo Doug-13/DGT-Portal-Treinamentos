@@ -1,5 +1,7 @@
 import * as React from 'react';
 
+import ResponsaveisResumo from '../../components/fluxo/ResponsaveisResumo';
+
 import {
   ehAdministrador
 } from '../../services/DocumentoVisibilidade';
@@ -1616,7 +1618,7 @@ const DocumentoDetalhePage:
                   segueFluxo.responsaveisAtuais.length > 0
                     ? (
                       <ItemResumo titulo={`Responsável${segueFluxo.etapaAtual ? ` — ${segueFluxo.etapaAtual}` : ''}`}>
-                        {segueFluxo.responsaveisAtuais.join(' · ')}
+                        <ResponsaveisResumo grupos={segueFluxo.responsaveisAtuaisDetalhe} />
                       </ItemResumo>
                     )
                     : (

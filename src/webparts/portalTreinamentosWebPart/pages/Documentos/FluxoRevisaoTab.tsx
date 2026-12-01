@@ -54,6 +54,7 @@ import CampoAreaFluxo from
   '../../components/fluxo/CampoAreaFluxo';
 
 import PainelAssinatura from '../../components/fluxo/PainelAssinatura';
+import ResponsaveisResumo from '../../components/fluxo/ResponsaveisResumo';
 import {
   campoVisivel
 } from '../../services/fluxo/FluxoEngine';
@@ -1388,12 +1389,13 @@ const FluxoRevisaoTab: React.FC<IFluxoRevisaoTabProps> = ({
                     <div>
                       <div style={estiloRotuloCampo}>Responsável</div>
                       <div style={{ fontSize: '14px' }}>
-                        {
-                          (fluxo.responsaveisEtapaAtual.length > 0
-                            ? fluxo.responsaveisEtapaAtual
-                            : elementoAtual.responsaveis.map(item => item.descricao)
-                          ).join(' · ') || '-'
-                        }
+                        <ResponsaveisResumo
+                          grupos={
+                            fluxo.responsaveisEtapaAtualDetalhe.length > 0
+                              ? fluxo.responsaveisEtapaAtualDetalhe
+                              : elementoAtual.responsaveis.map(item => [{ texto: item.descricao }])
+                          }
+                        />
                       </div>
                     </div>
                     <div>

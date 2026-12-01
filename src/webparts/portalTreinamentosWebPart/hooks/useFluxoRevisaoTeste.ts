@@ -125,9 +125,11 @@ import {
 } from '../services/fluxo/AutorRevisaoService';
 
 import {
-  descreverResolvido,
+  descreverResolvidoPartes,
+  IParteResponsavel,
   papeisDoUsuario,
-  resolverResponsaveis
+  resolverResponsaveis,
+  textoDasPartes
 } from '../services/fluxo/ResolvedorResponsaveis';
 
 import {
@@ -252,6 +254,8 @@ export interface IUseFluxoRevisaoTeste {
 
   // Quem pode executar a etapa atual (nomes reais no Dataverse).
   responsaveisEtapaAtual: string[];
+  // Os mesmos, em partes (lista completa de nomes para "e mais N").
+  responsaveisEtapaAtualDetalhe: IParteResponsavel[][];
 
   selecionarAtor: (chave: string) => void;
   vincularProcesso: (processoId: string) => Promise<void>;
@@ -1897,7 +1901,7 @@ export const useFluxoRevisaoTeste = (
     };
 
   // Quem pode executar a etapa atual.
-  const responsaveisEtapaAtual: string[] =
+  const responsaveisEtapaAtualDetalhe: IParteResponsavel[][] =
     instancia && instancia.status !== 'concluido'
       ? (() => {
         const tarefa =
@@ -1912,9 +1916,12 @@ export const useFluxoRevisaoTeste = (
         const resolvidos =
           resolverResponsaveis(tarefa.responsaveis, dadosResponsaveis);
 
-        return resolvidos.map(item => descreverResolvido(item, vinculosUsuarios, usuariosPortal));
+        return resolvidos.map(item => descreverResolvidoPartes(item, vinculosUsuarios, usuariosPortal));
       })()
       : [];
+
+  const responsaveisEtapaAtual: string[] =
+    responsaveisEtapaAtualDetalhe.map(textoDasPartes);
 
   return {
     local,
@@ -1955,6 +1962,7 @@ export const useFluxoRevisaoTeste = (
     liberarAssinatura,
     liberarSubprocesso: liberarSubprocessoAdmin,
     responsaveisEtapaAtual,
+    responsaveisEtapaAtualDetalhe,
     selecionarAtor: (chave: string) => {
       setAtorChave(chave);
       setErrosAcao([]);

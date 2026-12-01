@@ -47,8 +47,10 @@ import {
 } from '../services/fluxo/AutorRevisaoService';
 
 import {
-  descreverResolvido,
-  resolverResponsaveis
+  descreverResolvidoPartes,
+  IParteResponsavel,
+  resolverResponsaveis,
+  textoDasPartes
 } from '../services/fluxo/ResolvedorResponsaveis';
 
 import {
@@ -111,6 +113,9 @@ export interface IRevisaoSegueFluxo {
   // Etapa atual e responsáveis (nomes reais), quando segue o fluxo.
   etapaAtual: string;
   responsaveisAtuais: string[];
+  // Os mesmos responsáveis em partes (lista completa de nomes), para
+  // as telas mostrarem "e mais N" clicável.
+  responsaveisAtuaisDetalhe: IParteResponsavel[][];
 
   // ---- Processo vinculado (sempre que possível) ----
   processoId: string;
@@ -145,6 +150,7 @@ const VAZIO: IRevisaoSegueFluxo = {
   verificando: false,
   etapaAtual: '',
   responsaveisAtuais: [],
+  responsaveisAtuaisDetalhe: [],
   processoId: '',
   processoCodigo: '',
   totalProcessos: 0,
@@ -226,7 +232,7 @@ export const useRevisaoSegueFluxo = (
 
       const descrever = async (
         responsaveis: IFluxoResponsavel[]
-      ): Promise<string[]> => {
+      ): Promise<IParteResponsavel[][]> => {
 
         if (!dataverseService || !revisaoEmAndamentoId) {
           return [];
@@ -242,7 +248,7 @@ export const useRevisaoSegueFluxo = (
         return resolverResponsaveis(
           responsaveis,
           { revisaoResponsavelId: autor, documentoAreaId: documento.areaId }
-        ).map(item => descreverResolvido(item, vinculos, usuarios));
+        ).map(item => descreverResolvidoPartes(item, vinculos, usuarios));
       };
 
       // ---------- 1) Processo vinculado ----------
@@ -377,7 +383,8 @@ export const useRevisaoSegueFluxo = (
                   fluxoVersao: instancia.fluxoVersao,
                   verificando: false,
                   etapaAtual: tarefa ? tarefa.elementoNome : '',
-                  responsaveisAtuais: responsaveis,
+                  responsaveisAtuais: responsaveis.map(textoDasPartes),
+                  responsaveisAtuaisDetalhe: responsaveis,
                   permiteEditarDocumento: permiteEditar
                 });
               }
@@ -476,7 +483,8 @@ export const useRevisaoSegueFluxo = (
                 fluxoVersao: publicada.versao,
                 verificando: false,
                 etapaAtual: primeira ? primeira.elementoNome : '',
-                responsaveisAtuais: responsaveis,
+                responsaveisAtuais: responsaveis.map(textoDasPartes),
+                responsaveisAtuaisDetalhe: responsaveis,
                 permiteEditarDocumento:
                   !!primeira &&
                   etapaPermiteEditarDocumento(
