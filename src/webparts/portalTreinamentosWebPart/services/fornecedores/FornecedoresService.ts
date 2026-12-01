@@ -85,6 +85,24 @@ import {
 } from './colaboradores';
 
 import {
+  IAcessoColaboradores,
+  IUsuarioModuloFornecedores,
+  NivelColaboradores,
+  lerNivelColaboradores
+} from './acessoColaboradores';
+
+import {
+  normalizarPerfil
+} from '../AutorizacaoService';
+
+import {
+  administraModulo,
+  lerModulosAcesso,
+  lerModulosAdministrados,
+  moduloLiberado
+} from '../../utils/modulosPortal';
+
+import {
   REMETENTE_FORNECEDORES,
   TIPO_EMAIL_PEDIDO_DOCUMENTOS,
   assuntoPedidoDocumentos,
@@ -222,6 +240,9 @@ const COLUNAS_CONTRATO =
 
 const COLUNAS_COLABORADOR =
   'dgt_fornecedorcolaboradorid,_dgt_fornecedor_value,dgt_name,dgt_funcao,dgt_cpf,dgt_observacoes,dgt_ativo,createdon';
+
+const COLUNAS_ACESSO =
+  'dgt_fornecedoracessoid,dgt_name,dgt_usuarioid,dgt_nivelcolaboradores,dgt_alteradopor,modifiedon';
 
 const COLUNAS_DOC_COLABORADOR =
   'dgt_colaboradordocumentoid,_dgt_colaborador_value,dgt_tipo,dgt_norma,dgt_dataemissao,dgt_datavencimento,' +
@@ -1020,15 +1041,17 @@ export class FornecedoresService {
   // COLABORADORES DO PRESTADOR (CPF em coluna protegida)
   // ==========================================================
 
-  public async listarColaboradores(fornecedorId: string): Promise<{
+  // verCpf = false (acesso "Vê sem CPF"): o CPF nem é pedido ao Dataverse.
+  public async listarColaboradores(fornecedorId: string, verCpf: boolean = true): Promise<{
     disponivel: boolean;
     colaboradores: IColaboradorFornecedor[];
     documentos: IDocumentoColaborador[];
   }> {
     let colaboradores: IColaboradorFornecedor[];
+    const colunas = verCpf ? COLUNAS_COLABORADOR : COLUNAS_COLABORADOR.replace(',dgt_cpf', '');
     try {
       const regs = await this.dataverse.listarRegistros(TABELAS_FORN.colaborador,
-        `$select=${COLUNAS_COLABORADOR}&$filter=_dgt_fornecedor_value eq ${guid(fornecedorId)}&$orderby=dgt_name asc`);
+        `$select=${colunas}&$filter=_dgt_fornecedor_value eq ${guid(fornecedorId)}&$orderby=dgt_name asc`);
       colaboradores = regs.map(r => this.lerColaborador(r));
     } catch (erro) {
       if (ehTabelaInexistente(erro)) {
@@ -1047,6 +1070,114 @@ export class FornecedoresService {
       regs.forEach(r => documentos.push(this.lerDocumentoColaborador(r)));
     }
     return { disponivel: true, colaboradores, documentos };
+  }
+
+  // ----------------------------------------------------------
+  // ACESSO AOS COLABORADORES (aba Acessos, administrador do módulo)
+  // Tabela dgt_fornecedoracesso: uma linha por pessoa com regra
+  // própria; sem linha = padrão (Vê sem CPF).
+  // ----------------------------------------------------------
+
+  public async listarAcessosColaboradores(): Promise<{ disponivel: boolean; acessos: IAcessoColaboradores[] }> {
+    try {
+      const regs = await this.dataverse.listarRegistros(TABELAS_FORN.acesso,
+        `$select=${COLUNAS_ACESSO}&$orderby=dgt_name asc`);
+      return { disponivel: true, acessos: regs.map(r => this.lerAcesso(r)) };
+    } catch (erro) {
+      if (ehTabelaInexistente(erro)) {
+        return { disponivel: false, acessos: [] };
+      }
+      throw new Error(mensagemErro(erro));
+    }
+  }
+
+  // Nível gravado para a pessoa (undefined = sem regra ou tabela ainda
+  // não criada → vale o padrão).
+  public async nivelColaboradoresDoUsuario(usuarioId: string): Promise<NivelColaboradores | undefined> {
+    const id = guid(usuarioId);
+    if (!/^[0-9a-f-]{36}$/.test(id)) {
+      return undefined;
+    }
+    try {
+      const regs = await this.dataverse.listarRegistros(TABELAS_FORN.acesso,
+        `$select=${COLUNAS_ACESSO}&$filter=dgt_usuarioid eq '${id}'&$orderby=modifiedon desc&$top=1`);
+      return regs.length > 0 ? this.lerAcesso(regs[0]).nivel : undefined;
+    } catch (erro) {
+      if (ehTabelaInexistente(erro)) {
+        return undefined;
+      }
+      throw new Error(mensagemErro(erro));
+    }
+  }
+
+  public async definirAcessoColaboradores(
+    usuario: Pick<IUsuarioModuloFornecedores, 'id' | 'nome'>,
+    nivel: NivelColaboradores,
+    existente: IAcessoColaboradores | undefined,
+    usuarioNome: string
+  ): Promise<void> {
+    const id = guid(usuario.id);
+    if (!/^[0-9a-f-]{36}$/.test(id)) {
+      throw new Error('Usuário inválido.');
+    }
+    const registro: Record<string, unknown> = {
+      dgt_name: limitar(usuario.nome, 200),
+      dgt_usuarioid: id,
+      dgt_nivelcolaboradores: lerNivelColaboradores(nivel),
+      dgt_alteradopor: limitar(usuarioNome, 200)
+    };
+    try {
+      if (existente) {
+        await this.dataverse.atualizarRegistro(TABELAS_FORN.acesso, existente.id, registro);
+      } else {
+        await this.dataverse.criarRegistro(TABELAS_FORN.acesso, registro);
+      }
+    } catch (erro) {
+      if (ehTabelaInexistente(erro)) {
+        throw new Error('A tabela de acessos (dgt_fornecedoracesso) ainda não existe. Rode scripts/dataverse/criar-tabelas-fornecedores.ps1.');
+      }
+      if (/\b403\b|privilege|prvCreate|prvWrite/i.test(String((erro as Error)?.message || erro))) {
+        throw new Error('Sem permissão para gravar os acessos. Peça Criar/Gravar em "Acesso a colaboradores de fornecedor" na sua função de segurança.');
+      }
+      throw new Error(mensagemErro(erro));
+    }
+  }
+
+  // Pessoas ativas do portal com o módulo Fornecedores liberado.
+  public async listarUsuariosDoModulo(): Promise<IUsuarioModuloFornecedores[]> {
+    const [usuarios, modulos] = await Promise.all([
+      this.dataverse.getUsuarios(),
+      this.dataverse.listarRegistros('dgt_usuario', '$select=dgt_usuarioid,dgt_modulosacesso').catch(() => [] as IDataverseRecord[])
+    ]);
+    const porId: Record<string, unknown> = {};
+    modulos.forEach(r => { porId[guid(r.dgt_usuarioid)] = r.dgt_modulosacesso; });
+    return usuarios
+      .map(r => {
+        const id = guid(r.dgt_usuarioid);
+        const perfil = normalizarPerfil(texto(r, 'dgt_perfilacesso'));
+        const valor = porId[id];
+        return {
+          id,
+          nome: texto(r, 'dgt_name') || 'Usuário',
+          email: texto(r, 'dgt_email'),
+          perfil,
+          liberado: moduloLiberado(perfil, lerModulosAcesso(valor), 'fornecedores'),
+          administra: administraModulo(perfil, lerModulosAdministrados(valor), 'fornecedores')
+        };
+      })
+      .filter(u => u.liberado || u.administra)
+      .map(u => ({ id: u.id, nome: u.nome, email: u.email, administra: u.administra }));
+  }
+
+  private lerAcesso(r: IDataverseRecord): IAcessoColaboradores {
+    return {
+      id: guid(r.dgt_fornecedoracessoid),
+      usuarioId: guid(r.dgt_usuarioid),
+      usuarioNome: texto(r, 'dgt_name'),
+      nivel: lerNivelColaboradores(r.dgt_nivelcolaboradores),
+      alteradoPor: texto(r, 'dgt_alteradopor'),
+      alteradoEm: texto(r, 'modifiedon')
+    };
   }
 
   public async salvarColaborador(

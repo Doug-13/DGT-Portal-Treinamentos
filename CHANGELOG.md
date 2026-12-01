@@ -8,6 +8,9 @@ começando por "- Novo:", "- Melhoria:" ou "- Correção:". No próximo
 
 ## [Não publicado]
 
+- Novo: Fornecedores — aba "Acessos" (administrador do módulo): define, pessoa a pessoa, quem vê os colaboradores dos terceiros — Não vê (sem o botão Colaboradores e sem as linhas do histórico sobre eles), Vê sem CPF (padrão; o CPF nem é lido) ou Vê tudo. Administradores veem sempre tudo. Rodar de novo criar-tabelas-fornecedores.ps1 (tabela dgt_fornecedoracesso) e dar Ler a todos do módulo e Criar/Gravar ao administrador do módulo.
+- Melhoria: Fornecedores — limite de requisições do Portal da Transparência no plugin: intervalo mínimo entre chamadas pela configuração "transparenciaMaxPorMinuto" (padrão 150/min); HTTP 429 encerra as chamadas restantes da execução e os fornecedores não consultados ficam "Não consultado", sem resultado nem data da última consulta, para o próximo lote; o lote também para quando o tempo da execução não comporta a próxima chamada e devolve os pendentes. Atualizar a DLL no Plugin Registration; no fluxo de reconsulta de sanções, parar o "Fazer até" quando limiteAtingido = true.
+
 ## [1.4.33] - 2026-11-27
 
 - Melhoria: Arquitetura de Soluções — histórico do B.O.M. sempre visível no fim da tela (ações, decisões, devoluções, comentários, etapas iniciadas com responsáveis e prazo, quem e quando).
@@ -24,6 +27,7 @@ começando por "- Novo:", "- Melhoria:" ou "- Correção:". No próximo
 - Melhoria: Arquitetura de Soluções — visão geral com os filtros "Aguardando você", "Aguardando aprovação" e "Aprovados" e a coluna "Prazo da etapa". Só os responsáveis pela etapa atual alteram os dados dela; ações simultâneas na mesma etapa são gravadas uma só vez.
 - Correção: digitar ":" (teclado ABNT2) ou "?" em campos do portal não abre mais o diálogo "Atalhos de teclado" do SharePoint.
 - Melhoria: Fornecedores — CND Federal: quando a PGFN está instável (Infosimples 611, 615 e similares), o plugin tenta de novo pela emissão nova na mesma chamada; a mensagem de instabilidade vale para todos esses códigos. Rotas estaduais aceitam {uf}.
+- Correção: ":" (teclado ABNT2) não abre mais os "Atalhos de teclado" do SharePoint em nenhum lugar da página, nem fora de campos; nos campos do painel de Implantações (shadow root), ":" e "?" também ficam protegidos. O "?" de verdade fora de campos continua abrindo os atalhos.
 - Novo: Fornecedores — botão "Editar dados da ficha" (administrador do módulo): solicitação, dados declarados, contatos, enquadramento tributário, textos de integridade e declarações (item 8), com antes → depois e motivo no histórico.
 - Novo: Fornecedores — botão "Solicitar documentos" na aba Ficha (administrador do módulo): escolhe os documentos (pendentes já marcados); o pedido vai sempre para o "E-mail para pedidos / NF" da ficha e sempre de fornecedores@ (fila de e-mails, protocolo no assunto) e fica no histórico. O pedido automático é só o primeiro e-mail (Fluxo 1); desligar o D2 no Power Automate.
 - Melhoria: Fornecedores — e-mail dos documentos passa a ser fornecedores@dgt.com.br (tela da ficha e documentação).

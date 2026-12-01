@@ -64,6 +64,13 @@ import {
 } from './ListaFornecedoresView';
 
 import ColaboradoresFornecedorView from './ColaboradoresFornecedorView';
+
+import {
+  NivelColaboradores,
+  ehHistoricoDeColaborador,
+  podeVerColaboradores,
+  podeVerCpfColaborador
+} from '../../services/fornecedores/acessoColaboradores';
 import FichaFornecedorView from './FichaFornecedorView';
 import HomologacaoFornecedorView, { IContextoFluxoHomologacao } from './HomologacaoFornecedorView';
 import ContratosFornecedorView, { CamposContrato } from './ContratosFornecedorView';
@@ -566,13 +573,17 @@ const DetalheFornecedorView: React.FC<{
   // Tipos de documento de colaborador (só a tela de Colaboradores usa).
   tiposColaborador: ITipoDocumentoFornecedor[];
   administra: boolean;
+  // Acesso aos colaboradores dos terceiros (aba Acessos).
+  nivelColaboradores: NivelColaboradores;
   usuarioNome: string;
   secaoInicial?: Secao;
   // Motor de fluxos da homologação (SUP-HOM).
   motor?: IContextoFluxoHomologacao;
   voltar: () => void;
   aoAlterar: (aviso?: string) => Promise<void>;
-}> = ({ servico, fornecedor, tipos, tiposColaborador, administra, usuarioNome, secaoInicial, motor, voltar, aoAlterar }) => {
+}> = ({ servico, fornecedor, tipos, tiposColaborador, administra, nivelColaboradores, usuarioNome, secaoInicial, motor, voltar, aoAlterar }) => {
+
+  const verColaboradoresPermitido = podeVerColaboradores(nivelColaboradores);
 
   const [secao, setSecao] = React.useState<Secao>(secaoInicial || 'dados');
   const [verColaboradores, setVerColaboradores] = React.useState(false);
@@ -606,11 +617,13 @@ const DetalheFornecedorView: React.FC<{
 
   const carregarHistorico = React.useCallback(async (): Promise<void> => {
     try {
-      setHistorico(await servico.listarHistorico(fornecedor.id));
+      const linhas = await servico.listarHistorico(fornecedor.id);
+      // Sem acesso aos colaboradores: as linhas sobre eles não aparecem.
+      setHistorico(verColaboradoresPermitido ? linhas : linhas.filter(h => !ehHistoricoDeColaborador(h.acao)));
     } catch (e) {
       setErro(String((e as Error)?.message || e));
     }
-  }, [servico, fornecedor.id]);
+  }, [servico, fornecedor.id, verColaboradoresPermitido]);
 
   React.useEffect(() => {
     setDocumentos(undefined);
@@ -693,12 +706,13 @@ const DetalheFornecedorView: React.FC<{
     }
   };
 
-  if (verColaboradores) {
+  if (verColaboradores && verColaboradoresPermitido) {
     return (
       <ColaboradoresFornecedorView
         servico={servico}
         fornecedor={fornecedor}
         tiposColaborador={tiposColaborador}
+        verCpf={podeVerCpfColaborador(nivelColaboradores)}
         usuarioNome={usuarioNome}
         voltar={() => setVerColaboradores(false)}
         aoAlterar={async () => { setHistorico(undefined); }}
@@ -724,7 +738,7 @@ const DetalheFornecedorView: React.FC<{
         {!fornecedor.ativo && <Selo tom="cinza">inativo</Selo>}
         {fornecedor.resultadoSancoes === 'Com registro' && <Selo tom="indigo">! sanção vigente</Selo>}
         {fornecedor.resultadoCertidoes === 'Com pendência' && <Selo tom="indigo">! certidão irregular</Selo>}
-        <button type="button" style={botao('secundario')} onClick={() => setVerColaboradores(true)}>Colaboradores</button>
+        {verColaboradoresPermitido && <button type="button" style={botao('secundario')} onClick={() => setVerColaboradores(true)}>Colaboradores</button>}
       </div>
 
       <div role="tablist" aria-label="Seções do fornecedor" style={{ display: 'flex', gap: '2px', borderBottom: `1px solid ${COR.cinzaClaro}`, marginBottom: '14px', overflowX: 'auto' }}>

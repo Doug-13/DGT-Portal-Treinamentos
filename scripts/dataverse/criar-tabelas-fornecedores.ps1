@@ -13,6 +13,8 @@
     dgt_fornecedorcolaborador   Colaboradores do prestador (CPF PROTEGIDO)
     dgt_colaboradordocumento    Documentos do colaborador (ASO, NR aplicável)
     dgt_fornecedorcontrato      Contratos do fornecedor (projeto, vigência)
+    dgt_fornecedoracesso        Quem vê os colaboradores dos terceiros
+                                (aba Acessos, administrador do módulo)
 
 .DESCRIPTION
   Pode ser executado mais de uma vez: o que já existe é mantido e só o
@@ -435,6 +437,7 @@ New-Tabela 'dgt_FornecedorHomologacao' 'Ciclo de homologação' 'Ciclos de homol
 New-Tabela 'dgt_FornecedorColaborador' 'Colaborador de fornecedor' 'Colaboradores de fornecedor' 'Colaborador do prestador que atua para a DGT (CPF em coluna protegida, sem contatos).'
 New-Tabela 'dgt_ColaboradorDocumento' 'Documento de colaborador' 'Documentos de colaborador' 'ASO e NR aplicável do colaborador do prestador (Vigente ou Substituído).'
 New-Tabela 'dgt_FornecedorContrato' 'Contrato de fornecedor' 'Contratos de fornecedor' 'Contrato do fornecedor: projeto, assinatura e vigência. Encerrar em vez de excluir.'
+New-Tabela 'dgt_FornecedorAcesso' 'Acesso a colaboradores de fornecedor' 'Acessos a colaboradores de fornecedor' 'Quem vê os colaboradores dos terceiros (Não vê / Vê sem CPF / Vê tudo). Definido pelo administrador do módulo.'
 
 # ------------------------------------------------------------
 # 2) Colunas
@@ -614,6 +617,12 @@ New-Lookup      $T 'dgt_DocumentoOrigem'      'Arquivo de origem (fila A conferi
 New-DataHora    $T 'dgt_AvisoVencimentoEm'    'Aviso de vencimento enviado em'
 New-Texto       $T 'dgt_ResponsavelNome'      'Registrado por' 200
 
+Write-Host "`n6e-b) Colunas de dgt_fornecedoracesso (dgt_name = nome da pessoa)" -ForegroundColor Cyan
+$T = 'dgt_fornecedoracesso'
+New-Texto       $T 'dgt_UsuarioId'            'Usuário do portal (id de dgt_usuario)' 36
+New-Texto       $T 'dgt_NivelColaboradores'   'Colaboradores dos terceiros (nenhum/semCpf/completo)' 20
+New-Texto       $T 'dgt_AlteradoPor'          'Alterado por' 200
+
 # Fila padrão de e-mails do portal (dgt_implemail, criada pelo script das
 # Implantações): os e-mails do módulo gravam dgt_remetente = "fornecedores".
 # O fluxo central usa a coluna para escolher a caixa (Switch); sem a caixa
@@ -632,7 +641,7 @@ if (Test-Existe "EntityDefinitions(LogicalName='dgt_implemail')?`$select=Logical
 Write-Host "`n7) Publicando..." -ForegroundColor Cyan
 
 Invoke-Dv -Metodo 'POST' -Caminho 'PublishXml' -Corpo @{
-  ParameterXml = '<importexportxml><entities><entity>dgt_fornecedor</entity><entity>dgt_tipodocumentofornecedor</entity><entity>dgt_fornecedordocumento</entity><entity>dgt_fornecedorconsulta</entity><entity>dgt_fornecedorhistorico</entity><entity>dgt_fornecedorhomologacao</entity><entity>dgt_fornecedorcolaborador</entity><entity>dgt_colaboradordocumento</entity><entity>dgt_fornecedorcontrato</entity><entity>dgt_implemail</entity></entities></importexportxml>'
+  ParameterXml = '<importexportxml><entities><entity>dgt_fornecedor</entity><entity>dgt_tipodocumentofornecedor</entity><entity>dgt_fornecedordocumento</entity><entity>dgt_fornecedorconsulta</entity><entity>dgt_fornecedorhistorico</entity><entity>dgt_fornecedorhomologacao</entity><entity>dgt_fornecedorcolaborador</entity><entity>dgt_colaboradordocumento</entity><entity>dgt_fornecedorcontrato</entity><entity>dgt_fornecedoracesso</entity><entity>dgt_implemail</entity></entities></importexportxml>'
 } | Out-Null
 
 # ------------------------------------------------------------
@@ -791,6 +800,7 @@ Write-Host '       dgt_fornecedorconsulta, dgt_fornecedorhistorico, dgt_forneced
 Write-Host '       dgt_fornecedorcolaborador, dgt_colaboradordocumento, dgt_fornecedorcontrato'
 Write-Host '       -> Criar, Ler, Gravar (Organização). NÃO conceda Excluir (a tela só desativa).'
 Write-Host '       dgt_fornecedorconsulta e dgt_fornecedorhistorico: Ler basta para quem só consulta.'
+Write-Host '       dgt_fornecedoracesso: Ler para todos do módulo; Criar e Gravar só para o administrador do módulo.'
 Write-Host "  2. Perfis de segurança de campo: '$NomePerfil' (Suprimentos),"
 Write-Host "     'DGT - Fornecedores - Quadro societário' (Suprimentos/Compliance) e"
 Write-Host "     'DGT - Fornecedores - Dados bancários' (Suprimentos/Financeiro) e"

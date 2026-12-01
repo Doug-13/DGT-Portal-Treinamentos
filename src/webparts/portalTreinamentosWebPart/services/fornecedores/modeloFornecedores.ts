@@ -22,7 +22,9 @@ export const TABELAS_FORN = {
   ciclo: 'dgt_fornecedorhomologacao',
   colaborador: 'dgt_fornecedorcolaborador',
   colaboradorDocumento: 'dgt_colaboradordocumento',
-  contrato: 'dgt_fornecedorcontrato'
+  contrato: 'dgt_fornecedorcontrato',
+  // Quem vê os colaboradores dos terceiros (aba Acessos).
+  acesso: 'dgt_fornecedoracesso'
 };
 
 // Processo do motor de fluxos (Processos → Fluxos) que governa a

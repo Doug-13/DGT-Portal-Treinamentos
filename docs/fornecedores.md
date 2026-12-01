@@ -94,6 +94,7 @@ Validação de LGPD considerada feita pelo responsável do projeto (nov/2026).
 | `dgt_fornecedorcolaborador` | Colaboradores do prestador: nome, função, CPF (protegido), observações, ativo |
 | `dgt_colaboradordocumento` | ASO e NR aplicável de cada colaborador (Vigente / Substituído), emissão, validade, arquivo |
 | `dgt_fornecedorcontrato` | Contratos do fornecedor: nome, projeto (texto livre), assinatura, início e fim da vigência, arquivo, situação (Vigente / Encerrado), origem (Manual / E-mail) |
+| `dgt_fornecedoracesso` | Quem vê os colaboradores dos terceiros: pessoa (`dgt_usuarioid`, nome em `dgt_name`), nível (`dgt_nivelcolaboradores` = `nenhum` / `semCpf` / `completo`), alterado por |
 
 Colunas da homologação no motor (em `dgt_fornecedorhomologacao`): `dgt_fluxoestado`
 (estado do fluxo, JSON), `dgt_etapaatual` (id da etapa), `dgt_prazoetapa`,
@@ -156,7 +157,9 @@ Custom API `dgt_ConsultarFornecedor` (exige `prvWritedgt_fornecedor`).
    - **Configuração segura** (só aqui ficam as chaves):
      `{ "cnpja": "<chave do CNPJá>", "transparencia": "<chave da API de dados>", "infosimples": "<token da Infosimples>" }`
    - Configuração não segura (opcional):
-     `{ "cnpjaParametros": "maxAge=30", "diasEntreConsultas": 14, "limiteLote": 20, "infosimplesTimeout": 90, "diasRenovacaoCertidoes": 15, "rotasEstaduais": {}, "rotasMunicipais": {}, "rotasTrt": { "RS": "tribunal/trt4/ceat" }, "areaSuprimentos": "SUY" }`
+     `{ "cnpjaParametros": "maxAge=30", "diasEntreConsultas": 14, "limiteLote": 20, "infosimplesTimeout": 90, "diasRenovacaoCertidoes": 15, "rotasEstaduais": {}, "rotasMunicipais": {}, "rotasTrt": { "RS": "tribunal/trt4/ceat" }, "areaSuprimentos": "SUY", "transparenciaMaxPorMinuto": 150 }`
+   - `transparenciaMaxPorMinuto` (padrão 150, mínimo 1): chamadas por minuto ao Portal da
+     Transparência. Ver "Limite do Portal da Transparência" abaixo.
    - `areaSuprimentos`: sigla da área Suprimentos (Supply = `SUY`). O ciclo aberto
      pela ficha já sai com a etapa `ficha-recebida`, essa área em
      `dgt_responsaveisetapa` e o e-mail "Nova ficha" na fila para os membros dela.
@@ -252,6 +255,21 @@ CEIS/CNEP ou com a entidade no CEPIM (estar no CEPIM já é o impedimento);
 sanções encerradas aparecem no resumo. **Leniência é informativa**: o acordo
 aparece na aba Consultas, mas não muda o resultado de sanções.
 
+**Limite do Portal da Transparência.** O plugin espaça as chamadas ao Portal (CEIS,
+CNEP, CEPIM, leniência, inclusive a paginação) em pelo menos `60000 / transparenciaMaxPorMinuto`
+ms (150/min → 400 ms), contados dentro de cada execução.
+- **HTTP 429** (limite atingido): para **todas** as chamadas restantes ao Portal naquela
+  execução. O fornecedor em andamento e os que ainda não começaram ficam **pendentes**:
+  consulta registrada como "Não consultado" ("Limite do Portal da Transparência atingido;
+  será consultado no próximo lote"), **sem** resultado de sanções e **sem** atualizar
+  `dgt_ultimaconsultasancoes`, então entram primeiro no lote seguinte.
+- **Tempo da execução:** se a espera + uma chamada (25 s reservados) não couberem no
+  tempo que resta, o lote para; o fornecedor interrompido fica pendente do mesmo jeito
+  ("Tempo desta execução esgotado; será consultado no próximo lote").
+- O `lote` devolve também `pendentes`, `limiteAtingido` e `tempoEsgotado`; `haMais` fica
+  `true` quando há pendentes. Na consulta de um fornecedor só (`consultar`), o resultado
+  volta como `resultadoSancoes` = "Não consultado" com `sancoesPendentes` = true.
+
 **Testar primeiro** com um fornecedor de teste: o Portal da Transparência pode
 bloquear chamadas automatizadas (verificação de segurança do site). O plugin
 responde com mensagem clara nesse caso, mas o teste confirma se o servidor do
@@ -278,7 +296,9 @@ no nome da pasta.
 **Reconsulta quinzenal de sanções** — Agendado (diário, 06h):
 1. Dataverse › *Executar uma ação não associada* `dgt_ConsultarFornecedor`,
    `PayloadJson` = `{"acao":"lote","consultas":["sancoes"],"limite":20}`.
-2. *Fazer até* `haMais` = false (máx. 10 voltas), repetindo o passo 1.
+2. *Fazer até* `haMais` = false **ou** `limiteAtingido` = true (máx. 10 voltas), repetindo
+   o passo 1. Com `limiteAtingido`, pare no dia: nova volta só gera outro 429; os
+   pendentes entram primeiro no lote do dia seguinte.
 3. Se `comRegistro` > 0: e-mail para Suprimentos com o link do módulo.
 
 Como o plugin só pega quem está há mais de 14 dias sem consulta, rodar todo dia
@@ -429,6 +449,25 @@ Botão **Colaboradores** no detalhe do fornecedor.
   colaborador, nunca o CPF.
 - **Possível evolução:** marcar tipos por colaborador (ex.: NR-35 só para quem
   trabalha em altura).
+
+**Quem vê os colaboradores (aba Acessos, só administrador do módulo).** Para cada
+pessoa com o módulo Fornecedores liberado:
+
+| Nível | O que a pessoa vê |
+|---|---|
+| **Não vê** | Nem o botão Colaboradores nem as linhas do histórico sobre colaboradores |
+| **Vê sem CPF** (padrão) | Nomes, funções, documentos (ASO, NR) e observações; o CPF nem é lido do Dataverse e o campo CPF some do cadastro |
+| **Vê tudo** | Inclusive o CPF |
+
+- Sem regra própria vale o padrão (**Vê sem CPF**). Administrador do portal e
+  administrador do módulo veem sempre tudo.
+- Se o nível não puder ser lido, a tela não mostra os colaboradores.
+- O CPF também exige o perfil de campo `DGT - Fornecedores - CPF de colaboradores`.
+  Quem está em "Vê tudo" sem esse perfil vê o CPF vazio.
+- A regra vale nas telas do portal. As funções de segurança do Dataverse continuam
+  sendo a proteção de base.
+- Função de segurança: `dgt_fornecedoracesso` com **Ler** para todos do módulo e
+  **Criar/Gravar** só para o administrador do módulo.
 
 ## 7d. Contratos do fornecedor
 
