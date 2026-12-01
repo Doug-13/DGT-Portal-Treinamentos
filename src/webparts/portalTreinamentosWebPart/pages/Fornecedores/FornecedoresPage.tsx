@@ -30,6 +30,11 @@ import {
 } from '../../services/fornecedores/situacaoDocumental';
 
 import {
+  NivelColaboradores,
+  nivelColaboradoresEfetivo
+} from '../../services/fornecedores/acessoColaboradores';
+
+import {
   administraModulo
 } from '../../utils/modulosPortal';
 
@@ -51,6 +56,7 @@ import PendenciasHomologacaoView from './PendenciasHomologacaoView';
 import ContratosFornecedorView from './ContratosFornecedorView';
 import { IContextoFluxoHomologacao } from './HomologacaoFornecedorView';
 import TiposDocumentoView from './TiposDocumentoView';
+import AcessosFornecedoresView from './AcessosFornecedoresView';
 
 // ============================================================
 // FORNECEDORES — HOMOLOGAÇÃO E GESTÃO (fase 1, uso interno)
@@ -69,6 +75,10 @@ import TiposDocumentoView from './TiposDocumentoView';
 // portal ou administrador do módulo ("admin:fornecedores"), que faz
 // o papel da Coordenação de Suprimentos até o fluxo de aprovação
 // existir. A proteção real dos dados fica nas Security Roles.
+//
+// Aba Acessos (só administrador do módulo): define, pessoa a pessoa,
+// quem vê os colaboradores dos terceiros (Não vê / Vê sem CPF / Vê
+// tudo). Ver services/fornecedores/acessoColaboradores.ts.
 // ============================================================
 
 export interface IFornecedoresPageProps {
@@ -78,7 +88,7 @@ export interface IFornecedoresPageProps {
   siteUrl?: string;
 }
 
-type AbaFornecedores = 'visao' | 'pendencias' | 'lista' | 'homologacoes' | 'contratos' | 'tipos';
+type AbaFornecedores = 'visao' | 'pendencias' | 'lista' | 'homologacoes' | 'contratos' | 'tipos' | 'acessos';
 
 const ABAS: Array<{ id: AbaFornecedores; rotulo: string }> = [
   { id: 'visao', rotulo: 'Visão geral' },
@@ -86,8 +96,12 @@ const ABAS: Array<{ id: AbaFornecedores; rotulo: string }> = [
   { id: 'lista', rotulo: 'Fornecedores' },
   { id: 'homologacoes', rotulo: 'Homologações' },
   { id: 'contratos', rotulo: 'Contratos' },
-  { id: 'tipos', rotulo: 'Tipos de documento' }
+  { id: 'tipos', rotulo: 'Tipos de documento' },
+  { id: 'acessos', rotulo: 'Acessos' }
 ];
+
+// Abas que só o administrador do módulo vê.
+const ABAS_ADMIN: AbaFornecedores[] = ['acessos'];
 
 // ------------------------------------------------------------
 // Visão geral
@@ -211,6 +225,25 @@ const FornecedoresPage: React.FC<IFornecedoresPageProps> = ({ dataverseService, 
   const usuarioNome = contexto ? contexto.nome : 'Usuário';
   const administra = !!contexto && administraModulo(contexto.perfil, contexto.modulosAdministrados, 'fornecedores');
 
+  // Acesso aos colaboradores dos terceiros. Enquanto não carrega (ou se
+  // a leitura falhar), não mostra nada dos colaboradores.
+  const [nivelGravado, setNivelGravado] = React.useState<NivelColaboradores | undefined>(undefined);
+  const [nivelCarregado, setNivelCarregado] = React.useState(false);
+  React.useEffect(() => {
+    let ativo = true;
+    if (administra || !servico || !contexto) {
+      setNivelCarregado(true);
+      return undefined;
+    }
+    servico.nivelColaboradoresDoUsuario(contexto.usuarioId)
+      .then(n => { if (ativo) { setNivelGravado(n); setNivelCarregado(true); } })
+      .catch(() => { if (ativo) { setNivelGravado('nenhum'); setNivelCarregado(true); } });
+    return () => { ativo = false; };
+  }, [administra, servico, contexto]);
+  const nivelColaboradores: NivelColaboradores = nivelCarregado
+    ? nivelColaboradoresEfetivo(administra, nivelGravado)
+    : 'nenhum';
+
   const carregar = React.useCallback(async (): Promise<void> => {
     if (!servico) {
       setErro('Serviço do Dataverse indisponível.');
@@ -271,7 +304,7 @@ const FornecedoresPage: React.FC<IFornecedoresPageProps> = ({ dataverseService, 
       </div>
 
       <div role="tablist" aria-label="Seções de Fornecedores" style={{ display: 'flex', gap: '2px', borderBottom: `1px solid ${COR.cinzaClaro}`, marginBottom: '18px', overflowX: 'auto' }}>
-        {ABAS.map(a => {
+        {ABAS.filter(a => administra || ABAS_ADMIN.indexOf(a.id) < 0).map(a => {
           const ativo = a.id === aba;
           return (
             <button
@@ -324,6 +357,7 @@ const FornecedoresPage: React.FC<IFornecedoresPageProps> = ({ dataverseService, 
               tipos={dados.tipos}
               tiposColaborador={dados.tiposColaborador}
               administra={administra}
+              nivelColaboradores={nivelColaboradores}
               usuarioNome={usuarioNome}
               secaoInicial={secaoInicial}
               motor={motor}
@@ -373,6 +407,10 @@ const FornecedoresPage: React.FC<IFornecedoresPageProps> = ({ dataverseService, 
               podeEditar={administra}
               aoAlterar={async aviso => { await carregar(); avisar(aviso); }}
             />
+          )}
+
+          {aba === 'acessos' && administra && (
+            <AcessosFornecedoresView servico={servico} usuarioNome={usuarioNome} />
           )}
         </div>
       )}

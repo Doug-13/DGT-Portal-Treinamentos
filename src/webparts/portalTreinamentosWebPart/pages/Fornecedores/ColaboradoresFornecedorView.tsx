@@ -48,6 +48,8 @@ import {
 // Quem atua para a DGT pelo prestador: nome, função, CPF (coluna
 // protegida, perfil "DGT - Fornecedores - CPF de colaboradores") e
 // observações. Sem e-mail e sem telefone.
+// O CPF só aparece para quem tem o acesso "Vê tudo" (aba Acessos);
+// com "Vê sem CPF" a coluna nem é lida do Dataverse.
 // Documentos: tipos CADASTRADOS em Tipos de documento › Colaborador,
 // cada um "obrigatório para todos os colaboradores" ou opcional.
 // "NR aplicável" pede a norma (um vigente por norma). Nova versão do
@@ -82,9 +84,11 @@ const textoEstado = (item: IItemColaborador): string => {
 
 const ColaboradorModal: React.FC<{
   colaborador?: IColaboradorFornecedor;
+  // false = acesso "Vê sem CPF": o campo CPF não aparece.
+  verCpf: boolean;
   fechar: () => void;
   salvar: (dados: IDadosColaborador) => Promise<void>;
-}> = ({ colaborador, fechar, salvar }) => {
+}> = ({ colaborador, verCpf, fechar, salvar }) => {
 
   const [d, setD] = React.useState<IDadosColaborador>({
     nome: colaborador ? colaborador.nome : '',
@@ -110,7 +114,9 @@ const ColaboradorModal: React.FC<{
   return (
     <Modal
       titulo={colaborador ? 'Editar colaborador' : 'Novo colaborador'}
-      subtitulo="Sem e-mail e sem telefone. O CPF fica numa coluna protegida e nunca vai para o histórico."
+      subtitulo={verCpf
+        ? 'Sem e-mail e sem telefone. O CPF fica numa coluna protegida e nunca vai para o histórico.'
+        : 'Sem e-mail e sem telefone. O CPF não aparece no seu acesso (definido pelo administrador do módulo).'}
       aoFechar={() => { if (!gravando) { fechar(); } }}
       largura={600}
       rodape={(
@@ -130,13 +136,13 @@ const ColaboradorModal: React.FC<{
           <label style={rotulo} htmlFor="col-funcao">Função / cargo</label>
           <input id="col-funcao" style={campo} value={d.funcao} onChange={e => setD({ ...d, funcao: e.target.value })} />
         </div>
-        <div>
+        {verCpf && <div>
           <label style={rotulo} htmlFor="col-cpf">CPF</label>
           <input id="col-cpf" style={campo} autoComplete="off" inputMode="numeric" value={d.cpf}
             onChange={e => setD({ ...d, cpf: e.target.value.replace(/[^\d.-]/g, '').substring(0, 14) })}
             placeholder={colaborador ? 'vazio = mantém o CPF gravado' : 'somente números'} />
           {colaborador && <div style={ajuda}>Preencha só para informar ou corrigir.</div>}
-        </div>
+        </div>}
       </div>
       <label style={rotulo} htmlFor="col-obs">Observações</label>
       <textarea id="col-obs" style={{ ...campo, resize: 'vertical' }} rows={3} value={d.observacoes} onChange={e => setD({ ...d, observacoes: e.target.value })}
@@ -260,10 +266,12 @@ const ColaboradoresFornecedorView: React.FC<{
   fornecedor: IFornecedor;
   // Tipos de documento de colaborador cadastrados (Tipos de documento › Colaborador).
   tiposColaborador: ITipoDocumentoFornecedor[];
+  // Acesso definido na aba Acessos: false = "Vê sem CPF" (o CPF nem é lido).
+  verCpf: boolean;
   usuarioNome: string;
   voltar: () => void;
   aoAlterar: (aviso?: string) => Promise<void>;
-}> = ({ servico, fornecedor, tiposColaborador, usuarioNome, voltar, aoAlterar }) => {
+}> = ({ servico, fornecedor, tiposColaborador, verCpf, usuarioNome, voltar, aoAlterar }) => {
 
   const [colaboradores, setColaboradores] = React.useState<IColaboradorFornecedor[] | undefined>(undefined);
   const [documentos, setDocumentos] = React.useState<IDocumentoColaborador[]>([]);
@@ -281,14 +289,14 @@ const ColaboradoresFornecedorView: React.FC<{
 
   const carregar = React.useCallback(async (): Promise<void> => {
     try {
-      const r = await servico.listarColaboradores(fornecedor.id);
+      const r = await servico.listarColaboradores(fornecedor.id, verCpf);
       setDisponivel(r.disponivel);
       setColaboradores(r.colaboradores);
       setDocumentos(r.documentos);
     } catch (e) {
       setErro(String((e as Error)?.message || e));
     }
-  }, [servico, fornecedor.id]);
+  }, [servico, fornecedor.id, verCpf]);
 
   React.useEffect(() => {
     carregar().catch(() => undefined);
@@ -339,7 +347,7 @@ const ColaboradoresFornecedorView: React.FC<{
         <>
           <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap', alignItems: 'center', marginBottom: '10px' }}>
             <button type="button" style={botao('principal')} onClick={() => setEditando('novo')}>Novo colaborador</button>
-            <button type="button" style={botao('discreto')} onClick={() => setMostrarCpf(!mostrarCpf)}>{mostrarCpf ? 'Ocultar CPF' : 'Mostrar CPF'}</button>
+            {verCpf && <button type="button" style={botao('discreto')} onClick={() => setMostrarCpf(!mostrarCpf)}>{mostrarCpf ? 'Ocultar CPF' : 'Mostrar CPF'}</button>}
             <label style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '13px' }}>
               <input type="checkbox" checked={mostrarInativos} onChange={e => setMostrarInativos(e.target.checked)} />
               Mostrar inativos
@@ -355,7 +363,7 @@ const ColaboradoresFornecedorView: React.FC<{
                 <thead>
                   <tr>
                     <th style={celulaCabecalho}>Colaborador</th>
-                    <th style={celulaCabecalho}>CPF</th>
+                    {verCpf && <th style={celulaCabecalho}>CPF</th>}
                     <th style={celulaCabecalho}>Documentos</th>
                     <th style={celulaCabecalho} />
                   </tr>
@@ -373,7 +381,7 @@ const ColaboradoresFornecedorView: React.FC<{
                             <div style={{ fontWeight: 600 }}>{c.nome}{!c.ativo && ' (inativo)'}</div>
                             <div style={{ fontSize: '12px', color: COR.texto2 }}>{c.funcao || 'função não informada'}</div>
                           </td>
-                          <td style={celula}>{c.cpf ? (mostrarCpf ? formatarCpf(c.cpf) : mascararCpf(c.cpf)) : <span style={{ color: COR.texto2 }}>—</span>}</td>
+                          {verCpf && <td style={celula}>{c.cpf ? (mostrarCpf ? formatarCpf(c.cpf) : mascararCpf(c.cpf)) : <span style={{ color: COR.texto2 }}>—</span>}</td>}
                           <td style={celula}>
                             {s.itens.length === 0
                               ? <span style={{ color: COR.texto2, fontSize: '13px' }}>nenhum registrado</span>
@@ -391,7 +399,7 @@ const ColaboradoresFornecedorView: React.FC<{
                         </tr>
                         {expandido && (
                           <tr>
-                            <td style={{ ...celula, background: COR.fundo }} colSpan={4}>
+                            <td style={{ ...celula, background: COR.fundo }} colSpan={verCpf ? 4 : 3}>
                               <div style={{ ...painel, padding: '12px 14px' }}>
                                 {c.observacoes && <div style={{ fontSize: '13px', marginBottom: '8px', whiteSpace: 'pre-wrap' }}><strong>Observações:</strong> {c.observacoes}</div>}
                                 <ul style={{ margin: '0 0 10px', paddingLeft: '18px', fontSize: '13.5px', lineHeight: 1.8 }}>
@@ -448,6 +456,7 @@ const ColaboradoresFornecedorView: React.FC<{
       {editando && (
         <ColaboradorModal
           colaborador={editando === 'novo' ? undefined : editando}
+          verCpf={verCpf}
           fechar={() => setEditando(undefined)}
           salvar={async dados => {
             await servico.salvarColaborador(fornecedor, dados, editando === 'novo' ? undefined : editando, colaboradores || [], usuarioNome);

@@ -94,6 +94,7 @@ Validação de LGPD considerada feita pelo responsável do projeto (nov/2026).
 | `dgt_fornecedorcolaborador` | Colaboradores do prestador: nome, função, CPF (protegido), observações, ativo |
 | `dgt_colaboradordocumento` | ASO e NR aplicável de cada colaborador (Vigente / Substituído), emissão, validade, arquivo |
 | `dgt_fornecedorcontrato` | Contratos do fornecedor: nome, projeto (texto livre), assinatura, início e fim da vigência, arquivo, situação (Vigente / Encerrado), origem (Manual / E-mail) |
+| `dgt_fornecedoracesso` | Quem vê os colaboradores dos terceiros: pessoa (`dgt_usuarioid`, nome em `dgt_name`), nível (`dgt_nivelcolaboradores` = `nenhum` / `semCpf` / `completo`), alterado por |
 
 Colunas da homologação no motor (em `dgt_fornecedorhomologacao`): `dgt_fluxoestado`
 (estado do fluxo, JSON), `dgt_etapaatual` (id da etapa), `dgt_prazoetapa`,
@@ -448,6 +449,25 @@ Botão **Colaboradores** no detalhe do fornecedor.
   colaborador, nunca o CPF.
 - **Possível evolução:** marcar tipos por colaborador (ex.: NR-35 só para quem
   trabalha em altura).
+
+**Quem vê os colaboradores (aba Acessos, só administrador do módulo).** Para cada
+pessoa com o módulo Fornecedores liberado:
+
+| Nível | O que a pessoa vê |
+|---|---|
+| **Não vê** | Nem o botão Colaboradores nem as linhas do histórico sobre colaboradores |
+| **Vê sem CPF** (padrão) | Nomes, funções, documentos (ASO, NR) e observações; o CPF nem é lido do Dataverse e o campo CPF some do cadastro |
+| **Vê tudo** | Inclusive o CPF |
+
+- Sem regra própria vale o padrão (**Vê sem CPF**). Administrador do portal e
+  administrador do módulo veem sempre tudo.
+- Se o nível não puder ser lido, a tela não mostra os colaboradores.
+- O CPF também exige o perfil de campo `DGT - Fornecedores - CPF de colaboradores`.
+  Quem está em "Vê tudo" sem esse perfil vê o CPF vazio.
+- A regra vale nas telas do portal. As funções de segurança do Dataverse continuam
+  sendo a proteção de base.
+- Função de segurança: `dgt_fornecedoracesso` com **Ler** para todos do módulo e
+  **Criar/Gravar** só para o administrador do módulo.
 
 ## 7d. Contratos do fornecedor
 
