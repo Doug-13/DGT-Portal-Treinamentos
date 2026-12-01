@@ -8,6 +8,7 @@ começando por "- Novo:", "- Melhoria:" ou "- Correção:". No próximo
 
 ## [Não publicado]
 
+- Melhoria: Fornecedores — limite de requisições do Portal da Transparência no plugin: intervalo mínimo entre chamadas pela configuração "transparenciaMaxPorMinuto" (padrão 150/min); HTTP 429 encerra as chamadas restantes da execução e os fornecedores não consultados ficam "Não consultado", sem resultado nem data da última consulta, para o próximo lote; o lote também para quando o tempo da execução não comporta a próxima chamada e devolve os pendentes. Atualizar a DLL no Plugin Registration; no fluxo de reconsulta de sanções, parar o "Fazer até" quando limiteAtingido = true.
 - Melhoria: Arquitetura de Soluções — histórico do B.O.M. sempre visível no fim da tela (ações, decisões, devoluções, comentários, etapas iniciadas com responsáveis e prazo, quem e quando).
 - Melhoria: Arquitetura de Soluções — fora da atividade atual, as telas ficam só para consulta (inclusive notas, justificativas, parecer e anexos da Matriz Go/No-Go). Removidos os botões de atalho entre telas ("Ver a Seleção de kit", "Ver o Cálculo de HH", "Ir para…"): a navegação é pela barra de etapas.
 

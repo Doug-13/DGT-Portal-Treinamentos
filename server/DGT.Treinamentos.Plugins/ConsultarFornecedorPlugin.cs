@@ -78,6 +78,7 @@ namespace DGT.Treinamentos.Plugins
     //       { "cnpjaUrl": "https://api.cnpja.com",
     //         "cnpjaParametros": "",              (ex.: "maxAge=30" para usar cache)
     //         "transparenciaUrl": "https://api.portaldatransparencia.gov.br/api-de-dados",
+    //         "transparenciaMaxPorMinuto": 150,   (chamadas/min ao Portal; mínimo 1; 429 encerra o lote)
     //         "diasEntreConsultas": 14,
     //         "limiteLote": 20,
     //         "infosimplesUrl": "https://api.infosimples.com/api/v2/consultas",
@@ -167,6 +168,8 @@ namespace DGT.Treinamentos.Plugins
         private readonly string _urlTransparencia = "https://api.portaldatransparencia.gov.br/api-de-dados";
         private readonly int _diasEntreConsultas = 14;
         private readonly int _limiteLote = 20;
+        // Configuração (não estado): o limitador é criado a cada execução.
+        private readonly int _transparenciaMaxPorMinuto = LimiteTransparencia.PadraoPorMinuto;
         private readonly string _chaveInfosimples;
         private readonly string _urlInfosimples = "https://api.infosimples.com/api/v2/consultas";
         private readonly int _timeoutInfosimples = 90;
@@ -212,6 +215,7 @@ namespace DGT.Treinamentos.Plugins
                     _urlCnpja = Texto(config["cnpjaUrl"], _urlCnpja).TrimEnd('/');
                     _parametrosCnpja = Texto(config["cnpjaParametros"], string.Empty).TrimStart('?');
                     _urlTransparencia = Texto(config["transparenciaUrl"], _urlTransparencia).TrimEnd('/');
+                    _transparenciaMaxPorMinuto = LimiteTransparencia.Normalizar((int?)config["transparenciaMaxPorMinuto"]);
                     _diasEntreConsultas = Math.Max(1, (int?)config["diasEntreConsultas"] ?? _diasEntreConsultas);
                     _limiteLote = Math.Min(40, Math.Max(1, (int?)config["limiteLote"] ?? _limiteLote));
                     _urlInfosimples = Texto(config["infosimplesUrl"], _urlInfosimples).TrimEnd('/');
@@ -256,6 +260,8 @@ namespace DGT.Treinamentos.Plugins
             var acao = Texto(payload["acao"], string.Empty).ToLowerInvariant();
             var usuario = NomeUsuario(sistema, context.InitiatingUserId);
             var prazo = DateTime.UtcNow.AddSeconds(SegundosPorChamada);
+            // Um limitador por execução (nunca campo do plugin: a instância é reaproveitada).
+            var limite = new LimiteTransparencia(_transparenciaMaxPorMinuto);
             JObject resultado;
 
             switch (acao)
@@ -270,7 +276,7 @@ namespace DGT.Treinamentos.Plugins
                     {
                         throw new InvalidPluginExecutionException("fornecedorId inválido.");
                     }
-                    resultado = Consultar(sistema, tracing, id, LerConsultas(payload), usuario, prazo);
+                    resultado = Consultar(sistema, tracing, id, LerConsultas(payload), usuario, prazo, limite);
                     break;
 
                 case "lote":
@@ -280,8 +286,8 @@ namespace DGT.Treinamentos.Plugins
                         throw new InvalidPluginExecutionException("No lote, peça certidões separadamente de \"cnpj\"/\"sancoes\".");
                     }
                     resultado = consultasLote.Any(EhCertidao)
-                        ? LoteCertidoes(sistema, tracing, consultasLote, (int?)payload["limite"], usuario, prazo)
-                        : Lote(sistema, tracing, consultasLote, (int?)payload["limite"], usuario, prazo);
+                        ? LoteCertidoes(sistema, tracing, consultasLote, (int?)payload["limite"], usuario, prazo, limite)
+                        : Lote(sistema, tracing, consultasLote, (int?)payload["limite"], usuario, prazo, limite);
                     break;
 
                 case "receberficha":
@@ -355,7 +361,7 @@ namespace DGT.Treinamentos.Plugins
             return resultado;
         }
 
-        private JObject Consultar(IOrganizationService sistema, ITracingService tracing, Guid id, string[] consultas, string usuario, DateTime prazo)
+        private JObject Consultar(IOrganizationService sistema, ITracingService tracing, Guid id, string[] consultas, string usuario, DateTime prazo, LimiteTransparencia limite)
         {
             var fornecedor = sistema.Retrieve(TabelaFornecedor, id,
                 new ColumnSet("dgt_cnpj", "dgt_name", "dgt_nomefantasia", "dgt_uf", "dgt_cidade", "dgt_endereco", "dgt_inscricaoestadual", "dgt_inscricaomunicipal"));
@@ -376,10 +382,10 @@ namespace DGT.Treinamentos.Plugins
 
             if (consultas.Contains("sancoes"))
             {
-                var ceis = ExecutarSancao(sistema, tracing, id, cnpj, "CEIS", "ceis", "codigoSancionado", usuario);
-                var cnep = ExecutarSancao(sistema, tracing, id, cnpj, "CNEP", "cnep", "codigoSancionado", usuario);
-                var cepim = ExecutarSancao(sistema, tracing, id, cnpj, "CEPIM", "cepim", "cnpjSancionado", usuario);
-                var leniencia = ExecutarSancao(sistema, tracing, id, cnpj, "LENIENCIA", "acordos-leniencia", "cnpjSancionado", usuario);
+                var ceis = ExecutarSancao(sistema, tracing, id, cnpj, "CEIS", "ceis", "codigoSancionado", usuario, prazo, limite);
+                var cnep = ExecutarSancao(sistema, tracing, id, cnpj, "CNEP", "cnep", "codigoSancionado", usuario, prazo, limite);
+                var cepim = ExecutarSancao(sistema, tracing, id, cnpj, "CEPIM", "cepim", "cnpjSancionado", usuario, prazo, limite);
+                var leniencia = ExecutarSancao(sistema, tracing, id, cnpj, "LENIENCIA", "acordos-leniencia", "cnpjSancionado", usuario, prazo, limite);
                 resultado["ceis"] = ceis;
                 resultado["cnep"] = cnep;
                 resultado["cepim"] = cepim;
@@ -387,23 +393,25 @@ namespace DGT.Treinamentos.Plugins
 
                 // Leniência é ACORDO (informação para análise), não sanção:
                 // aparece na aba Consultas, mas não muda o resultado.
-                string situacao;
-                if ((int)ceis["vigentes"] > 0 || (int)cnep["vigentes"] > 0 || (int)cepim["vigentes"] > 0)
+                // Cadastro pendente (limite/tempo): sem resultado e sem data,
+                // para o fornecedor entrar no lote seguinte.
+                var situacao = LimiteTransparencia.SituacaoSancoes(
+                    (int)ceis["vigentes"] > 0 || (int)cnep["vigentes"] > 0 || (int)cepim["vigentes"] > 0,
+                    !(bool)ceis["ok"] || !(bool)cnep["ok"] || !(bool)cepim["ok"] || !(bool)leniencia["ok"],
+                    new[] { ceis, cnep, cepim, leniencia }.Any(c => (bool?)c["pendente"] == true));
+
+                if (situacao == null)
                 {
-                    situacao = "Com registro";
-                }
-                else if (!(bool)ceis["ok"] || !(bool)cnep["ok"] || !(bool)cepim["ok"] || !(bool)leniencia["ok"])
-                {
-                    situacao = "Erro na consulta";
+                    resultado["resultadoSancoes"] = "Não consultado";
+                    resultado["sancoesPendentes"] = true;
+                    resultado["mensagemSancoes"] = limite.Mensagem;
                 }
                 else
                 {
-                    situacao = "Nada consta";
+                    resultado["resultadoSancoes"] = situacao;
+                    atualizacao["dgt_resultadosancoes"] = situacao;
+                    atualizacao["dgt_ultimaconsultasancoes"] = DateTime.UtcNow;
                 }
-
-                resultado["resultadoSancoes"] = situacao;
-                atualizacao["dgt_resultadosancoes"] = situacao;
-                atualizacao["dgt_ultimaconsultasancoes"] = DateTime.UtcNow;
             }
 
             var pedidas = Certidoes.Where(c => consultas.Contains(c.Codigo)).ToList();
@@ -439,7 +447,7 @@ namespace DGT.Treinamentos.Plugins
             return resultado;
         }
 
-        private JObject Lote(IOrganizationService sistema, ITracingService tracing, string[] consultas, int? limiteInformado, string usuario, DateTime prazo)
+        private JObject Lote(IOrganizationService sistema, ITracingService tracing, string[] consultas, int? limiteInformado, string usuario, DateTime prazo, LimiteTransparencia limiteTransparencia)
         {
             var limite = Math.Min(_limiteLote, Math.Max(1, limiteInformado ?? _limiteLote));
             var campoData = consultas.Contains("sancoes") ? "dgt_ultimaconsultasancoes" : "dgt_ultimaconsultacnpj";
@@ -459,30 +467,76 @@ namespace DGT.Treinamentos.Plugins
 
             var ids = sistema.RetrieveMultiple(consulta).Entities.Select(e => e.Id).ToList();
 
-            int comRegistro = 0, erros = 0;
+            var sancoes = consultas.Contains("sancoes");
+            int processados = 0, comRegistro = 0, erros = 0, pendentes = 0;
+            var naoIniciados = new List<Guid>();
             foreach (var id in ids)
             {
+                // Limite do Portal (429) ou tempo esgotado: o restante fica para o próximo lote.
+                if (sancoes && limiteTransparencia.Interrompido)
+                {
+                    naoIniciados.Add(id);
+                    continue;
+                }
                 try
                 {
-                    var r = Consultar(sistema, tracing, id, consultas, usuario, prazo);
+                    var r = Consultar(sistema, tracing, id, consultas, usuario, prazo, limiteTransparencia);
+                    if ((bool?)r["sancoesPendentes"] == true)
+                    {
+                        pendentes++;
+                        continue;
+                    }
+                    processados++;
                     var situacao = (string)r["resultadoSancoes"] ?? string.Empty;
                     if (situacao == "Com registro") { comRegistro++; }
                     if (situacao == "Erro na consulta") { erros++; }
                 }
                 catch (Exception ex)
                 {
+                    processados++;
                     erros++;
                     tracing.Trace("Lote: fornecedor {0} não consultado: {1}", id, ex.Message);
                 }
             }
 
+            pendentes += naoIniciados.Count;
+
+            // 429: quem nem começou também fica registrado como "Não consultado"
+            // (sem resultado e sem data). Só enquanto houver tempo; quem ficar
+            // sem a linha entra no próximo lote do mesmo jeito.
+            if (limiteTransparencia.Interrupcao == LimiteTransparencia.Motivo.LimiteAtingido)
+            {
+                foreach (var id in naoIniciados)
+                {
+                    if (DateTime.UtcNow >= prazo)
+                    {
+                        tracing.Trace("Lote: sem tempo para registrar os pendentes restantes.");
+                        break;
+                    }
+                    RegistrarSancoesPendentes(sistema, id, LimiteTransparencia.MensagemLimite, usuario);
+                }
+            }
+
             return new JObject
             {
-                ["processados"] = ids.Count,
+                ["processados"] = processados,
                 ["comRegistro"] = comRegistro,
                 ["erros"] = erros,
-                ["haMais"] = ids.Count >= limite
+                ["pendentes"] = pendentes,
+                ["limiteAtingido"] = limiteTransparencia.Interrupcao == LimiteTransparencia.Motivo.LimiteAtingido,
+                ["tempoEsgotado"] = limiteTransparencia.Interrupcao == LimiteTransparencia.Motivo.SemTempo,
+                ["haMais"] = ids.Count >= limite || pendentes > 0
             };
+        }
+
+        private static readonly string[] CadastrosSancao = { "CEIS", "CNEP", "CEPIM", "LENIENCIA" };
+
+        private static void RegistrarSancoesPendentes(IOrganizationService sistema, Guid fornecedorId, string mensagem, string usuario)
+        {
+            foreach (var cadastro in CadastrosSancao)
+            {
+                RegistrarConsulta(sistema, fornecedorId, cadastro, "Não consultado", mensagem, "Portal da Transparência", usuario);
+            }
         }
 
         // ------------------------------------------------------------
@@ -649,7 +703,7 @@ namespace DGT.Treinamentos.Plugins
         // por cnpjSancionado. Leniência é acordo, não sanção: só informa.
         // ------------------------------------------------------------
 
-        private JObject ExecutarSancao(IOrganizationService sistema, ITracingService tracing, Guid fornecedorId, string cnpj, string cadastro, string rota, string parametro, string usuario)
+        private JObject ExecutarSancao(IOrganizationService sistema, ITracingService tracing, Guid fornecedorId, string cnpj, string cadastro, string rota, string parametro, string usuario, DateTime prazo, LimiteTransparencia limite)
         {
             if (_chaveTransparencia.Length == 0)
             {
@@ -659,9 +713,18 @@ namespace DGT.Treinamentos.Plugins
 
             var registros = new JArray();
             var erro = string.Empty;
+            var pendente = false;
 
             for (var pagina = 1; pagina <= 5; pagina++)
             {
+                // Intervalo mínimo entre chamadas, 429 anterior e tempo da execução
+                // (reserva o timeout de uma chamada).
+                if (!limite.AguardarVez(prazo - DateTime.UtcNow, Http.Timeout))
+                {
+                    pendente = true;
+                    break;
+                }
+
                 var url = $"{_urlTransparencia}/{rota}?{parametro}={Uri.EscapeDataString(cnpj)}&pagina={pagina}";
 
                 using (var requisicao = new HttpRequestMessage(HttpMethod.Get, url))
@@ -684,6 +747,14 @@ namespace DGT.Treinamentos.Plugins
                     }
 
                     var codigo = (int)resposta.StatusCode;
+                    if (codigo == 429)
+                    {
+                        // Para TODAS as chamadas restantes ao Portal nesta execução.
+                        tracing.Trace("{0} respondeu 429: limite do Portal atingido; restante fica para o próximo lote.", cadastro);
+                        limite.LimiteAtingido();
+                        pendente = true;
+                        break;
+                    }
                     if (!resposta.IsSuccessStatusCode)
                     {
                         tracing.Trace("{0} respondeu {1}.", cadastro, codigo);
@@ -691,9 +762,7 @@ namespace DGT.Treinamentos.Plugins
                             ? "O Portal da Transparência recusou a chave configurada no plugin."
                             : codigo == 405 || conteudo.TrimStart().StartsWith("<", StringComparison.Ordinal)
                                 ? "O Portal da Transparência bloqueou a chamada (verificação de segurança do site). Tente mais tarde."
-                                : codigo == 429
-                                    ? "Limite de requisições do Portal da Transparência atingido. Tente mais tarde."
-                                    : $"O Portal da Transparência respondeu com erro ({codigo}).";
+                                : $"O Portal da Transparência respondeu com erro ({codigo}).";
                         break;
                     }
 
@@ -718,6 +787,13 @@ namespace DGT.Treinamentos.Plugins
                         break;
                     }
                 }
+            }
+
+            // Pendente (429 ou tempo): descarta páginas parciais; sem resultado.
+            if (pendente)
+            {
+                RegistrarConsulta(sistema, fornecedorId, cadastro, "Não consultado", limite.Mensagem, "Portal da Transparência", usuario);
+                return new JObject { ["ok"] = false, ["pendente"] = true, ["registros"] = 0, ["vigentes"] = 0, ["mensagem"] = limite.Mensagem };
             }
 
             if (erro.Length > 0 && registros.Count == 0)
@@ -804,7 +880,7 @@ namespace DGT.Treinamentos.Plugins
         // Certidões (Infosimples)
         // ------------------------------------------------------------
 
-        private JObject LoteCertidoes(IOrganizationService sistema, ITracingService tracing, string[] consultas, int? limiteInformado, string usuario, DateTime prazo)
+        private JObject LoteCertidoes(IOrganizationService sistema, ITracingService tracing, string[] consultas, int? limiteInformado, string usuario, DateTime prazo, LimiteTransparencia limiteTransparencia)
         {
             var limite = Math.Min(_limiteLote, Math.Max(1, limiteInformado ?? _limiteLote));
             var corte = HojeBrasilia().AddDays(_diasRenovacaoCertidoes);
@@ -865,7 +941,7 @@ namespace DGT.Treinamentos.Plugins
                     }
 
                     processados++;
-                    var r = Consultar(sistema, tracing, id, renovar, usuario, prazo);
+                    var r = Consultar(sistema, tracing, id, renovar, usuario, prazo, limiteTransparencia);
                     foreach (var item in ((JObject)r["certidoes"]).Properties().Select(p => (JObject)p.Value))
                     {
                         if ((bool?)item["pulada"] == true) { haMais = true; }
