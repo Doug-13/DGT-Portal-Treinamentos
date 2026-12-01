@@ -1,6 +1,11 @@
 import * as React from 'react';
 
 import {
+  REVISAO_FLUXO,
+  TABELA_DOCUMENTO_REVISAO
+} from '../services/fluxo/dataverse/esquemaFluxo';
+
+import {
   IDocumento
 } from '../models/Documento';
 
@@ -126,6 +131,12 @@ export interface IRevisaoSegueFluxo {
   // A etapa atual permite abrir o documento para edição (opção da
   // etapa no fluxo; padrão = só na Elaboração).
   permiteEditarDocumento: boolean;
+
+  // A revisão já iniciou o fluxo do processo (dgt_situacaofluxo em
+  // andamento), mas a instância não pôde ser lida. Os botões antigos
+  // (Aprovar/Reprovar do gestor da área do documento) NÃO podem
+  // aparecer: passariam por cima das etapas configuradas.
+  bloquearAcoesAntigas?: boolean;
 }
 
 const VAZIO: IRevisaoSegueFluxo = {
@@ -395,6 +406,39 @@ export const useRevisaoSegueFluxo = (
               revisaoEmAndamentoStatus !== undefined &&
               estagioRevisao(revisaoEmAndamentoStatus) !== 'elaboracao'
             ) {
+              // Antes de liberar o fluxo padrão, confirma que a revisão
+              // não iniciou o fluxo do processo. Se iniciou (ou se não
+              // dá para saber), bloqueia os botões antigos.
+              let iniciouFluxo = false;
+              if (podeSeguir && dataverseService && revisaoEmAndamentoId) {
+                try {
+                  const lido = await dataverseService.obterRegistro(
+                    TABELA_DOCUMENTO_REVISAO,
+                    revisaoEmAndamentoId,
+                    [REVISAO_FLUXO.situacaoFluxo]
+                  );
+                  const situacaoFluxo =
+                    String((lido && lido.registro[REVISAO_FLUXO.situacaoFluxo]) || '').trim().toLowerCase();
+                  iniciouFluxo =
+                    !!situacaoFluxo && situacaoFluxo !== 'concluido' && situacaoFluxo !== 'cancelado';
+                } catch (error) {
+                  console.error(error);
+                  iniciouFluxo = true;
+                }
+              }
+              if (iniciouFluxo) {
+                console.warn('[Fluxo] Revisão com fluxo do processo iniciado, mas a instância não foi lida. Ações antigas bloqueadas.', revisaoEmAndamentoId);
+                if (!cancelado) {
+                  setEstado({
+                    ...base,
+                    segue: false,
+                    situacao: 'erro',
+                    fluxoVersao: publicada.versao,
+                    bloquearAcoesAntigas: true
+                  });
+                }
+                return;
+              }
               if (!cancelado) {
                 setEstado({
                   ...base,

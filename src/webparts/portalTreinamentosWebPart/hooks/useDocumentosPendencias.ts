@@ -177,6 +177,12 @@ export const useDocumentosPendencias = (
     React.useState<string[]>([]);
 
   // Autor (quem criou) de cada revisão governada pelo fluxo.
+  // A leitura do fluxo (tarefas ou situação das revisões) falhou.
+  // Sem saber quem governa cada revisão, a regra antiga de
+  // aprovação NÃO é aplicada (falha fechada).
+  const [fluxoIndisponivel, setFluxoIndisponivel] =
+    React.useState(false);
+
   const [autores, setAutores] =
     React.useState<Record<string, string>>({});
 
@@ -349,6 +355,7 @@ export const useDocumentosPendencias = (
           let encerradasFinal: string[] = [];
           let iniciaisFinal: Record<string, { etapa: string; responsaveis: IResponsavelResolvido[] }> = {};
           let tarefasDisponiveis = true;
+          let leituraFluxoFalhou = false;
 
           if (FEATURE_FLAGS.FLUXO_CONFIGURAVEL_TESTE && fluxoNoDataverse()) {
             try {
@@ -388,6 +395,7 @@ export const useDocumentosPendencias = (
               console.error(erroTarefas);
               tarefasFinal = [];
               tarefasDisponiveis = false;
+              leituraFluxoFalhou = true;
             }
 
             try {
@@ -398,6 +406,7 @@ export const useDocumentosPendencias = (
             } catch (erroFluxo) {
               console.error(erroFluxo);
               comFluxoFinal = [];
+              leituraFluxoFalhou = true;
               encerradasFinal = [];
               iniciaisFinal = {};
             }
@@ -432,11 +441,13 @@ export const useDocumentosPendencias = (
                 comFluxoFinal.filter(id => comTarefa.indexOf(id) < 0);
 
               if (orfas.length > 0) {
+                // Continuam governadas pelo fluxo: a regra antiga daria a
+                // aprovação ao gestor da área do documento, passando por
+                // cima das etapas configuradas. Fica o alerta para corrigir.
                 console.warn(
-                  '[Pendências] Revisões com fluxo em andamento mas sem etapa pendente (tratadas pela regra antiga):',
+                  '[Pendências] Revisões com fluxo em andamento mas sem etapa pendente (sem pendência até corrigir o fluxo):',
                   orfas
                 );
-                comFluxoFinal = comFluxoFinal.filter(id => comTarefa.indexOf(id) >= 0);
               }
             }
           }
@@ -470,6 +481,7 @@ export const useDocumentosPendencias = (
           setAutores(autoresFinal);
           setRevisoesComFluxo(comFluxoFinal);
           setRevisoesEncerradas(encerradasFinal);
+          setFluxoIndisponivel(leituraFluxoFalhou);
           setEtapasIniciais(iniciaisFinal);
 
         } catch (e) {
@@ -691,6 +703,12 @@ export const useDocumentosPendencias = (
 
             if (estagio === 'aprovacao') {
 
+              // Sem a leitura do fluxo não dá para saber se a revisão é
+              // governada por ele: só o administrador vê.
+              if (fluxoIndisponivel && !admin) {
+                return;
+              }
+
               if (
                 admin ||
                 areasOndeSouGestor.indexOf(guid(documento.areaId)) >= 0
@@ -731,6 +749,7 @@ export const useDocumentosPendencias = (
         autores,
         revisoesComFluxo,
         revisoesEncerradas,
+        fluxoIndisponivel,
         etapasIniciais,
         documentos,
         contexto,

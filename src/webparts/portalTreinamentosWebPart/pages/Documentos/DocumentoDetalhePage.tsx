@@ -2533,7 +2533,7 @@ const DocumentoDetalhePage:
                                   <AcoesFluxoRevisao
                                     revisao={revisao}
                                     processando={ocupado}
-                                    podeAprovar={podeAprovar}
+                                    podeAprovar={podeAprovar && !segueFluxo.bloquearAcoesAntigas}
                                     podeEditar={podeEditar && fluxoDisponivel}
                                     onEditar={() => {
                                       fluxo.limparMensagens();

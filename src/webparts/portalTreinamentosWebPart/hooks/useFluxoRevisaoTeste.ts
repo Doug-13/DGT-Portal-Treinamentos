@@ -488,6 +488,34 @@ export const useFluxoRevisaoTeste = (
       [revisaoEmAndamento, documento, autorId, instancia]
     );
 
+  // Papéis do usuário REAL só na etapa pendente. Antes os papéis eram
+  // coletados no fluxo inteiro e comparados pela chave (papelTeste):
+  // quem era responsável numa etapa (ex.: "Gestor da área do
+  // documento" na Aprovação) podia agir em outra etapa cuja chave
+  // fosse igual (ex.: Revisão técnica). Sem etapa pendente (fluxo
+  // ainda não iniciado), vale o fluxo inteiro, como antes.
+  const papeisReaisNaEtapaAtual =
+    React.useMemo(
+      (): string[] => {
+
+        if (!definicao) {
+          return [];
+        }
+
+        const pendente =
+          instancia ? instancia.tarefas.find(item => item.status === 'pendente') : undefined;
+
+        const elemento =
+          pendente ? definicao.elementos.find(item => item.id === pendente.elementoId) : undefined;
+
+        const escopo =
+          elemento ? { ...definicao, elementos: [elemento] } : definicao;
+
+        return papeisDoUsuario(escopo, contexto, dadosResponsaveis, vinculosUsuarios);
+      },
+      [definicao, instancia, contexto, dadosResponsaveis, vinculosUsuarios]
+    );
+
   // Administrador agindo numa etapa da qual NÃO é responsável.
   const atuandoComoAdministrador =
     React.useMemo(
@@ -510,13 +538,13 @@ export const useFluxoRevisaoTeste = (
         }
 
         const reais =
-          papeisDoUsuario(definicao, contexto, dadosResponsaveis, vinculosUsuarios);
+          papeisReaisNaEtapaAtual;
 
         return !elemento.responsaveis.some(
           responsavel => reais.indexOf(responsavel.papelTeste) >= 0
         );
       },
-      [local, definicao, instancia, contexto, dadosResponsaveis, vinculosUsuarios]
+      [local, definicao, instancia, contexto, papeisReaisNaEtapaAtual]
     );
 
   const atores: IAtorSimulado[] =
@@ -532,9 +560,7 @@ export const useFluxoRevisaoTeste = (
         if (!local) {
 
           const papeis =
-            definicao
-              ? papeisDoUsuario(definicao, contexto, dadosResponsaveis, vinculosUsuarios)
-              : [];
+            papeisReaisNaEtapaAtual;
 
           // Administrador do portal: pode executar QUALQUER etapa do
           // fluxo. Quando age numa etapa da qual não é responsável, o
@@ -616,7 +642,7 @@ export const useFluxoRevisaoTeste = (
           )
         ];
       },
-      [contexto, definicao, dadosResponsaveis, vinculosUsuarios, local, atuandoComoAdministrador]
+      [contexto, definicao, dadosResponsaveis, vinculosUsuarios, local, atuandoComoAdministrador, papeisReaisNaEtapaAtual]
     );
 
   const atorSelecionado =
