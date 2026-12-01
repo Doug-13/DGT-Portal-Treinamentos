@@ -8,6 +8,8 @@ começando por "- Novo:", "- Melhoria:" ou "- Correção:". No próximo
 
 ## [Não publicado]
 
+## [1.4.33] - 2026-11-27
+
 - Melhoria: Arquitetura de Soluções — histórico do B.O.M. sempre visível no fim da tela (ações, decisões, devoluções, comentários, etapas iniciadas com responsáveis e prazo, quem e quando).
 - Melhoria: Arquitetura de Soluções — fora da atividade atual, as telas ficam só para consulta (inclusive notas, justificativas, parecer e anexos da Matriz Go/No-Go). Removidos os botões de atalho entre telas ("Ver a Seleção de kit", "Ver o Cálculo de HH", "Ir para…"): a navegação é pela barra de etapas.
 
