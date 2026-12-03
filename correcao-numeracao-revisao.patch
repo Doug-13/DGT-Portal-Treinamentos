@@ -1,0 +1,293 @@
+diff --git a/src/webparts/portalTreinamentosWebPart/hooks/useFluxoRevisaoTeste.ts b/src/webparts/portalTreinamentosWebPart/hooks/useFluxoRevisaoTeste.ts
+index cf30db4..862b5e4 100644
+--- a/src/webparts/portalTreinamentosWebPart/hooks/useFluxoRevisaoTeste.ts
++++ b/src/webparts/portalTreinamentosWebPart/hooks/useFluxoRevisaoTeste.ts
+@@ -80,7 +80,8 @@ import {
+ 
+ import {
+   compararRevisoes,
+-  revisaoInteira
++  revisaoInteira,
++  rotuloRevisaoValido
+ } from '../utils/numeracaoRevisao';
+ 
+ import {
+@@ -769,9 +770,34 @@ export const useFluxoRevisaoTeste = (
+         const valores =
+           novaInstancia.valores;
+ 
++        // Rótulo fora do padrão (ex.: "Atualização") viraria "Rev.00" e
++        // duplicaria a revisão vigente: bloqueia com mensagem clara.
++        const rotuloParaPublicar =
++          novaInstancia.revisao || revisaoEmAndamento.revisao;
++
++        if (!rotuloRevisaoValido(rotuloParaPublicar)) {
++          throw new Error(
++            `o número desta revisão ("${rotuloParaPublicar}") não está no formato Rev.00 / Rev.01A. Peça a um administrador para corrigir o número da revisão antes de publicar.`
++          );
++        }
++
+         // A publicação tira a letra que tiver sobrado (Rev.00B → Rev.00).
+         novaInstancia.revisao =
+-          revisaoInteira(novaInstancia.revisao || revisaoEmAndamento.revisao);
++          revisaoInteira(rotuloParaPublicar);
++
++        const mesmoNumero =
++          (revisoes || []).find(
++            item =>
++              item.id !== revisaoEmAndamento.id &&
++              !revisaoCancelada(item) &&
++              (item.revisao || '').trim().toLowerCase() === novaInstancia.revisao.toLowerCase()
++          );
++
++        if (mesmoNumero) {
++          throw new Error(
++            `o documento já possui a revisão ${mesmoNumero.revisao}. Verifique o evento de revisão do fluxo (deveria abrir a próxima revisão, ex.: Rev.01A).`
++          );
++        }
+ 
+         const resultadoPublicacao =
+           await new RevisaoDocumentoAdminService(dataverseService)
+diff --git a/src/webparts/portalTreinamentosWebPart/hooks/useGestaoDocumentos.ts b/src/webparts/portalTreinamentosWebPart/hooks/useGestaoDocumentos.ts
+index 9c96c9e..19affdf 100644
+--- a/src/webparts/portalTreinamentosWebPart/hooks/useGestaoDocumentos.ts
++++ b/src/webparts/portalTreinamentosWebPart/hooks/useGestaoDocumentos.ts
+@@ -20,6 +20,10 @@ import {
+   SharePointDocumentoService
+ } from '../services/sharepoint/SharePointDocumentoService';
+ 
++import {
++  calcularProximaRevisao
++} from '../services/DocumentoRevisaoFluxoService';
++
+ export interface IStatusDocumentoChoice {
+   value: number;
+   label: string;
+@@ -467,6 +471,13 @@ export const useGestaoDocumentos = (
+ 
+         try {
+ 
++          // Número da revisão: sempre calculado pelas revisões do
++          // documento (Rev.00 → Rev.01A), nunca digitado.
++          const numeroRevisao =
++            calcularProximaRevisao(
++              await service.listarRevisoes(documentoSelecionado.id)
++            );
++
+           // Revisão nova: um arquivo já existente na pasta dela só pode
+           // ser sobra de uma tentativa anterior que falhou.
+           const upload =
+@@ -474,7 +485,7 @@ export const useGestaoDocumentos = (
+               .uploadArquivo(
+                 documentoSelecionado.area,
+                 documentoSelecionado.codigo,
+-                dados.revisao,
++                numeroRevisao,
+                 dados.arquivo,
+                 true
+               );
+@@ -483,6 +494,9 @@ export const useGestaoDocumentos = (
+             .criarRevisao({
+               ...dados,
+ 
++              revisao:
++                numeroRevisao,
++
+               arquivoUrl:
+                 upload.arquivoUrl,
+ 
+diff --git a/src/webparts/portalTreinamentosWebPart/pages/Gestao/GestaoDocumentosPage.tsx b/src/webparts/portalTreinamentosWebPart/pages/Gestao/GestaoDocumentosPage.tsx
+index 3ae1bf8..261a574 100644
+--- a/src/webparts/portalTreinamentosWebPart/pages/Gestao/GestaoDocumentosPage.tsx
++++ b/src/webparts/portalTreinamentosWebPart/pages/Gestao/GestaoDocumentosPage.tsx
+@@ -45,6 +45,10 @@ import {
+   IUsuarioAreaAdmin
+ } from '../../services/AreaAdminService';
+ 
++import {
++  calcularProximaRevisao
++} from '../../services/DocumentoRevisaoFluxoService';
++
+ export interface IGestaoDocumentosPageProps {
+   documentos:
+     IDocumentoAdmin[];
+@@ -248,11 +252,6 @@ const GestaoDocumentosPage:
+         IRevisaoAdmin | undefined
+       >(undefined);
+ 
+-    const [
+-      revisao,
+-      setRevisao
+-    ] =
+-      React.useState('');
+ 
+     const [
+       motivoAlteracao,
+@@ -291,16 +290,6 @@ const GestaoDocumentosPage:
+           return;
+         }
+ 
+-        if (
+-          !revisao.trim()
+-        ) {
+-
+-          setErroLocal(
+-            'Informe a nova revisão.'
+-          );
+-
+-          return;
+-        }
+ 
+         if (
+           !motivoAlteracao.trim()
+@@ -339,8 +328,9 @@ const GestaoDocumentosPage:
+           documentoId:
+             props.documentoSelecionado.id,
+ 
++          // Recalculado no envio (useGestaoDocumentos).
+           revisao:
+-            revisao.trim(),
++            calcularProximaRevisao(props.revisoes),
+ 
+           motivoAlteracao:
+             motivoAlteracao.trim(),
+@@ -362,7 +352,6 @@ const GestaoDocumentosPage:
+           arquivo
+         });
+ 
+-        setRevisao('');
+         setMotivoAlteracao('');
+         setDescricaoAlteracoes('');
+         setArquivo(
+@@ -1054,19 +1043,16 @@ const GestaoDocumentosPage:
+ 
+                       <input
+                         value={
+-                          revisao
+-                        }
+-                        placeholder="Ex.: Rev.02"
+-                        onChange={
+-                          event =>
+-                            setRevisao(
+-                              event.target.value
+-                            )
++                          calcularProximaRevisao(props.revisoes)
+                         }
++                        readOnly
++                        title="Número gerado automaticamente a partir das revisões do documento."
+                         style={{
+                           ...input,
+                           marginTop:
+-                            '6px'
++                            '6px',
++                          background:
++                            '#f3f4f6'
+                         }}
+                       />
+ 
+diff --git a/src/webparts/portalTreinamentosWebPart/services/DocumentoAdminService.ts b/src/webparts/portalTreinamentosWebPart/services/DocumentoAdminService.ts
+index ccfd877..424d131 100644
+--- a/src/webparts/portalTreinamentosWebPart/services/DocumentoAdminService.ts
++++ b/src/webparts/portalTreinamentosWebPart/services/DocumentoAdminService.ts
+@@ -3,6 +3,10 @@ import {
+   IDataverseRecord
+ } from './DataverseService';
+ 
++import {
++  rotuloRevisaoValido
++} from '../utils/numeracaoRevisao';
++
+ export interface IDocumentoAdmin {
+   id: string;
+   codigo: string;
+@@ -560,6 +564,29 @@ export class DocumentoAdminService {
+       );
+     }
+ 
++    // O número da revisão segue o padrão Rev.NN[letra]. Texto livre
++    // (ex.: "Atualização") quebra a numeração do fluxo de revisão.
++    if (!rotuloRevisaoValido(dados.revisao)) {
++      throw new Error(
++        `"${dados.revisao.trim()}" não é um número de revisão válido. Use o formato Rev.00, Rev.01A... O motivo da alteração vai no campo próprio.`
++      );
++    }
++
++    // Não repete um número que o documento já tem.
++    const existentes =
++      await this.listarRevisoes(dados.documentoId).catch(() => [] as IRevisaoAdmin[]);
++
++    const repetida =
++      existentes.find(
++        item => (item.revisao || '').trim().toLowerCase() === dados.revisao.trim().toLowerCase()
++      );
++
++    if (repetida) {
++      throw new Error(
++        `O documento já possui a revisão ${repetida.revisao}. Recarregue a página para usar o próximo número.`
++      );
++    }
++
+     if (
+       !dados.requerRetreinamento &&
+       !dados.justificativa.trim()
+diff --git a/src/webparts/portalTreinamentosWebPart/services/DocumentoRevisaoFluxoService.ts b/src/webparts/portalTreinamentosWebPart/services/DocumentoRevisaoFluxoService.ts
+index 796fcde..6a4f157 100644
+--- a/src/webparts/portalTreinamentosWebPart/services/DocumentoRevisaoFluxoService.ts
++++ b/src/webparts/portalTreinamentosWebPart/services/DocumentoRevisaoFluxoService.ts
+@@ -199,7 +199,7 @@ export const numeroRevisao = (
+ // sem revisões → "Rev.00A" · maior "Rev.00" ou "Rev.00B" → "Rev.01A".
+ // Ver utils/numeracaoRevisao.ts.
+ export const calcularProximaRevisao = (
+-  revisoes: IDocumentoRevisao[]
++  revisoes: Array<Pick<IDocumentoRevisao, 'revisao' | 'status'>>
+ ): string => {
+ 
+   // Revisões canceladas não contam para a numeração...
+diff --git a/src/webparts/portalTreinamentosWebPart/utils/numeracaoRevisao.test.ts b/src/webparts/portalTreinamentosWebPart/utils/numeracaoRevisao.test.ts
+index cc8d201..45421b8 100644
+--- a/src/webparts/portalTreinamentosWebPart/utils/numeracaoRevisao.test.ts
++++ b/src/webparts/portalTreinamentosWebPart/utils/numeracaoRevisao.test.ts
+@@ -6,7 +6,8 @@ import {
+   proximaRevisaoEmTrabalho,
+   proximaSubRevisao,
+   revisaoInteira,
+-  rotuloPeloEvento
++  rotuloPeloEvento,
++  rotuloRevisaoValido
+ } from './numeracaoRevisao';
+ 
+ // ============================================================
+@@ -71,3 +72,14 @@ describe('numeracaoRevisao', () => {
+   });
+ 
+ });
++
++describe('rotuloRevisaoValido', () => {
++  it('aceita Rev.NN com ou sem letra', () => {
++    expect(rotuloRevisaoValido('Rev.00')).toBe(true);
++    expect(rotuloRevisaoValido('Rev.01A')).toBe(true);
++  });
++  it('recusa texto livre', () => {
++    expect(rotuloRevisaoValido('Atualização')).toBe(false);
++    expect(rotuloRevisaoValido('')).toBe(false);
++  });
++});
+diff --git a/src/webparts/portalTreinamentosWebPart/utils/numeracaoRevisao.ts b/src/webparts/portalTreinamentosWebPart/utils/numeracaoRevisao.ts
+index 06921b0..a42e0f4 100644
+--- a/src/webparts/portalTreinamentosWebPart/utils/numeracaoRevisao.ts
++++ b/src/webparts/portalTreinamentosWebPart/utils/numeracaoRevisao.ts
+@@ -70,6 +70,14 @@ export const interpretarRevisao = (
+   };
+ };
+ 
++// Rótulo válido de revisão: "Rev.00", "Rev.01A", "Rev.12AB".
++// Texto livre ("Atualização") não é número de revisão e quebra a
++// numeração do fluxo (cai em Rev.00 na publicação).
++export const rotuloRevisaoValido = (
++  rotulo?: string
++): boolean =>
++  /^Rev\.\d{2,}[A-Za-z]*$/.test((rotulo || '').trim());
++
+ export const formatarRevisao = (
+   revisao: IRevisaoInterpretada
+ ): string => {

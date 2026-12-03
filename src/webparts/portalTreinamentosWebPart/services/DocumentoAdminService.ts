@@ -3,6 +3,10 @@ import {
   IDataverseRecord
 } from './DataverseService';
 
+import {
+  rotuloRevisaoValido
+} from '../utils/numeracaoRevisao';
+
 export interface IDocumentoAdmin {
   id: string;
   codigo: string;
@@ -557,6 +561,29 @@ export class DocumentoAdminService {
     if (!dados.revisao.trim()) {
       throw new Error(
         'Informe a revisão.'
+      );
+    }
+
+    // O número da revisão segue o padrão Rev.NN[letra]. Texto livre
+    // (ex.: "Atualização") quebra a numeração do fluxo de revisão.
+    if (!rotuloRevisaoValido(dados.revisao)) {
+      throw new Error(
+        `"${dados.revisao.trim()}" não é um número de revisão válido. Use o formato Rev.00, Rev.01A... O motivo da alteração vai no campo próprio.`
+      );
+    }
+
+    // Não repete um número que o documento já tem.
+    const existentes =
+      await this.listarRevisoes(dados.documentoId).catch(() => [] as IRevisaoAdmin[]);
+
+    const repetida =
+      existentes.find(
+        item => (item.revisao || '').trim().toLowerCase() === dados.revisao.trim().toLowerCase()
+      );
+
+    if (repetida) {
+      throw new Error(
+        `O documento já possui a revisão ${repetida.revisao}. Recarregue a página para usar o próximo número.`
       );
     }
 

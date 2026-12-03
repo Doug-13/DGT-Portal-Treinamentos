@@ -8,6 +8,8 @@ começando por "- Novo:", "- Melhoria:" ou "- Correção:". No próximo
 
 ## [Não publicado]
 
+## [1.4.34] - 2026-12-01
+
 - Novo: Fornecedores — aba "Acessos" (administrador do módulo): define, pessoa a pessoa, quem vê os colaboradores dos terceiros — Não vê (sem o botão Colaboradores e sem as linhas do histórico sobre eles), Vê sem CPF (padrão; o CPF nem é lido) ou Vê tudo. Administradores veem sempre tudo. Rodar de novo criar-tabelas-fornecedores.ps1 (tabela dgt_fornecedoracesso) e dar Ler a todos do módulo e Criar/Gravar ao administrador do módulo.
 - Melhoria: Fornecedores — limite de requisições do Portal da Transparência no plugin: intervalo mínimo entre chamadas pela configuração "transparenciaMaxPorMinuto" (padrão 150/min); HTTP 429 encerra as chamadas restantes da execução e os fornecedores não consultados ficam "Não consultado", sem resultado nem data da última consulta, para o próximo lote; o lote também para quando o tempo da execução não comporta a próxima chamada e devolve os pendentes. Atualizar a DLL no Plugin Registration; no fluxo de reconsulta de sanções, parar o "Fazer até" quando limiteAtingido = true.
 

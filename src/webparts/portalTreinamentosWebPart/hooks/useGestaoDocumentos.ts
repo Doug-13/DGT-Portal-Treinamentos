@@ -20,6 +20,10 @@ import {
   SharePointDocumentoService
 } from '../services/sharepoint/SharePointDocumentoService';
 
+import {
+  calcularProximaRevisao
+} from '../services/DocumentoRevisaoFluxoService';
+
 export interface IStatusDocumentoChoice {
   value: number;
   label: string;
@@ -467,6 +471,13 @@ export const useGestaoDocumentos = (
 
         try {
 
+          // Número da revisão: sempre calculado pelas revisões do
+          // documento (Rev.00 → Rev.01A), nunca digitado.
+          const numeroRevisao =
+            calcularProximaRevisao(
+              await service.listarRevisoes(documentoSelecionado.id)
+            );
+
           // Revisão nova: um arquivo já existente na pasta dela só pode
           // ser sobra de uma tentativa anterior que falhou.
           const upload =
@@ -474,7 +485,7 @@ export const useGestaoDocumentos = (
               .uploadArquivo(
                 documentoSelecionado.area,
                 documentoSelecionado.codigo,
-                dados.revisao,
+                numeroRevisao,
                 dados.arquivo,
                 true
               );
@@ -482,6 +493,9 @@ export const useGestaoDocumentos = (
           await service
             .criarRevisao({
               ...dados,
+
+              revisao:
+                numeroRevisao,
 
               arquivoUrl:
                 upload.arquivoUrl,

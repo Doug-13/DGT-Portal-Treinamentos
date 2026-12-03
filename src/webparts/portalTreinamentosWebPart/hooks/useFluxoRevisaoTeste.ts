@@ -80,7 +80,8 @@ import {
 
 import {
   compararRevisoes,
-  revisaoInteira
+  revisaoInteira,
+  rotuloRevisaoValido
 } from '../utils/numeracaoRevisao';
 
 import {
@@ -799,9 +800,34 @@ export const useFluxoRevisaoTeste = (
         const valores =
           novaInstancia.valores;
 
+        // Rótulo fora do padrão (ex.: "Atualização") viraria "Rev.00" e
+        // duplicaria a revisão vigente: bloqueia com mensagem clara.
+        const rotuloParaPublicar =
+          novaInstancia.revisao || revisaoEmAndamento.revisao;
+
+        if (!rotuloRevisaoValido(rotuloParaPublicar)) {
+          throw new Error(
+            `o número desta revisão ("${rotuloParaPublicar}") não está no formato Rev.00 / Rev.01A. Peça a um administrador para corrigir o número da revisão antes de publicar.`
+          );
+        }
+
         // A publicação tira a letra que tiver sobrado (Rev.00B → Rev.00).
         novaInstancia.revisao =
-          revisaoInteira(novaInstancia.revisao || revisaoEmAndamento.revisao);
+          revisaoInteira(rotuloParaPublicar);
+
+        const mesmoNumero =
+          (revisoes || []).find(
+            item =>
+              item.id !== revisaoEmAndamento.id &&
+              !revisaoCancelada(item) &&
+              (item.revisao || '').trim().toLowerCase() === novaInstancia.revisao.toLowerCase()
+          );
+
+        if (mesmoNumero) {
+          throw new Error(
+            `o documento já possui a revisão ${mesmoNumero.revisao}. Verifique o evento de revisão do fluxo (deveria abrir a próxima revisão, ex.: Rev.01A).`
+          );
+        }
 
         const resultadoPublicacao =
           await new RevisaoDocumentoAdminService(dataverseService)
