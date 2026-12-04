@@ -333,8 +333,13 @@ td.srcell .sub {
   margin-left: 3px;
   color: var(--muted);
 }
+/* fundo OPACO: a coluna do projeto é fixa (sticky); com fundo transparente os valores das
+   outras colunas apareciam por baixo dela ao rolar para o lado */
 .ctltb tr.nrec td {
-  background: color-mix(in srgb, var(--wf) 8%, transparent);
+  background: color-mix(in srgb, var(--wf) 8%, var(--surface));
+}
+.ctltb tr.nrec td.pn2 {
+  z-index: 2;
 }
 .ctltb tr.pgrp.nrec td {
   color: var(--wf);
@@ -1134,6 +1139,104 @@ nav.views a[aria-current="page"] {
 .ittot b {
   font-size: 17px;
   font-variant-numeric: tabular-nums;
+}
+/* Físico x financeiro › Editar previsto: fluxo de caixa digitado (planejado e vigente por mês) */
+.pvbar,
+.pvfill {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  margin: 8px 0;
+}
+.pvfill {
+  font-size: 13px;
+  color: var(--muted);
+}
+.pvfill input,
+.pvfill select {
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 5px 8px;
+  background: var(--bg);
+  color: var(--ink);
+  font: inherit;
+  font-size: 13px;
+}
+.pvfill input.money {
+  width: 130px;
+  text-align: right;
+}
+.pvh,
+.pvrow {
+  display: grid;
+  grid-template-columns: 130px 100px minmax(120px, 1fr) minmax(120px, 1fr);
+  gap: 6px;
+  align-items: center;
+}
+.pvh {
+  font-size: 11.5px;
+  color: var(--muted);
+  font-weight: 600;
+  border-bottom: 1px solid var(--line);
+  padding: 8px 0 4px;
+}
+.pvh span:nth-child(n + 3) {
+  text-align: right;
+}
+.pvlist {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-height: min(48vh, 480px);
+  overflow: auto;
+  padding: 4px 2px;
+}
+.pvrow input {
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 6px 8px;
+  background: var(--bg);
+  color: var(--ink);
+  font-size: 13.5px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  min-width: 0;
+  width: 100%;
+}
+.pvrow.cur .pvm {
+  font-weight: 700;
+}
+.pvmais {
+  display: flex;
+  gap: 8px;
+  justify-content: center;
+  margin: 6px 0;
+}
+.pvtot {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 18px;
+  justify-content: flex-end;
+  align-items: baseline;
+  border-top: 1px solid var(--line);
+  padding-top: 10px;
+  font-size: 13px;
+  color: var(--muted);
+}
+.pvtot b {
+  color: var(--ink);
+  font-size: 15px;
+  font-variant-numeric: tabular-nums;
+}
+@media (max-width: 560px) {
+  .pvh,
+  .pvrow {
+    grid-template-columns: 72px 1fr 1fr;
+  }
+  .pvc {
+    display: none;
+  }
 }
 .stt.s-r {
   color: var(--alert);
@@ -3173,6 +3276,17 @@ tr.proj .ie:focus {
 .tline .mk {
   flex: none;
 }
+/* título da atividade: quebra em mais linhas em vez de cortar com reticências */
+textarea.ie.iet {
+  display: block;
+  resize: none;
+  overflow: hidden;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  line-height: 1.35;
+  field-sizing: content;
+  min-height: 1.35em;
+}
 .ie-pred {
   font-size: 12px;
   font-variant-numeric: tabular-nums;
@@ -5045,11 +5159,20 @@ table.crono td[data-dragcel]:active {
 }
 .eqcrow {
   display: grid;
-  grid-template-columns: 1fr 28px;
+  grid-template-columns: 1fr minmax(140px, 200px) 28px;
   gap: 8px;
   align-items: center;
 }
-.eqcrow input {
+@media (max-width: 520px) {
+  .eqcrow {
+    grid-template-columns: 1fr 28px;
+  }
+  .eqcrow select {
+    grid-column: 1;
+  }
+}
+.eqcrow input,
+.eqcrow select {
   border: 1px solid var(--line);
   border-radius: 6px;
   padding: 7px 9px;
@@ -8045,6 +8168,7 @@ dialog.cfgdlg .fdica {
 :where([data-implbody]).ro-financeiro [data-fat-new],
 :where([data-implbody]).ro-financeiro [data-fat-edit],
 :where([data-implbody]).ro-financeiro [data-fat-del2],
+:where([data-implbody]).ro-financeiro [data-prevedit],
 :where([data-implbody]).sem-fin [data-fat-list],
 :where([data-implbody]).sem-fin .chart-foot:has([data-fat-new]),
 :where([data-implbody]).ro-campo [data-agfin],

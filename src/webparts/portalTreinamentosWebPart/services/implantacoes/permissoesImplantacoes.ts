@@ -418,7 +418,8 @@ export const recursoDaColecao = (
     return 'campo';
   }
 
-  if (colecao === 'faturamentos') {
+  // previsto de faturamento digitado no Físico x financeiro (config/previsto)
+  if (colecao === 'faturamentos' || (colecao === 'config' && id === 'previsto')) {
     return 'financeiro';
   }
 
