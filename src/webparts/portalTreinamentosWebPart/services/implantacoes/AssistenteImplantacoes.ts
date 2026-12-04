@@ -100,7 +100,7 @@ Glossário do painel:
 - Físico planejado: avanço esperado na data de hoje pela linha de base (R00) ou revisão vigente.
 - SPI = realizado / planejado (abaixo de 1 = atrasado).
 - Término planejado (T.A.D.): fim previsto da execução. Limite de implantação: ordem de início + prazo + aditivos. Folga = limite − término planejado (negativa = planejado passa do limite).
-- Situação: Concluído; Fora do prazo contratual (limite de implantação = prazo + aditivos já vencido e projeto não concluído; prevalece sobre os demais atrasos); Atraso administrativo (pendência de terceiros, marcada manualmente); Em atraso (atividade com fim planejado vencido, término além do limite ou limite vencido); Atenção (limite em até 15 dias); No prazo.
+- Situação (uma só por projeto, nesta prioridade): Concluído; Fora do prazo contratual (prazo de implantação, com os aditivos de prazo, já vencido); Atenção (prazo contratual vence em até 15 dias, ou o cronograma vigente termina depois do prazo contratual); Atraso administrativo (marcado manualmente no painel do projeto; o cronograma não conta); Em atraso (ações da carteira vencidas ou atividades do cronograma vencidas e não concluídas); Dentro do prazo (atividades, ações e prazo em dia).
 - PMO do projeto: responsável DGT pelo projeto. Boletins de medição = faturamento realizado.`;
 
 const montarSistema = (comportamento: string): string =>

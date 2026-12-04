@@ -229,3 +229,27 @@ e-mails** com a página publicada do portal (ex.:
 `https://dgtnh.sharepoint.com/sites/<site>/SitePages/<pagina>.aspx`). Sem ele,
 vale o endereço da página onde o painel foi aberto (sem parâmetros de teste).
 Os e-mails para clientes não levam link.
+
+## 12. Físico x financeiro e Controladoria — previsto digitado
+
+As duas telas mostram o fluxo de caixa: a Controladoria, da carteira inteira e de
+cada projeto; o Físico x financeiro, de um projeto.
+
+- O previsto **planejado** (linha de base) e o **vigente** são digitados no
+  Físico x financeiro do projeto, em Acompanhamento mensal › **Editar previsto**,
+  por mês de faturamento (competência + 1). Quem edita: perfil com
+  Faturamento (físico x financeiro) › Editar (Criar na primeira vez).
+- Não há cálculo automático (cronograma, T.A.D., revisões). Projeto sem previsto
+  digitado fica sem previsto: o card Previsto da Controladoria conta esses projetos
+  (doações fora) e os que têm boletim no período aparecem como "sem previsto
+  digitado" na tabela. A 1ª parcela cheia prevista do Painel da carteira também
+  sai do previsto vigente digitado.
+- Atalhos do editor: **Preencher com o cálculo atual** (copia o cálculo antigo como
+  ponto de partida; na locação, com as parcelas cheias até o valor do contrato),
+  **Copiar planejado para o vigente** e preencher um intervalo de meses com um valor.
+- Os valores ficam no registro `config/previsto` do projeto (`meses`, com quem
+  alterou por último e quando), ligado à permissão de Faturamento — separado dos
+  stakeholders, para uma gravação de contatos não apagar o previsto. A gravação
+  entra no Histórico de atividades ("config/previsto").
+- O realizado é sempre o faturado dos boletins (liberados e em liberação).
+

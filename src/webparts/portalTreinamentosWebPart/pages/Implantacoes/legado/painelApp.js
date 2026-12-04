@@ -131,6 +131,18 @@ export function iniciarPainelLegado(window, document, fetch) {
   let EQC = null; // equipes de campo da Implantação (config/equipe → equipesCampo)
   const EQC_PADRAO = ["Fernando Voigt", "Gilson Nunes", "Fábio Lauxen / Carlos Fleck", "Denis Voltz"];
   const equipesCampo = () => EQC || EQC_PADRAO;
+  // supervisor de cada equipe de campo (config/equipe → supervisorCampo: { equipe: supervisor }).
+  // Supervisores = pessoas do subsetor Implantação (Equipe do setor). Sem supervisor: "".
+  let SUPC = {};
+  const supervisorDe = (t) => {
+    const k = normNome(t);
+    const e = Object.keys(SUPC).find((x) => normNome(x) === k);
+    return e ? SUPC[e] || "" : "";
+  };
+  const supervisoresCampo = () => {
+    const imp = (equipe().find((e) => e.setor === "Implantação") || { membros: [] }).membros;
+    return [...new Set(imp.concat(Object.values(SUPC).filter(Boolean)))];
+  };
   const FUNCAO_SUB = { PMO: "PMO do projeto", Implantação: "Implantação", Infraestrutura: "Infraestrutura" };
   const equipe = () => {
     const M = EQ || EQUIPE.flatMap((e) => e.membros.map((nome) => ({ nome, subsetor: e.setor })));
@@ -150,6 +162,8 @@ export function iniciarPainelLegado(window, document, fetch) {
   const S = { itens: [], fats: [], prog: [] };
   let cfg = JSON.parse(JSON.stringify(DEF_CFG));
   let stk = {};
+  // previsto de faturamento digitado (config/previsto do projeto): { meses: [{ bill, p0, pv }], em, por }
+  let prevDoc = {};
   let db = null,
     downloads = null;
   // ao recarregar, continua na página em que estava (o endereço guarda a página: #pmo, #painel, #g3…)
@@ -182,7 +196,7 @@ export function iniciarPainelLegado(window, document, fetch) {
     return !!(
       a &&
       a.matches &&
-      a.matches("input.dt,textarea.obs,input.ie,input.acf,textarea.acf")
+      a.matches("input.dt,textarea.obs,input.ie,textarea.ie,input.acf,textarea.acf")
     );
   };
 
@@ -333,6 +347,7 @@ export function iniciarPainelLegado(window, document, fetch) {
       if (d.fats) S.fats = d.fats;
       if (d.prog) S.prog = d.prog;
       if (d.stk) stk = d.stk;
+      if (d.prev) prevDoc = d.prev;
       if (d.cfg) cfg = mergeCfg(d.cfg);
     } catch (e) {}
   }
@@ -346,6 +361,7 @@ export function iniciarPainelLegado(window, document, fetch) {
           prog: S.prog,
           cfg,
           stk,
+          prev: prevDoc,
         }),
       );
     } catch (e) {}
@@ -518,11 +534,12 @@ export function iniciarPainelLegado(window, document, fetch) {
     });
     return f;
   }
-  function askConfirm(msg, okLabel) {
+  // okClass: classe do botão de confirmar (padrão: vermelho, para exclusões)
+  function askConfirm(msg, okLabel, okClass) {
     return new Promise((res) => {
       const d = $("#dlgConfirm"),
         f = $("#formConfirm");
-      f.innerHTML = `<h3>Confirmar</h3><p style="margin:0;font-size:14px">${esc(msg)}</p><div class="actions"><button type="button" class="btn" id="cfNo">Cancelar</button><button type="button" class="btn dangerfill" id="cfYes">${esc(okLabel || "Excluir")}</button></div>`;
+      f.innerHTML = `<h3>Confirmar</h3><p style="margin:0;font-size:14px">${esc(msg)}</p><div class="actions"><button type="button" class="btn" id="cfNo">Cancelar</button><button type="button" class="btn ${okClass || "dangerfill"}" id="cfYes">${esc(okLabel || "Excluir")}</button></div>`;
       let done = false;
       const fin = (v) => {
         if (done) return;
@@ -577,6 +594,22 @@ export function iniciarPainelLegado(window, document, fetch) {
     } else {
       saveLocal();
       render();
+    }
+  }
+  // grava o previsto digitado; devolve true se a base aceitou (recusa por perfil volta o documento)
+  async function savePrev(novo) {
+    prevDoc = novo;
+    if (!db) {
+      saveLocal();
+      render();
+      return true;
+    }
+    try {
+      await db.doc(PB + "config/previsto").set(clean(novo));
+      return prevDoc.em === novo.em;
+    } catch (e) {
+      toast(errMsg(e));
+      return false;
     }
   }
   async function saveStk() {
@@ -1493,8 +1526,22 @@ export function iniciarPainelLegado(window, document, fetch) {
   function tadDate(rev) {
     return fimExec(rev);
   }
-  /* cronograma de faturamento planejado: R00 (baseline) ou revisão vigente */
+  /* previsto de faturamento DIGITADO (Físico x financeiro › "Editar previsto"): fluxo de caixa do
+     projeto, por mês de faturamento (competência + 1), no documento config/previsto do projeto
+     (permissão Faturamento): { meses: [{ bill: "AAAA-MM", p0: planejado (linha de base), pv: vigente }] }. Não há mais cálculo
+     automático: projeto sem previsto digitado fica sem previsto (aqui e na Controladoria). */
+  const prevManual = () => (prevDoc && Array.isArray(prevDoc.meses) ? prevDoc.meses : []);
   function schedFor(rev) {
+    if (isDoa()) return [];
+    const k = rev ? "pv" : "p0";
+    return prevManual()
+      .filter((e) => e && /^\d{4}-\d{2}$/.test(String(e.bill || "")) && (+e[k] || 0) > 0.004)
+      .map((e) => ({ comp: ymAdd(e.bill, -1), bill: e.bill, v: Math.round((+e[k] || 0) * 100) / 100, tipo: "manual" }))
+      .sort((a, b) => (a.bill < b.bill ? -1 : a.bill > b.bill ? 1 : 0));
+  }
+  /* cálculo antigo do previsto (cronograma e T.A.D.): R00 (baseline) ou revisão vigente. Só serve
+     de ponto de partida no editor do previsto ("Preencher com o cálculo atual"). */
+  function schedAuto(rev) {
     const { M, n, aq } = finParams();
     // locação faturada desde a assinatura (opção do contrato) ou, por padrão, a partir do T.A.D.
     const tad =
@@ -1729,17 +1776,10 @@ export function iniciarPainelLegado(window, document, fetch) {
     });
     return out;
   }
+  // fluxo de caixa do projeto: o realizado é todo o faturado (boletins liberados e em liberação),
+  // também na locação depois da 1ª parcela cheia (antes parava no fim da implantação)
   function realImpl() {
-    const RA = realAlloc();
-    if (isAq()) return RA;
-    const M = finParams().M;
-    if (!M) return RA;
-    const S = recSerie(RA, M);
-    const u = S[S.length - 1];
-    if (!u || u.acum < M - 0.005) return RA;
-    const pl = [...sched(false), ...sched(true)].map((e) => e.comp).sort().pop() || "";
-    const lim = pl > u.comp ? pl : u.comp;
-    return RA.filter((e) => e.comp <= lim);
+    return realAlloc();
   }
   const cumBill = (E, t) =>
     E.reduce((s, e) => s + (ymStart(e.bill) <= t ? e.v : 0), 0);
@@ -1755,6 +1795,7 @@ export function iniciarPainelLegado(window, document, fetch) {
   function firstFull(rev) {
     const E = sched(rev);
     const M = finParams().M;
+    if (!M) return null;
     return E.find((e) => e.v >= M - 0.005) || null;
   }
   function schedR00() {
@@ -2099,23 +2140,19 @@ export function iniciarPainelLegado(window, document, fetch) {
       RA = realAlloc();
     return [
       {
-        name: "Planejado R00",
+        name: "Previsto planejado",
         color: C("--base"),
         dash: "6 4",
         width: 1.8,
         fn: (t) => cumBill(R0, t),
       },
-      ...(selRevN()
-        ? [
-            {
-              name: `Revisão ${revName(selRevN())}`,
-              color: C("--scrum"),
-              dash: "6 4",
-              width: 2,
-              fn: (t) => cumBill(RV, t),
-            },
-          ]
-        : []),
+      {
+        name: "Previsto vigente",
+        color: C("--scrum"),
+        dash: "6 4",
+        width: 2,
+        fn: (t) => cumBill(RV, t),
+      },
       {
         name: "Realizado (liberados + em liberação)",
         color: C("--ok"),
@@ -2138,7 +2175,7 @@ export function iniciarPainelLegado(window, document, fetch) {
       s0: recSerie(R0, M),
       sv: recSerie(RV, M),
       sr: recSerie(RA, M),
-      rev: selRevN() ? revName(selRevN()) : "",
+      rev: "vigente",
       mv: ymOf(corte()),
     });
   }
@@ -2147,7 +2184,7 @@ export function iniciarPainelLegado(window, document, fetch) {
     const { M, s0, sv, sr, mv } = o;
     const all = [...s0, ...sv, ...sr].map((e) => e.bill).sort();
     if (!M || !all.length) {
-      host.innerHTML = `<div class="chart-empty">${isDoa() ? "Doação: sem faturamento." : "Informe a parcela mensal e as datas da execução para traçar a recorrência."}</div>`;
+      host.innerHTML = `<div class="chart-empty">${isDoa() ? "Doação: sem faturamento." : !M ? "Informe a parcela mensal do contrato para traçar a recorrência." : "Sem previsto digitado nem boletins para traçar a recorrência."}</div>`;
       if (lg) lg.innerHTML = "";
       return;
     }
@@ -2231,7 +2268,7 @@ export function iniciarPainelLegado(window, document, fetch) {
           d = au(S);
         return `<div><span class="sw" style="background:${cor}"></span>${nome}: <b>${BRL(v)}</b> <span style="color:var(--muted)">${fmtPct(v / M)}${d > 0.005 ? ` · +${BRL(d)} no mês` : ""}</span></div>`;
       };
-      tip.innerHTML = `<div style="color:var(--muted);margin-bottom:2px">Liberação ${ymLbl(bm)} · competência ${ymLbl(ymAdd(bm, -1))}</div>${ln("var(--base)", "Previsto R00", s0)}${rev ? ln("var(--scrum)", "Previsto " + rev, sv) : ""}${ln("var(--ok)", "Implantado", sr, true)}`;
+      tip.innerHTML = `<div style="color:var(--muted);margin-bottom:2px">Liberação ${ymLbl(bm)} · competência ${ymLbl(ymAdd(bm, -1))}</div>${ln("var(--base)", "Previsto planejado", s0)}${rev ? ln("var(--scrum)", "Previsto " + rev, sv) : ""}${ln("var(--ok)", "Implantado", sr, true)}`;
       tip.style.display = "block";
       const hw = host.clientWidth,
         tw = tip.offsetWidth,
@@ -2244,14 +2281,14 @@ export function iniciarPainelLegado(window, document, fetch) {
       tip.style.display = "none";
     });
     if (lg)
-      lg.innerHTML = `<div class="legend"><span><i style="background:var(--ok)"></i>Aumento no mês (realizado)</span><span><i style="background:var(--ok);opacity:.35"></i>Recorrência já implantada</span><span><i class="ln" style="border-color:var(--base)"></i>Previsto R00</span>${rev ? `<span><i class="ln" style="border-color:var(--scrum)"></i>Previsto ${rev}</span>` : ""}<span><i class="ln" style="border-color:var(--wf);border-top-style:dotted"></i>${o.tetoLbl || "1ª parcela cheia"}</span></div>`;
+      lg.innerHTML = `<div class="legend"><span><i style="background:var(--ok)"></i>Aumento no mês (realizado)</span><span><i style="background:var(--ok);opacity:.35"></i>Recorrência já implantada</span><span><i class="ln" style="border-color:var(--base)"></i>Previsto planejado</span>${rev ? `<span><i class="ln" style="border-color:var(--scrum)"></i>Previsto ${rev}</span>` : ""}<span><i class="ln" style="border-color:var(--wf);border-top-style:dotted"></i>${o.tetoLbl || "1ª parcela cheia"}</span></div>`;
   }
   function finChart(host, lg) {
     if (!isAq()) return recChart(host, lg);
     const r = finRange();
     if (!host) return;
     if (!r) {
-      host.innerHTML = `<div class="chart-empty">Informe valor, parcelamento e datas da execução para traçar o faturamento.</div>`;
+      host.innerHTML = `<div class="chart-empty">Sem previsto digitado nem boletins para traçar o faturamento. Use “Editar previsto” no Acompanhamento mensal.</div>`;
       if (lg) lg.innerHTML = "";
       return;
     }
@@ -2260,7 +2297,7 @@ export function iniciarPainelLegado(window, document, fetch) {
     drawChart(host, {
       range: { a: r.a, b: r.b },
       series: sn,
-      ymax: Math.max(tot, finReal(r.b), 1),
+      ymax: Math.max(tot, finReal(r.b), cumBill(sched(false), r.b), cumBill(sched(true), r.b), 1),
       yMoney: true,
       monthly: true,
       label: "Curva S financeira",
@@ -3141,12 +3178,18 @@ export function iniciarPainelLegado(window, document, fetch) {
         "Faturamento",
         `Físico realizado (${fmtPct(wf.real)}) acima do faturado (${fmtPct(fat / tot)}). Verifique medições pendentes de emissão.`,
       ]);
-    if (tot && finPl - fat > 0.005 * tot)
-      al.push([
-        "a",
-        "Faturamento",
-        `Faturado ${BRLc(fat)} abaixo do planejado na revisão vigente para a data (${BRLc(finPl)}).`,
-      ]);
+    {
+      // até o mês de faturamento anterior ao vigente (o do mês vigente ainda pode ser emitido)
+      const tPrev = ymStart(ymOf(corte())) - 1;
+      const plA = finPlan(tPrev, true),
+        faA = finReal(tPrev);
+      if (tot && plA - faA > 0.005 * tot)
+        al.push([
+          "a",
+          "Faturamento",
+          `Faturado ${BRLc(faA)} abaixo do previsto vigente até ${ymLbl(ymAdd(ymOf(corte()), -1))} (${BRLc(plA)}).`,
+        ]);
+    }
     if (wf.P > 0 && Math.abs(wf.P - 100) > 0.01)
       al.push([
         "a",
@@ -3288,7 +3331,215 @@ export function iniciarPainelLegado(window, document, fetch) {
     $("#dlgItens").showModal();
   }
 
-  /* aumento de recorrência mês a mês: previsto (R00 e revisão) x realizado */
+  /* ---------- Previsto de faturamento digitado: fluxo de caixa do projeto ----------
+     Planejado (linha de base) e vigente por mês de faturamento (competência + 1). Sem cálculo
+     automático: "Preencher com o cálculo atual" copia o cálculo antigo (cronograma e T.A.D.; na
+     locação, com as parcelas cheias até o valor do contrato) só como ponto de partida. */
+  function prevAutoFluxo(rev) {
+    const rf0 = revForce;
+    if (rev) revForce = cronRevs().length; // vigente = revisão em vigor, qualquer que seja a da tela
+    try {
+      let E = schedAuto(rev).map((e) => ({ comp: e.comp, bill: e.bill, v: e.v }));
+      if (!isAq() && !isDoa()) {
+        const { M: Mc, n: nc } = finParams();
+        const teto = +stk.valorContrato || Mc * nc;
+        const i = E.findIndex((e) => e.v >= Mc - 0.005);
+        if (Mc && i >= 0) {
+          E = E.map((e, j) => (j > i ? Object.assign({}, e, { v: Mc }) : e));
+          let acum = E.reduce((a, e) => a + e.v, 0);
+          let c = E[E.length - 1].comp;
+          for (let k = 0; k < 120 && acum < teto - 0.005; k++) {
+            c = ymAdd(c, 1);
+            const v = Math.round(Math.min(Mc, teto - acum) * 100) / 100;
+            E.push({ comp: c, bill: ymAdd(c, 1), v });
+            acum += v;
+          }
+        }
+      }
+      return E;
+    } finally {
+      revForce = rf0;
+    }
+  }
+  function openPrevisto() {
+    if (!PODE("financeiro", prevManual().length || prevDoc.em ? "editar" : "criar")) {
+      toast("Sem permissão para editar o previsto de faturamento.");
+      return;
+    }
+    const d = $("#dlgPrev"),
+      f = $("#formPrev");
+    if (!d || !f) return;
+    const mv = ymOf(corte());
+    const val = new Map(); // mês de faturamento -> { p0, pv }
+    prevManual().forEach((e) => {
+      if (e && /^\d{4}-\d{2}$/.test(String(e.bill || ""))) val.set(e.bill, { p0: +e.p0 || 0, pv: +e.pv || 0 });
+    });
+    // faixa inicial: previsto gravado, boletins dos últimos 24 meses e o mês vigente
+    const ks = [...val.keys(), ...realAlloc().map((e) => e.bill).filter((b) => b >= ymAdd(mv, -24)), mv].sort();
+    let ini = ks[0],
+      fim = ks[ks.length - 1];
+    if (!val.size && fim < ymAdd(mv, 11)) fim = ymAdd(mv, 11);
+    const cobre = (de, ate) => {
+      if (de && de < ini) ini = de;
+      if (ate && ate > fim) fim = ate;
+    };
+    const meses = () => {
+      const L = [];
+      for (let m = ini, k = 0; m <= fim && k < 240; m = ymAdd(m, 1), k++) L.push(m);
+      return L;
+    };
+    const num = (t) => +parseMoney(t) || 0;
+    const ler = () =>
+      f.querySelectorAll(".pvrow").forEach((r) => {
+        val.set(r.dataset.bill, { p0: num(r.querySelector('[data-k="p0"]').value), pv: num(r.querySelector('[data-k="pv"]').value) });
+      });
+    const fm = (x) => (x > 0.004 ? fmtMoney(x) : "");
+    const linha = (bm) => {
+      const v = val.get(bm) || { p0: 0, pv: 0 };
+      return `<div class="pvrow ${bm === mv ? "cur" : ""}" data-bill="${bm}"><span class="pvm">${ymLbl(bm)}${bm === mv ? ' <small class="mut">vigente</small>' : ""}</span><span class="pvc mut">${ymLbl(ymAdd(bm, -1))}</span><input class="money" data-k="p0" inputmode="numeric" placeholder="–" value="${fm(v.p0)}" aria-label="Previsto planejado de ${ymLbl(bm)}"><input class="money" data-k="pv" inputmode="numeric" placeholder="–" value="${fm(v.pv)}" aria-label="Previsto vigente de ${ymLbl(bm)}"></div>`;
+    };
+    const totais = () => {
+      let a = 0,
+        b = 0;
+      meses().forEach((m) => {
+        const v = val.get(m);
+        if (v) {
+          a += v.p0;
+          b += v.pv;
+        }
+      });
+      const tot = finTotal();
+      const dif = (x) => (tot && x > 0.004 && Math.abs(x - tot) > 0.005 ? ` <small class="mut">(${x > tot ? "+" : "−"}${BRL(Math.abs(x - tot))} do contrato)</small>` : "");
+      return `<span>Planejado <b>${BRL(a)}</b>${dif(a)}</span><span>Vigente <b>${BRL(b)}</b>${dif(b)}</span>${tot ? `<span>Valor do contrato <b>${BRL(tot)}</b></span>` : ""}`;
+    };
+    // controles do "Preencher intervalo" mantidos entre redesenhos
+    const F = { alvo: "ambos", de: mv, ate: ymAdd(mv, 11), v: "" };
+    const lerF = () => {
+      const q = (k) => f.querySelector(k);
+      if (!q("[data-pvalvo]")) return;
+      F.alvo = q("[data-pvalvo]").value;
+      F.de = q("[data-pvde]").value;
+      F.ate = q("[data-pvate]").value;
+      F.v = q("[data-pvval]").value;
+    };
+    const quando = (() => {
+      const em = prevDoc.em ? new Date(prevDoc.em) : null;
+      return em && !isNaN(em.getTime())
+        ? `Última alteração: ${esc(prevDoc.por || "—")} em ${em.toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" })}.`
+        : "";
+    })();
+    const desenhar = () => {
+      lerF();
+      f.innerHTML = `<h3>Previsto de faturamento</h3>
+      <p class="hint">Fluxo de caixa do projeto: digite, por mês de faturamento (competência + 1), o <b>previsto planejado</b> (linha de base) e o <b>previsto vigente</b>. Mês em branco = sem previsto. Os valores aparecem no Físico x financeiro e na Controladoria; não há cálculo automático. ${quando}</p>
+      <div class="pvbar"><button type="button" class="btn" data-pvauto title="Copia o cálculo pelo cronograma e pelo T.A.D. (na locação, com as parcelas cheias até o valor do contrato) para você ajustar">Preencher com o cálculo atual</button><button type="button" class="btn ghost" data-pvcopia>Copiar planejado para o vigente</button></div>
+      <div class="pvfill"><span>Preencher</span><select data-pvalvo aria-label="Coluna a preencher">${[["ambos", "planejado e vigente"], ["p0", "só o planejado"], ["pv", "só o vigente"]].map(([k, l]) => `<option value="${k}" ${F.alvo === k ? "selected" : ""}>${l}</option>`).join("")}</select><span>de</span><input type="month" data-pvde value="${esc(F.de)}" aria-label="De"><span>até</span><input type="month" data-pvate value="${esc(F.ate)}" aria-label="Até"><span>com</span><input class="money" data-pvval inputmode="numeric" placeholder="0,00" value="${esc(F.v)}" aria-label="Valor por mês"><button type="button" class="btn ghost" data-pvaplica>Aplicar</button></div>
+      <div class="pvh"><span>Mês de faturamento</span><span class="pvc">Competência</span><span>Previsto planejado</span><span>Previsto vigente</span></div>
+      <div class="pvlist">${meses().map(linha).join("")}</div>
+      <div class="pvmais"><button type="button" class="btn ghost" data-pvmais="-1">+ mês antes</button><button type="button" class="btn ghost" data-pvmais="1">+ mês depois</button></div>
+      <div class="pvtot" id="pvTot">${totais()}</div>
+      <div class="actions"><button type="button" class="btn" data-pvcancel>Cancelar</button><button class="btn primary" type="submit">Salvar</button></div>`;
+    };
+    f.innerHTML = ""; // não herdar os controles de uma abertura anterior
+    desenhar();
+    f.onchange = null;
+    // Enter não salva: no "Preencher" aplica o intervalo; nos valores só confirma o campo
+    f.onkeydown = (e) => {
+      if (e.key !== "Enter" || !e.target.matches || !e.target.matches("input")) return;
+      e.preventDefault();
+      if (e.target.closest(".pvfill")) f.querySelector("[data-pvaplica]").click();
+    };
+    f.oninput = () =>
+      setTimeout(() => {
+        ler();
+        const t = f.querySelector("#pvTot");
+        if (t) t.innerHTML = totais();
+      }, 0);
+    f.onclick = async (e) => {
+      const t = e.target;
+      if (t.closest("[data-pvcancel]")) {
+        d.close();
+        return;
+      }
+      if (t.closest("[data-pvmais]")) {
+        ler();
+        if (+t.closest("[data-pvmais]").dataset.pvmais < 0) ini = ymAdd(ini, -1);
+        else fim = ymAdd(fim, 1);
+        desenhar();
+        return;
+      }
+      if (t.closest("[data-pvcopia]")) {
+        ler();
+        if ([...val.values()].some((v) => v.pv > 0.004) && !(await askConfirm("Substituir o previsto vigente pelo planejado em todos os meses?", "Substituir", "primary"))) return;
+        val.forEach((v) => (v.pv = v.p0));
+        desenhar();
+        return;
+      }
+      if (t.closest("[data-pvaplica]")) {
+        ler();
+        const de = f.querySelector("[data-pvde]").value,
+          ate = f.querySelector("[data-pvate]").value,
+          alvo = f.querySelector("[data-pvalvo]").value,
+          v = num(f.querySelector("[data-pvval]").value);
+        if (!de || !ate || ate < de) {
+          toast("Escolha o mês inicial e o final.");
+          return;
+        }
+        cobre(de, ate);
+        for (let m = de, k = 0; m <= ate && k < 240; m = ymAdd(m, 1), k++) {
+          const o = val.get(m) || { p0: 0, pv: 0 };
+          if (alvo !== "pv") o.p0 = v;
+          if (alvo !== "p0") o.pv = v;
+          val.set(m, o);
+        }
+        desenhar();
+        return;
+      }
+      if (t.closest("[data-pvauto]")) {
+        ler();
+        const A0 = prevAutoFluxo(false),
+          AV = prevAutoFluxo(true);
+        if (!A0.length && !AV.length) {
+          toast("O cálculo atual não tem previsto: confira valor, parcelamento e as datas da execução.");
+          return;
+        }
+        if ([...val.values()].some((x) => x.p0 > 0.004 || x.pv > 0.004) && !(await askConfirm("Substituir os valores digitados pelo cálculo atual? Os meses sem cálculo ficam em branco.", "Substituir", "primary"))) return;
+        const soma = (E) => {
+          const M = new Map();
+          E.forEach((x) => M.set(x.bill, (M.get(x.bill) || 0) + (+x.v || 0)));
+          return M;
+        };
+        const m0 = soma(A0),
+          mV = soma(AV);
+        val.clear();
+        [...new Set([...m0.keys(), ...mV.keys()])].forEach((bm) => val.set(bm, { p0: Math.round((m0.get(bm) || 0) * 100) / 100, pv: Math.round((mV.get(bm) || 0) * 100) / 100 }));
+        const bs = [...val.keys()].sort();
+        cobre(bs[0], bs[bs.length - 1]);
+        desenhar();
+        toast("Cálculo atual copiado. Confira, ajuste e salve.");
+      }
+    };
+    f.onsubmit = (e) => {
+      e.preventDefault();
+      ler();
+      // grava tudo o que está em val (inclusive meses fora da faixa mostrada)
+      const L = [...val.entries()]
+        .filter(([bm]) => /^\d{4}-\d{2}$/.test(bm))
+        .map(([bm, v]) => ({ bill: bm, p0: Math.round((+v.p0 || 0) * 100) / 100, pv: Math.round((+v.pv || 0) * 100) / 100 }))
+        .filter((x) => x.p0 > 0.004 || x.pv > 0.004)
+        .sort((a, b) => (a.bill < b.bill ? -1 : 1));
+      const su = window.SESSAO && window.SESSAO.usuario;
+      d.close();
+      savePrev({
+        meses: L,
+        em: new Date().toISOString(),
+        por: (su && su.nome) || (typeof agUser === "string" ? agUser : "") || "",
+      }).then((ok) => ok && toast("Previsto salvo."));
+    };
+    if (!d.open) d.showModal();
+  }
+
+  /* aumento de recorrência mês a mês: previsto (planejado e vigente) x realizado */
   function recPanel(R0, RV, RA, M, mv) {
     if (!M) return "";
     const s0 = recSerie(R0, M),
@@ -3314,9 +3565,9 @@ export function iniciarPainelLegado(window, document, fetch) {
       .join("");
     return (
       head +
-      `<div class="tw"><table class="crono ftb"><colgroup><col style="width:130px"><col style="width:110px"><col><col><col><col></colgroup><thead><tr><th title="Mês em que a competência é liberada">Mês de liberação</th><th>Competência</th><th style="text-align:right">Previsto R00</th><th style="text-align:right">${selRevN() ? "Previsto " + revName(selRevN()) : "Previsto revisão (–)"}</th><th style="text-align:right">Realizado</th><th style="text-align:right">Recorrência implantada</th></tr></thead><tbody>${rows}
+      `<div class="tw"><table class="crono ftb"><colgroup><col style="width:130px"><col style="width:110px"><col><col><col><col></colgroup><thead><tr><th title="Mês em que a competência é liberada">Mês de liberação</th><th>Competência</th><th style="text-align:right">Previsto planejado</th><th style="text-align:right">Previsto vigente</th><th style="text-align:right">Realizado</th><th style="text-align:right">Recorrência implantada</th></tr></thead><tbody>${rows}
       <tr class="parent"><td colspan="2">Total</td><td class="dts" style="text-align:right">${BRL(t(s0))}</td><td class="dts" style="text-align:right">${BRL(t(sv))}</td><td class="dts" style="text-align:right">${BRL(t(sr))}</td><td class="dts" style="text-align:right">${fmtPct(t(sr) / M)} da 1ª parcela</td></tr></tbody></table></div>
-      <p class="hint" style="margin-top:8px">Aumento = quanto o valor mensal faturado sobe em relação à competência anterior (ex.: 50 mil na competência dez, liberada em jan, e 80 mil na de jan → +50 mil em jan e +30 mil em fev). Teto: a 1ª parcela cheia. Quedas por glosa ou mês sem boletim não reduzem a recorrência já implantada. Nas revisões, as competências anteriores ao mês da revisão ficam congeladas.</p></section>`
+      <p class="hint" style="margin-top:8px">Aumento = quanto o valor mensal faturado sobe em relação à competência anterior (ex.: 50 mil na competência dez, liberada em jan, e 80 mil na de jan → +50 mil em jan e +30 mil em fev). Teto: a 1ª parcela cheia. Quedas por glosa ou mês sem boletim não reduzem a recorrência já implantada.</p></section>`
     );
   }
   /* faturamento por ponto: valor mensal medido pelos itens do contrato e mês de entrada */
@@ -3469,12 +3720,12 @@ export function iniciarPainelLegado(window, document, fetch) {
       ? `<div class="kpis">
     ${kp(total ? BRL(total) : "–", "Valor total · aquisição, parcela única")}
     ${kp(BRL(realTot), `Realizado · ${total ? fmtPct(realTot / total) : "–"} do total`)}
-    ${kp((desv >= 0 ? "+" : "") + BRL(desv), `Desvio x R00 até ${ymLbl(refD)}`, desv < -0.005 ? "bad" : desv > 0.005 ? "good" : "")}
+    ${R0.length ? kp((desv >= 0 ? "+" : "") + BRL(desv), `Desvio x previsto planejado até ${ymLbl(refD)}`, desv < -0.005 ? "bad" : desv > 0.005 ? "good" : "") : kp("–", "Desvio x previsto planejado · sem previsto digitado")}
     ${kp(ff ? BRL(ff.v) : "–", "Parcela única" + (ff ? ` · comp. ${ymLbl(ff.comp)} · NF até ${fmtD(nfDate(ff.comp))}` : ""))}`
       : `<div class="kpis">
     ${kp(M ? BRL(M) : "–", ff ? `1ª parcela cheia · comp. ${ymLbl(ff.comp)}, liberada em ${ymLbl(ff.bill)}` : "1ª parcela cheia")}
     ${kp(BRL(impl), `Recorrência implantada · ${M ? fmtPct(impl / M) : "–"} da 1ª parcela`, M && impl >= M - 0.005 ? "good" : "")}
-    ${kp((dRec >= 0 ? "+" : "") + BRL(dRec), `Recorrência x R00 em ${ymLbl(mv)}`, dRec < -0.005 ? "bad" : dRec > 0.005 ? "good" : "")}
+    ${R0.length ? kp((dRec >= 0 ? "+" : "") + BRL(dRec), `Recorrência x previsto planejado em ${ymLbl(mv)}`, dRec < -0.005 ? "bad" : dRec > 0.005 ? "good" : "") : kp("–", "Recorrência x previsto planejado · sem previsto digitado")}
     ${kp(M ? BRL(Math.max(0, M - impl)) : "–", "Falta implantar até a 1ª parcela", M && M - impl > 0.005 ? "warn" : "")}`
     ) + `
     ${kp(folga == null ? "–" : (folga >= 0 ? "+" : "") + folga + " d", tadR ? `Folga de implantação · T.A.D. ${fmtD(tadR)}` : "Folga de implantação", folga != null && folga < 0 ? "bad" : "")}
@@ -3483,7 +3734,10 @@ export function iniciarPainelLegado(window, document, fetch) {
     const chart = (isAq() ? "" : recPanel(R0, RV, RA, M, mv)) + `<section class="panel"><div class="panel-h"><h2>${isAq() ? "Curva S · Faturamento acumulado" : "Recorrência mensal · rumo à 1ª parcela"}</h2></div><div class="chart" id="chFin2"></div><div id="chFin2-lg"></div></section>` + (isAq() ? "" : ptFatPanel());
     // tabela mensal
     const r = finRange();
-    let mt = `<section class="panel"><div class="panel-h"><h2>Acompanhamento mensal</h2><span class="note">Mês vigente: ${ymLbl(mv)}</span></div>`;
+    let mt = `<section class="panel"><div class="panel-h"><h2>Acompanhamento mensal</h2><span style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><span class="note">Mês vigente: ${ymLbl(mv)}</span>${PODE("financeiro", R0.length || RV.length || prevDoc.em ? "editar" : "criar") ? `<button class="btn" data-prevedit>Editar previsto</button>` : ""}</span></div>`;
+    // previsto digitado (sem cálculo automático): sem ele, o projeto não tem previsto
+    if (!R0.length && !RV.length)
+      mt += `<p class="ok-msg">Previsto ainda não digitado. Use “Editar previsto” para montar o fluxo de caixa do projeto: previsto planejado e vigente, mês a mês. Ele aparece aqui e na Controladoria.</p>`;
     if (r) {
       let difTot = 0,
         atrTot = 0;
@@ -3534,15 +3788,13 @@ export function iniciarPainelLegado(window, document, fetch) {
                 : aberto
                   ? `<span style="color:${nf < hoje ? "var(--alert)" : "inherit"}">${BRL(-dif)}</span><span class="sub">a faturar${nf < hoje ? " · NF vencida" : ""}</span>`
                   : `<span style="color:var(--alert)">−${BRL(-dif)}</span><span class="sub">não faturado</span>`;
-          const tipo = R0.find((e) => e.comp === comp);
-          return `<tr class="child ${bm === mv ? "cur" : ""}"><td class="dts">${ymLbl(bm)}${bm === mv ? ' <span class="mut">· vigente</span>' : ""}</td><td class="dts">${ymLbl(comp)}${tipo ? `<span class="sub">${{ prorata: "T.A.D. pro rata", parcial: "pontos ativos", realizado: "faturado (congelado)", cheia: "cheia", complemento: "saldo do contrato", unica: "parcela única" }[tipo.tipo]}</span>` : ""}</td><td class="dts" style="text-align:right">${p0 ? BRL(p0) : '<span class="mut">–</span>'}</td><td class="dts" style="text-align:right">${pv ? BRL(pv) : '<span class="mut">–</span>'}</td><td class="dts" style="text-align:right">${fv ? BRL(fv) : cov ? '<span class="mut">coberto</span>' : '<span class="mut">–</span>'}</td><td><span class="stt s-${st[0]}"><i></i>${st[1]}</span></td><td class="dts">${fmtD(nf)}</td><td class="dts">${fmtD(rc)}</td><td class="dts" style="text-align:right">${difTxt}</td></tr>`;
+          return `<tr class="child ${bm === mv ? "cur" : ""}"><td class="dts">${ymLbl(bm)}${bm === mv ? ' <span class="mut">· vigente</span>' : ""}</td><td class="dts">${ymLbl(comp)}</td><td class="dts" style="text-align:right">${p0 ? BRL(p0) : '<span class="mut">–</span>'}</td><td class="dts" style="text-align:right">${pv ? BRL(pv) : '<span class="mut">–</span>'}</td><td class="dts" style="text-align:right">${fv ? BRL(fv) : cov ? '<span class="mut">coberto</span>' : '<span class="mut">–</span>'}</td><td><span class="stt s-${st[0]}"><i></i>${st[1]}</span></td><td class="dts">${fmtD(nf)}</td><td class="dts">${fmtD(rc)}</td><td class="dts" style="text-align:right">${difTxt}</td></tr>`;
         })
         .join("");
       const t0 = R0.reduce((s, e) => s + e.v, 0),
         tv = RV.reduce((s, e) => s + e.v, 0);
-      mt += `<div class="tw"><table class="crono ftb"><colgroup><col style="width:120px"><col style="width:110px"><col><col><col><col style="width:130px"><col style="width:90px"><col style="width:100px"><col></colgroup><thead><tr><th>Mês faturamento</th><th>Competência</th><th style="text-align:right">Planejado R00</th><th style="text-align:right">${selRevN() ? "Revisão " + revName(selRevN()) : "Revisão (–)"}</th><th style="text-align:right">Realizado</th><th>Situação</th><th>NF até</th><th>Recebimento</th><th style="text-align:right" title="Realizado menos o previsto. No mês vigente, o que falta ainda pode ser faturado; em mês encerrado, o que faltou não é mais faturável.">Diferença</th></tr></thead><tbody>${rows}<tr class="parent"><td colspan="2">Total</td><td class="dts" style="text-align:right">${BRL(t0)}</td><td class="dts" style="text-align:right">${BRL(tv)}</td><td class="dts" style="text-align:right">${BRL(realTot)}</td><td colspan="3"></td><td class="dts" style="text-align:right" title="Soma das diferenças até o mês vigente">${Math.abs(difTot) <= 0.005 ? '<span class="mut">–</span>' : `<span style="color:${difTot < 0 ? "var(--alert)" : "var(--ok)"}">${difTot < 0 ? "−" : "+"}${BRL(Math.abs(difTot))}</span>`}${atrTot > 0.005 ? `<span class="sub" style="color:var(--mk)">${BRL(atrTot)} faturado com atraso</span>` : ""}</td></tr></tbody></table></div>`;
-    } else
-      mt += `<p class="ok-msg">Informe valor, parcelamento e datas da execução.</p>`;
+      mt += `<div class="tw"><table class="crono ftb"><colgroup><col style="width:120px"><col style="width:110px"><col><col><col><col style="width:130px"><col style="width:90px"><col style="width:100px"><col></colgroup><thead><tr><th>Mês faturamento</th><th>Competência</th><th style="text-align:right" title="Previsto planejado digitado (linha de base)">Previsto planejado</th><th style="text-align:right" title="Previsto vigente digitado">Previsto vigente</th><th style="text-align:right">Realizado</th><th>Situação</th><th>NF até</th><th>Recebimento</th><th style="text-align:right" title="Realizado menos o previsto. No mês vigente, o que falta ainda pode ser faturado; em mês encerrado, o que faltou não é mais faturável.">Diferença</th></tr></thead><tbody>${rows}<tr class="parent"><td colspan="2">Total</td><td class="dts" style="text-align:right">${BRL(t0)}</td><td class="dts" style="text-align:right">${BRL(tv)}</td><td class="dts" style="text-align:right">${BRL(realTot)}</td><td colspan="3"></td><td class="dts" style="text-align:right" title="Soma das diferenças até o mês vigente">${Math.abs(difTot) <= 0.005 ? '<span class="mut">–</span>' : `<span style="color:${difTot < 0 ? "var(--alert)" : "var(--ok)"}">${difTot < 0 ? "−" : "+"}${BRL(Math.abs(difTot))}</span>`}${atrTot > 0.005 ? `<span class="sub" style="color:var(--mk)">${BRL(atrTot)} faturado com atraso</span>` : ""}</td></tr></tbody></table></div>`;
+    }
     mt += `</section>`;
     const bt = `<section class="panel"><div class="panel-h"><h2>Boletins de medição</h2><button class="btn" data-fat-new>Novo boletim</button></div>
   ${
@@ -5851,7 +6103,7 @@ export function iniciarPainelLegado(window, document, fetch) {
     const pc = pctFromDates(i);
     const alca = "";
     return `<tr${np ? ` data-np="${np}"` : ""} class="child l${Math.max(1, Math.min(5, lvl || 1))} ${late ? "late" : ""}"><td class="code">${np ? gripMv(np) : `<span class="tgsp"></span>`}<span>${W.num.get(i.id)}</span></td><td class="rkc"${alca}></td>
-    <td class="ttl"><span class="tline">${i.marco ? `<i class="mk" title="Marco de medição"></i>` : ""}<input class="ie ie-name" data-et="${i.id}" value="${esc(i.titulo)}" title="${esc(i.titulo)}" aria-label="Atividade" spellcheck="false"></span><span class="sub">${esc(i.resp) || "Sem responsável"}${i.equipe ? ` · <span class="eqtag">${esc(i.equipe)}</span>` : ""}${late ? ` · <em>atrasada</em>` : ""}</span></td>
+    <td class="ttl"><span class="tline">${i.marco ? `<i class="mk" title="Marco de medição"></i>` : ""}<textarea class="ie ie-name iet" rows="1" data-et="${i.id}" title="${esc(i.titulo)}" aria-label="Atividade" spellcheck="false">${esc(i.titulo)}</textarea></span><span class="sub">${esc(i.resp) || "Sem responsável"}${i.equipe ? ` · <span class="eqtag">${esc(i.equipe)}</span>` : ""}${late ? ` · <em>atrasada</em>` : ""}</span></td>
     <td data-l="Status"${alca}>${stCell(STX(pc / 100))}</td>
     <td data-l="% real"${alca}>${pctCell(pc)}</td>
     <td data-l="Duração" class="dur">${(() => {
@@ -6524,7 +6776,7 @@ export function iniciarPainelLegado(window, document, fetch) {
     afterG3();
     // o nome da nova atividade já fica selecionado para digitar
     setTimeout(() => {
-      const x = document.querySelector(`input.ie-name[data-et="${nv.id}"]`);
+      const x = document.querySelector(`.ie-name[data-et="${nv.id}"]`);
       if (x) {
         x.scrollIntoView({ block: "center", behavior: "smooth" });
         x.focus();
@@ -8144,8 +8396,8 @@ export function iniciarPainelLegado(window, document, fetch) {
         wf.columns = [
           { header: "Mês de faturamento" },
           { header: "Competência" },
-          { header: "Planejado R00" },
-          { header: `Revisão ${revName(selRevN())}` },
+          { header: "Previsto planejado" },
+          { header: "Previsto vigente" },
           { header: "Realizado" },
           { header: "Diferença" },
           { header: "NF até" },
@@ -9054,7 +9306,7 @@ export function iniciarPainelLegado(window, document, fetch) {
       return;
     }
     const b = e.target.closest(
-      "[data-addbelow],[data-newsc],[data-fat-edit],[data-itens],[data-medpt],[data-fat-del2],[data-resched],[data-tg],[data-tgall],[data-pontos],[data-gate],[data-add],[data-import],[data-edit],[data-export],[data-stk],[data-fat-new],[data-fat-list],[data-nv]",
+      "[data-addbelow],[data-newsc],[data-fat-edit],[data-itens],[data-prevedit],[data-medpt],[data-fat-del2],[data-resched],[data-tg],[data-tgall],[data-pontos],[data-gate],[data-add],[data-import],[data-edit],[data-export],[data-stk],[data-fat-new],[data-fat-list],[data-nv]",
     );
     if (!b) return;
     if (b.dataset.addbelow) {
@@ -9071,6 +9323,10 @@ export function iniciarPainelLegado(window, document, fetch) {
     }
     if (b.hasAttribute("data-itens")) {
       openItens();
+      return;
+    }
+    if (b.hasAttribute("data-prevedit")) {
+      openPrevisto();
       return;
     }
     if (b.hasAttribute("data-medpt")) {
@@ -9227,13 +9483,15 @@ export function iniciarPainelLegado(window, document, fetch) {
     if (
       e.key === "Enter" &&
       e.target.matches &&
-      e.target.matches("input.dt,input.ie")
-    )
+      e.target.matches("input.dt,input.ie,textarea.ie")
+    ) {
+      e.preventDefault(); // título da atividade (textarea): Enter confirma, não quebra linha
       e.target.blur();
+    }
     if (
       e.key === "Escape" &&
       e.target.matches &&
-      e.target.matches("input.ie")
+      e.target.matches("input.ie,textarea.ie")
     ) {
       e.target.value = e.target.defaultValue;
       e.target.blur();
@@ -9291,7 +9549,8 @@ export function iniciarPainelLegado(window, document, fetch) {
     return { pred: parts.join(" + ") + lag, predTipo: tipo };
   }
   function commitInline(t) {
-    const v = t.value.trim();
+    // título em textarea: quebras coladas viram espaço (o nome é uma linha só)
+    const v = t.value.split(String.fromCharCode(10)).join(" ").trim();
     if (v === t.defaultValue.trim()) return;
     if (t.dataset.eproj) {
       cfg.nome = v || "Projeto sem nome";
@@ -9494,10 +9753,10 @@ export function iniciarPainelLegado(window, document, fetch) {
   }
   document.addEventListener("focusout", (e) => {
     const t = e.target;
-    if (!(t.matches && t.matches("input.ie,input[data-ps],input[data-pf]")))
+    if (!(t.matches && t.matches("input.ie,textarea.ie,input[data-ps],input[data-pf]")))
       return;
     setTimeout(() => {
-      if (t.matches("input.ie")) commitInline(t);
+      if (t.matches("input.ie,textarea.ie")) commitInline(t);
       else commitPrev(t);
       if (pendingRender && !editingDate()) {
         pendingRender = false;
@@ -9615,6 +9874,7 @@ export function iniciarPainelLegado(window, document, fetch) {
       const o = x.exists ? x.data() : {};
       if (Array.isArray(o.membros)) EQ = o.membros;
       if (Array.isArray(o.equipesCampo)) EQC = o.equipesCampo;
+      SUPC = o.supervisorCampo && typeof o.supervisorCampo === "object" ? o.supervisorCampo : {};
       if (+o.capDia > 0) AG_CAP = +o.capDia;
     });
     db.collection("projetos").onSnapshot(
@@ -9735,6 +9995,17 @@ export function iniciarPainelLegado(window, document, fetch) {
           },
         ),
       );
+    prevDoc = {};
+    UNSUB.push(
+      db.doc(PB + "config/previsto").onSnapshot(
+        (snap) => {
+          if (myPid !== PID) return;
+          prevDoc = snap.exists ? Object.assign({}, snap.data()) : {};
+          if (ready) render();
+        },
+        () => {},
+      ),
+    );
     sub("atividades", "itens");
     sub("faturamentos", "fats");
     sub("progresso", "prog");
@@ -9849,7 +10120,7 @@ export function iniciarPainelLegado(window, document, fetch) {
   }
   // situação do projeto na carteira (cores da rosca "Status em aberto"); a carteira é lida em segundo plano
   const SIT_COR = { fora: "#B0304A", atraso: "#E5736B", adm: "#8E9CF0", atencao: "#E0A458", prazo: "#4FC48A", concl: "var(--muted)" };
-  const SIT_NOME = { fora: "Fora do prazo contratual", atraso: "Em atraso", adm: "Atraso administrativo", atencao: "Atenção", prazo: "No prazo", concl: "Concluído" };
+  const SIT_NOME = { fora: "Fora do prazo contratual", atencao: "Atenção", adm: "Atraso administrativo", atraso: "Em atraso", prazo: "Dentro do prazo", concl: "Concluído" };
   function sitProj(id) {
     try {
       if (!CART) {
@@ -9971,17 +10242,30 @@ export function iniciarPainelLegado(window, document, fetch) {
     const b = e.target.closest("[data-proj]");
     if (!b) return;
     const id = b.dataset.proj;
-    if (!db || id === PID) {
+    const abrir = () => {
+      if (!db || id === PID) {
+        location.hash = "painel";
+        return;
+      }
+      connect(id);
       location.hash = "painel";
+    };
+    // Painel da carteira (Administrativo e Controladoria): pergunta antes de sair para o projeto,
+    // para um clique na tabela não tirar a pessoa da análise. A barra de projetos abre direto.
+    const naSide = (e.composedPath ? e.composedPath() : []).some((n) => n && n.id === "side") || !!b.closest("#side");
+    if (view === "carteira" && !naSide) {
+      const pr = PROJS.find((x) => x.id === id) || (CART || []).find((x) => x.id === id) || {};
+      const nome = pr.nome || pr.nomeLista || (b.querySelector(".pn2") || b).textContent.trim().split(String.fromCharCode(10))[0] || "este projeto";
+      askConfirm(`Deseja acessar o projeto "${nome}"?`, "Acessar projeto", "primary").then((ok) => ok && abrir());
       return;
     }
-    connect(id);
-    location.hash = "painel";
+    abrir();
   });
   /* ---------- Painel da carteira ---------- */
   // cores da situação dos contratos (mesmas da rosca "Status em aberto" da carteira)
   const CAT_COR = { fora: "#B0304A", atraso: "#E5736B", adm: "#8E9CF0", atencao: "#E0A458", prazo: "#4FC48A" };
-  const CAT_NOME = { fora: "Fora do prazo contratual", atraso: "Em atraso", adm: "Atraso administrativo", atencao: "Atenção", prazo: "No prazo" };
+  // ordem = prioridade da situação (legendas)
+  const CAT_NOME = { fora: "Fora do prazo contratual", atencao: "Atenção", adm: "Atraso administrativo", atraso: "Em atraso", prazo: "Dentro do prazo" };
   let CART = null,
     cartBusy = false,
     cartAt = 0,
@@ -10003,17 +10287,19 @@ export function iniciarPainelLegado(window, document, fetch) {
       const out = await Promise.all(
         L.map(async (p) => {
           const b = p.id === "main" ? "" : `projetos/${p.id}/`;
-          const [a, f, c, k] = await Promise.all([
+          const [a, f, c, k, pv] = await Promise.all([
             db.collection(b + "atividades").get(),
             db.collection(b + "faturamentos").get(),
             db.doc(b + "config/projeto").get(),
             db.doc(b + "config/stakeholders").get(),
+            db.doc(b + "config/previsto").get(),
           ]);
           const data = {
             itens: a.docs.map((x) => Object.assign({ id: x.id }, x.data())),
             fats: f.docs.map((x) => Object.assign({ id: x.id }, x.data())),
             cfg: c.exists ? c.data() : {},
             stk: k.exists ? k.data() : {},
+            prev: pv.exists ? pv.data() : {},
           };
           return Object.assign(
             { id: p.id, nomeLista: p.nome, clienteLista: p.cliente, encerrado: !!p.encerrado },
@@ -10040,12 +10326,16 @@ export function iniciarPainelLegado(window, document, fetch) {
     if (view === "carteira") render();
   }
   function projMetrics(data) {
-    const sv = { itens: S.itens, fats: S.fats, prog: S.prog, cfg, stk };
+    const sv = { itens: S.itens, fats: S.fats, prog: S.prog, cfg, stk, revForce, prevDoc };
+    prevDoc = Object.assign({}, data.prev || {});
     S.itens = data.itens;
     S.fats = data.fats;
     S.prog = [];
     cfg = mergeCfg(data.cfg);
     stk = Object.assign({}, data.stk || {});
+    // carteira: sempre a revisão em vigor de cada projeto (a revisão escolhida na tela de um
+    // projeto ficava gravada para todos e entrava no cálculo dos outros)
+    revForce = cronRevs().length;
     try {
       const wf = metWF();
       const P = prazos();
@@ -10064,17 +10354,21 @@ export function iniciarPainelLegado(window, document, fetch) {
         ? wf.L.map((i) => i.fimReal).filter(Boolean).sort().pop()
         : [tad, hoje].filter(Boolean).sort().pop();
       const atraso = P.lim && fimEf ? Math.max(0, Math.round((dt(fimEf) - dt(P.lim)) / DAY)) : null;
+      // situação na carteira (rosca "Status em aberto"), uma só por projeto, nesta prioridade:
+      //   1. fora    Fora do prazo contratual: prazo de implantação (com os aditivos de prazo) vencido
+      //   2. atencao Atenção: prazo contratual vence em até 15 dias, ou o cronograma vigente
+      //              (T.A.D. planejado) termina depois do prazo contratual
+      //   3. adm     Atraso administrativo: marcado no painel do projeto (o cronograma não conta aqui)
+      //   4. atraso  Em atraso: ações da carteira vencidas ou atividades do cronograma vencidas
+      //              e não concluídas (em aberto ou não iniciadas)
+      //   5. prazo   Dentro do prazo: atividades, ações e prazo dentro das datas
+      const acVenc = (Array.isArray(cfg.acoes) ? cfg.acoes : []).filter((a) => a && !a.ok && !a.cont && a.d && a.d < hoje).length;
       let cat = "prazo";
       if (concl) cat = "concl";
-      else if (dLim != null && dLim < 0) cat = "fora"; // prazo contratual + aditivos expirado: prevalece
+      else if (dLim != null && dLim < 0) cat = "fora";
+      else if ((dLim != null && dLim <= 15) || (folga != null && folga < 0)) cat = "atencao";
       else if (stk.atrasoAdm || admAberto(stk)) cat = "adm";
-      else if (
-        wf.late.length ||
-        (folga != null && folga < 0) ||
-        (dLim != null && dLim < 0)
-      )
-        cat = "atraso";
-      else if (dLim != null && dLim <= 15) cat = "atencao";
+      else if (wf.late.length || acVenc) cat = "atraso";
       let st = ["c", "No prazo"];
       if (concl) st = ["c", "Concluído"];
       else if (
@@ -10089,7 +10383,7 @@ export function iniciarPainelLegado(window, document, fetch) {
         atraso: ["r", "Em atraso"],
         adm: ["adm", "Atraso administrativo"],
         atencao: ["a", "Atenção"],
-        prazo: ["c", "No prazo"],
+        prazo: ["c", "Dentro do prazo"],
         concl: ["n", "Concluído"],
       };
       if (wf.L.length) st = CATST[cat];
@@ -10133,32 +10427,7 @@ export function iniciarPainelLegado(window, document, fetch) {
         fin.recP0 = recSerie(fin.R0, M1);
         fin.recR = recSerie(fin.RA, M1);
       } else fin.recP = fin.recR = fin.recP0 = [];
-      // Controladoria (fluxo de caixa): depois da 1ª parcela cheia, o previsto segue com a parcela
-      // mensal até completar o valor do contrato (a visão do projeto continua só até a 1ª parcela)
-      if (!isAq() && !isDoa()) {
-        const { M: Mc, n: nc } = finParams();
-        const teto = +stk.valorContrato || Mc * nc;
-        const estende = (E) => {
-          if (!Mc || !E.length || E[E.length - 1].v < Mc - 0.005) return E;
-          const out = E.slice();
-          let acum = out.reduce((a, e) => a + e.v, 0);
-          let c = out[out.length - 1].comp;
-          for (let k = 0; k < 120 && acum < teto - 0.005; k++) {
-            c = ymAdd(c, 1);
-            const v = Math.round(Math.min(Mc, teto - acum) * 100) / 100;
-            out.push({ comp: c, bill: ymAdd(c, 1), v });
-            acum += v;
-          }
-          return out;
-        };
-        // meses depois da 1ª parcela cheia: parcela cheia (o que faltar é glosa/diferença)
-        const cheia = (E) => {
-          const i = E.findIndex((e) => e.v >= Mc - 0.005);
-          return i < 0 ? E : E.map((e, j) => (j > i ? Object.assign({}, e, { v: Mc }) : e));
-        };
-        fin.R0 = estende(cheia(fin.R0));
-        fin.RV = estende(cheia(fin.RV));
-      }
+      // previsto digitado (Físico x financeiro): vai para a Controladoria como está, sem extensão automática
       let al = [];
       try {
         const ct2 = dt(corte()).getTime();
@@ -10168,6 +10437,7 @@ export function iniciarPainelLegado(window, document, fetch) {
       al = al.slice().sort((x, y) => (sev[x[0]] ?? 3) - (sev[y[0]] ?? 3));
       return {
         aq: isAq(),
+        doa: isDoa(),
         rev: revName(cronRevs().length),
         sr: cfg.statusReport || "",
         srData: cfg.statusReportData || "",
@@ -10206,6 +10476,8 @@ export function iniciarPainelLegado(window, document, fetch) {
       S.prog = sv.prog;
       cfg = sv.cfg;
       stk = sv.stk;
+      revForce = sv.revForce;
+      prevDoc = sv.prevDoc;
     }
   }
   function renderCarteira() {
@@ -10260,7 +10532,7 @@ export function iniciarPainelLegado(window, document, fetch) {
       }
     });
     const ms = Object.keys(by).sort();
-    let chart = `<section class="panel"><div class="panel-h"><h2>1ª parcela cheia por competência</h2><span class="note">Meta do setor · previsão pela revisão vigente</span></div>`;
+    let chart = `<section class="panel"><div class="panel-h"><h2>1ª parcela cheia por competência</h2><span class="note">Meta do setor · previsto vigente digitado</span></div>`;
     if (ms.length) {
       const mx = Math.max(
         ...ms.map((m) => by[m].reduce((s, x) => s + x.ff.v, 0)),
@@ -10274,17 +10546,18 @@ export function iniciarPainelLegado(window, document, fetch) {
     } else
       chart += `<p class="ok-msg">Sem previsão de parcela cheia: informe valor, parcelamento e cronograma nos projetos.</p>`;
     chart += `</section>`;
+    // mesma ordem da prioridade da situação (projMetrics)
     const CATS = [
-      ["fora", "Fora do prazo contratual", "prazo contratual + aditivos expirado", "#B0304A"],
-      ["atraso", "Em atraso", "execução física atrasada, por data", "#E5736B"],
+      ["fora", "Fora do prazo contratual", "prazo de implantação (com aditivos de prazo) vencido", "#B0304A"],
+      ["atencao", "Atenção", "prazo contratual em até 15 dias ou cronograma vigente além do prazo", "#E0A458"],
       [
         "adm",
         "Atraso administrativo",
-        "pendência de terceiro, cliente ou demais áreas",
+        "marcado no painel do projeto (pendência de terceiro, cliente ou demais áreas)",
         "#8E9CF0",
       ],
-      ["atencao", "Atenção", "prazo contratual em até 15 dias", "#E0A458"],
-      ["prazo", "No prazo", "dentro do prazo contratual", "#4FC48A"],
+      ["atraso", "Em atraso", "ações da carteira ou atividades do cronograma vencidas", "#E5736B"],
+      ["prazo", "Dentro do prazo", "atividades, ações e prazo dentro das datas", "#4FC48A"],
     ];
     const ab = C.filter((x) => x.cat !== "concl");
     const tot = ab.length;
@@ -10386,7 +10659,7 @@ export function iniciarPainelLegado(window, document, fetch) {
       const pt = (t) => String(t == null ? "" : t).replace(/›/g, ">").replace(/∞/g, "contínuo").replace(/[^\x00-\xFF•–—“”‘’…]/g, "");
       const rgb = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
       const COR = { fora: "#B0304A", atraso: "#E5736B", adm: "#8E9CF0", atencao: "#E0A458", prazo: "#4FC48A", concl: "#8E9AA6" };
-      const NOME = { fora: "Fora do prazo contratual", atraso: "Em atraso", adm: "Atraso administrativo", atencao: "Atenção", prazo: "No prazo", concl: "Concluído" };
+      const NOME = { fora: "Fora do prazo contratual", atencao: "Atenção", adm: "Atraso administrativo", atraso: "Em atraso", prazo: "Dentro do prazo", concl: "Concluído" };
       const filtro = [cartF ? "status: " + NOME[cartF] : "", q ? `pesquisa: "${cartBusca.trim()}"` : ""].filter(Boolean).join(" · ");
       // cabeçalho
       doc.setFillColor(30, 43, 58);
@@ -10917,6 +11190,7 @@ export function iniciarPainelLegado(window, document, fetch) {
     // mês ainda não liberado: sem diferença (o realizado ainda não aconteceu)
     return mode === "prev" ? pv : mode === "fat" ? fv : bm > ymOf(todayISO()) ? 0 : fv - pv;
   }
+  // previsto = valores digitados no Físico x financeiro de cada projeto (sem cálculo automático)
   function ctlVal(x, mode, bm) {
     const s = (L, f) => L.filter(f).reduce((a, e) => a + (+e.v || 0), 0);
     if (mode === "p0") return s(x.fin.R0, (e) => e.bill === bm);
@@ -10949,6 +11223,8 @@ export function iniciarPainelLegado(window, document, fetch) {
       fat = sum("RA", (e) => inR(e.bill)),
       lib = sum("RA", (e) => inR(e.bill) && e.sit === "liberacao");
     const nP = P.filter((x) => x.fin.RV.some((e) => inR(e.bill))).length;
+    // projetos sem previsto digitado no Físico x financeiro (planejado e vigente vazios)
+    const semPrev = P.filter((x) => !x.doa && !x.fin.R0.length && !x.fin.RV.length).length;
     const falta = (f) =>
       P.reduce((a, x) => {
         const ms = [...new Set(x.fin.RV.map((e) => e.bill))].filter((b) => inR(b));
@@ -11017,7 +11293,7 @@ export function iniciarPainelLegado(window, document, fetch) {
       ? `<div class="ctlaviso" role="alert"><b>Faturamento atrasado ${per}: ${BRL(atr)}</b><span>Valor de competências anteriores faturado com atraso neste período${dif > 0.005 ? ". A diferença aparece positiva, mas <b>não é faturamento acima do previsto</b>" : ""}.${atrProj.length ? ` ${atrProj.length === 1 ? "Projeto" : "Projetos"}: ${atrProj.slice(0, 8).map((y) => `${esc(y[0].nome || y[0].nomeLista || "Projeto")} (${BRL(y[1])})`).join("; ")}${atrProj.length > 8 ? ` e mais ${atrProj.length - 8}` : ""}.` : ""}</span></div>`
       : "";
     const cards = avisoAtr + `<div class="ctlcards">
-    <div class="ccard"><span class="cl"><i style="background:var(--scrum)"></i>Previsto ${per}</span><b class="cv" style="color:var(--scrum)">${BRL(prev)}</b><small>${nP} projeto${nP === 1 ? "" : "s"} com faturamento previsto</small></div>
+    <div class="ccard"><span class="cl"><i style="background:var(--scrum)"></i>Previsto ${per}</span><b class="cv" style="color:var(--scrum)">${BRL(prev)}</b><small>${nP} projeto${nP === 1 ? "" : "s"} com faturamento previsto${semPrev ? ` · <span style="color:var(--mk)">${semPrev} sem previsto digitado</span>` : ""}</small></div>
     <div class="ccard"><span class="cl"><i style="background:var(--ok)"></i>Faturado ${per}</span><b class="cv" style="color:var(--ok)">${BRL(fat)}</b><div class="cbar"><b style="width:${prev ? Math.min(100, (fat / prev) * 100) : 0}%"></b></div><small>${prev ? fmtPct(fat / prev) + " do previsto" : "sem previsto"}${lib ? ` · ${BRL(lib)} em liberação` : ""}</small></div>
     <div class="ccard"><span class="cl"><i style="background:${dif < -0.005 ? "var(--alert)" : atr > 0.005 ? "var(--mk)" : "var(--ok)"}"></i>Diferença ${per}</span><b class="cv" style="color:${dif < -0.005 ? "var(--alert)" : dif > 0.005 ? (atr > 0.005 ? "var(--mk)" : "var(--ok)") : "var(--ink)"}">${dif > 0.005 ? "+" : ""}${BRL(dif)}</b><small>${Math.abs(dif) <= 0.005 ? "faturado igual ao previsto" : prev ? `faturado ${fmtPct(Math.abs(dif) / prev)} ${dif < 0 ? "abaixo" : "acima"} do previsto` : "faturado sem previsto"}${af > 0.005 ? ` · ${BRL(af)} previsto nos meses seguintes` : ""}${atr > 0.005 ? ` · <span style="color:var(--mk)">${BRL(atr)} faturado com atraso</span>` : ""}${perd > 0.005 ? ` · <span style="color:var(--alert)">${BRL(perd)} não faturado</span>` : ""}</small></div>
     <div class="ccard crec"><span class="cl"><i style="background:var(--wf)"></i>Aumento da recorrência ${per}</span><b class="cv">+${BRL(rR)}<span class="cvs">/mês</span></b><small>${!NV.length ? "nenhum aumento de recorrência previsto ou realizado no período" : Math.abs(rR - rP) <= 0.005 ? "realizado igual ao previsto" : `realizado ${rP > 0.005 ? fmtPct(Math.abs(rR - rP) / rP) + " " : ""}${rR < rP ? "abaixo" : "acima"} do previsto · <span style="color:${rR < rP ? "var(--alert)" : "var(--ok)"}">${BRL(Math.abs(rR - rP))} ${rR < rP ? "abaixo" : "acima"} do previsto</span>`}</small></div></div>`;
@@ -11042,14 +11318,14 @@ export function iniciarPainelLegado(window, document, fetch) {
     // destaque verde só quando a recorrência foi faturada (realizado) no período
     const emRec = (x) => NV.includes(x) && recIn(x, "recR") > 0.005;
     const rowOf = (x) =>
-      `<tr class="child prow ${emRec(x) ? "nrec" : ""}" data-proj="${esc(x.id)}"><td class="pn2">${esc(x.nome || x.nomeLista || "Projeto")} <span class="rtag">${esc(x.rev || "R00")}</span>${emRec(x) ? ` <span class="ntag">↑ recorrência +${BRL(recIn(x, "recR"))}</span>` : ""}</td>${cells([x])}</tr>`;
+      `<tr class="child prow ${emRec(x) ? "nrec" : ""}" data-proj="${esc(x.id)}"><td class="pn2">${esc(x.nome || x.nomeLista || "Projeto")} <span class="rtag">${esc(x.rev || "R00")}</span>${!x.doa && !x.fin.R0.length && !x.fin.RV.length ? ' <span class="mut" title="Previsto não digitado no Físico x financeiro do projeto">· sem previsto digitado</span>' : ""}${emRec(x) ? ` <span class="ntag">↑ recorrência +${BRL(recIn(x, "recR"))}</span>` : ""}</td>${cells([x])}</tr>`;
     const recCells = (L) => ms.map((bm) => MDS.map((md) => cell(L.reduce((a, x) => a + ctlRec(x, md, bm), 0), bm, md)).join("")).join("");
     const nvRow = NV.length
       ? `<tr class="pgrp nrec"><td class="pn2">↑ Aumento da recorrência <span class="mut">· ${NV.length} projeto${NV.length === 1 ? "" : "s"}</span></td>${recCells(NV)}</tr>`
       : "";
     const tbl = `<section class="panel"><div class="panel-h"><h2>Físico x financeiro por competência</h2></div>
     <div class="ctlscroll"><table class="ctltb"><thead><tr><th class="pn2" rowspan="2">Projeto</th>${ms.map((m) => `<th class="mn mgrp mfirst ${m === mv ? "inr" : ""}" colspan="4">${ymLbl(m)}${m === mv ? " · vigente" : ""}</th>`).join("")}</tr>
-    <tr>${ms.map((m) => `<th class="mn mfirst ${m === mv ? "inr" : ""}" title="Previsto no planejamento original (R00)">Previsto planejado</th><th class="mn ${m === mv ? "inr" : ""}" title="Previsto pela revisão em vigor">Previsto vigente</th><th class="mn ${m === mv ? "inr" : ""}">Faturado</th><th class="mn ${m === mv ? "inr" : ""}" title="Faturado menos o previsto vigente">Diferença</th>`).join("")}</tr></thead>
+    <tr>${ms.map((m) => `<th class="mn mfirst ${m === mv ? "inr" : ""}" title="Previsto planejado digitado no Físico x financeiro do projeto (linha de base)">Previsto planejado</th><th class="mn ${m === mv ? "inr" : ""}" title="Previsto vigente digitado no Físico x financeiro do projeto">Previsto vigente</th><th class="mn ${m === mv ? "inr" : ""}">Faturado</th><th class="mn ${m === mv ? "inr" : ""}" title="Faturado menos o previsto vigente">Diferença</th>`).join("")}</tr></thead>
     <tbody><tr class="ptot"><td class="pn2">Físico x financeiro</td>${cells(P)}</tr>${nvRow}
     ${PT.length ? "" : `<tr><td class="pn2 mut" colspan="${ms.length * 4 + 1}">Nenhum projeto com faturamento no período.</td></tr>`}${[
       [true, "Aquisição (parcela única)"],
@@ -11064,7 +11340,7 @@ export function iniciarPainelLegado(window, document, fetch) {
         );
       })
       .join("")}</tbody></table></div>
-    <p class="hint" style="margin-top:8px">Colunas por mês de faturamento (competência + 1). Previsto pela revisão em vigor de cada projeto; faturado = boletins liberados e em liberação. Só aparecem os projetos com faturamento no período${P.length > PT.length ? ` (${P.length - PT.length} sem faturamento ocultos)` : ""}. Aumento da recorrência = quanto o faturamento mensal da locação sobe em relação à competência anterior, até a 1ª parcela cheia.</p></section>`;
+    <p class="hint" style="margin-top:8px">Colunas por mês de faturamento (competência + 1). Previsto planejado e vigente digitados no Físico x financeiro de cada projeto (“Editar previsto”), sem cálculo automático; projeto sem previsto digitado aparece sem previsto. Faturado = boletins liberados e em liberação. Só aparecem os projetos com faturamento no período${P.length > PT.length ? ` (${P.length - PT.length} sem faturamento ocultos)` : ""}. Aumento da recorrência = quanto o faturamento mensal da locação sobe em relação à competência anterior, até a 1ª parcela cheia.</p></section>`;
     // consolidado: aumento de recorrência por projeto e mês
     const recTot = (x, md) => ms.reduce((a, bm) => a + ctlRec(x, md, bm), 0);
     const tdT = (val, md) => `<td class="mn ${md === MDS[0] ? "mfirst" : ""} md-${md}" style="${md === "dif" && val < -0.005 ? "color:var(--alert)" : md === "dif" && val > 0.005 ? "color:var(--ok)" : ""}">${Math.abs(val) > 0.004 ? (md === "dif" && val > 0 ? "+" : "") + BRL(val) : '<span class="mut">–</span>'}</td>`;
@@ -11155,7 +11431,7 @@ export function iniciarPainelLegado(window, document, fetch) {
       await loadJS("https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js");
       const ms = ctlMonths(ctlSet());
 
-      const P = ctlSet().filter((x) => ms.some((bm) => Math.abs(ctlVal(x, "prev", bm)) > 0.004 || Math.abs(ctlVal(x, "fat", bm)) > 0.004));
+      const P = ctlSet().filter((x) => ms.some((bm) => ["p0", "prev", "fat"].some((k) => Math.abs(ctlVal(x, k, bm)) > 0.004)));
       const wb = new window.ExcelJS.Workbook();
       [
         ["p0", "Previsto planejado"],
@@ -11294,7 +11570,7 @@ export function iniciarPainelLegado(window, document, fetch) {
         s0: soma("recP0", fimP),
         sv: soma("recP", fimP),
         sr: temR ? soma("recR", mv < fimP ? mv : fimP) : [],
-        rev: "Revisão vigente",
+        rev: "vigente",
         mv,
         tetoLbl: "Soma das 1ªs parcelas",
         meses: 12,
@@ -11330,7 +11606,7 @@ export function iniciarPainelLegado(window, document, fetch) {
     })(),
   );
   // versões anteriores guardavam um projeto/pessoa só (texto)
-  ["proj", "pessoa", "rtProj", "eqTec", "eqSt"].forEach((k) => {
+  ["proj", "pessoa", "rtProj", "eqTec", "eqSt", "eqSup"].forEach((k) => {
     if (!Array.isArray(PM[k])) PM[k] = PM[k] ? [PM[k]] : [];
   });
   delete PM.resp;
@@ -11822,8 +12098,13 @@ export function iniciarPainelLegado(window, document, fetch) {
   }
   function openEquipesCampo() {
     const f = $("#formPmo");
-    const linha = (t) => `<div class="eqcrow"><input data-eqc-nome value="${esc(t)}" placeholder="Nome da equipe" aria-label="Equipe"><button type="button" class="ico rm" data-eqcrm title="Remover equipe" aria-label="Remover equipe"><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg></button></div>`;
-    f.innerHTML = `<h3>Equipes de campo · Implantação</h3><p class="hint">Equipes que o supervisor de implantação programa nas obras. Uma equipe pode ter mais de uma pessoa, ex.: “Fábio Lauxen / Carlos Fleck”. Renomear uma equipe não altera as programações já feitas.</p>
+    const SUP = supervisoresCampo();
+    const supSel = (t) => {
+      const atual = t ? supervisorDe(t) : "";
+      return `<select data-eqc-sup aria-label="Supervisor da equipe" title="Supervisor da equipe"><option value="">Sem supervisor</option>${SUP.concat(atual && !SUP.includes(atual) ? [atual] : []).map((n) => `<option ${n === atual ? "selected" : ""}>${esc(n)}</option>`).join("")}</select>`;
+    };
+    const linha = (t) => `<div class="eqcrow"><input data-eqc-nome value="${esc(t)}" placeholder="Nome da equipe" aria-label="Equipe">${supSel(t)}<button type="button" class="ico rm" data-eqcrm title="Remover equipe" aria-label="Remover equipe"><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg></button></div>`;
+    f.innerHTML = `<h3>Equipes de campo · Implantação</h3><p class="hint">Equipes que o supervisor de implantação programa nas obras. Uma equipe pode ter mais de uma pessoa, ex.: “Fábio Lauxen / Carlos Fleck”. Renomear uma equipe não altera as programações já feitas. Escolha o <b>supervisor</b> de cada equipe (pessoas do subsetor Implantação em Equipe do setor) para filtrar a agenda por supervisor.</p>
       <div id="eqcLista">${equipesCampo().map(linha).join("")}</div>
       <button type="button" class="btn ghost" data-eqcadd>+ Adicionar equipe</button>
       <label class="eqcap">Capacidade: pontos por técnico por dia<input type="number" min="1" step="1" data-eqcap value="${AG_CAP}"></label><p class="hint">Acima disso, o dia aparece com excesso de alocação na agenda.</p>
@@ -11837,11 +12118,20 @@ export function iniciarPainelLegado(window, document, fetch) {
     };
     f.onsubmit = async (e) => {
       e.preventDefault();
-      const campo = [...new Set([...f.querySelectorAll(".eqcrow input")].map((x) => x.value.trim().replace(/\s+/g, " ")).filter(Boolean))];
+      const linhas = [...f.querySelectorAll(".eqcrow")].map((r) => ({
+        nome: r.querySelector("[data-eqc-nome]").value.trim().replace(/\s+/g, " "),
+        sup: (r.querySelector("[data-eqc-sup]") || { value: "" }).value,
+      }));
+      const campo = [...new Set(linhas.map((x) => x.nome).filter(Boolean))];
+      const sup = {};
+      linhas.forEach((x) => {
+        if (x.nome && x.sup) sup[x.nome] = x.sup;
+      });
       try {
         const cap = Math.max(1, Math.round(+f.querySelector("[data-eqcap]").value || AG_CAP));
-        await db.doc("config/equipe").set({ membros: equipe().flatMap((x) => x.membros.map((nome) => ({ nome, subsetor: x.setor }))), equipesCampo: campo, capDia: cap });
+        await db.doc("config/equipe").set({ membros: equipe().flatMap((x) => x.membros.map((nome) => ({ nome, subsetor: x.setor }))), equipesCampo: campo, supervisorCampo: sup, capDia: cap });
         EQC = campo;
+        SUPC = sup;
         AG_CAP = cap;
         $("#dlgPmo").close();
         toast("Equipes de campo salvas.");
@@ -11884,7 +12174,7 @@ export function iniciarPainelLegado(window, document, fetch) {
       const removidos = M.map((m) => normNome(m.nome)).filter((n) => !rows.some((r) => normNome(r.orig) === n || normNome(r.nome) === n));
       const funcoes = new Set(Object.values(FUNCAO_SUB).concat(["Analista do projeto"]).map(normNome));
       try {
-        await db.doc("config/equipe").set({ membros: rows.map((r) => ({ nome: r.nome, subsetor: r.sub })), equipesCampo: equipesCampo(), capDia: AG_CAP });
+        await db.doc("config/equipe").set({ membros: rows.map((r) => ({ nome: r.nome, subsetor: r.sub })), equipesCampo: equipesCampo(), supervisorCampo: SUPC, capDia: AG_CAP });
         EQ = rows.map((r) => ({ nome: r.nome, subsetor: r.sub }));
         for (const p of PMO.projs) {
           let dgt = p.dgt.map((d) => Object.assign({}, d));
@@ -12235,7 +12525,9 @@ export function iniciarPainelLegado(window, document, fetch) {
   function eqEventos() {
     const T = new Set(PM.eqTec || []);
     const St = new Set(PM.eqSt || []);
-    return AGC.filter((a) => !a.excluida && (!PM.proj.length || agPids(a).some((x) => PM.proj.includes(x))) && (!T.size || T.has(a.equipe)) && (!St.size || St.has(agSt(a))))
+    // supervisor: pela equipe da programação ("" = equipes sem supervisor)
+    const Sp = new Set(PM.eqSup || []);
+    return AGC.filter((a) => !a.excluida && (!PM.proj.length || agPids(a).some((x) => PM.proj.includes(x))) && (!T.size || T.has(a.equipe)) && (!Sp.size || Sp.has(supervisorDe(a.equipe))) && (!St.size || St.has(agSt(a))))
       .map((a) => {
         const P = a.pontos || [];
         const n = agNums(a);
@@ -12394,7 +12686,7 @@ export function iniciarPainelLegado(window, document, fetch) {
     return `${agKpis(noPer, ini, fim)}<section class="panel"><div class="pmbar">
       <div class="pmnav"><button class="btn" data-eqnav="hoje">Hoje</button><button class="btn ghost ico2" data-eqnav="-1" aria-label="Anterior">‹</button><button class="btn ghost ico2" data-eqnav="1" aria-label="Próximo">›</button><h2>${esc(titulo)}</h2></div>
       <span style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn primary agprog" data-agnovo="">+ Programar</button><button class="btn" data-agexp>Exportar agenda</button><button class="btn" data-eqedit="campo">Gerenciar equipes</button><div class="seg">${[["mes", "Mês"], ["semana", "Semana"], ["agenda", "Agenda"], ["lista", "Lista"]].map(([k, l]) => `<button class="${modo === k ? "on" : ""}" data-eqmodo="${k}">${l}</button>`).join("")}</div></span></div>
-      <div class="pmbar pmfil">${msel("proj", PMO.projs.map((p) => [p.id, p.nome]), "Projeto", "Todos os projetos")}${msel("eqTec", equipesCampo().map((t) => [t, t]), "Técnico / equipe", "Todos")}${msel("eqSt", Object.entries(AG_ST).map(([k, v]) => [k, v[0]]), "Situação", "Todas")}${per}<p class="hint agquem" style="margin:0">Alterações registradas como <b>${esc(agUser || "—")}</b> · <button type="button" class="lnk" data-aguser>${agUser ? "trocar" : "identificar-se"}</button></p></div>
+      <div class="pmbar pmfil">${msel("proj", PMO.projs.map((p) => [p.id, p.nome]), "Projeto", "Todos os projetos")}${msel("eqSup", supervisoresCampo().map((n) => [n, n]).concat([["", "Sem supervisor"]]), "Supervisor", "Todos")}${msel("eqTec", equipesCampo().filter((t) => !(PM.eqSup || []).length || (PM.eqSup || []).includes(supervisorDe(t))).map((t) => [t, supervisorDe(t) ? `${t} · ${supervisorDe(t)}` : t]), "Técnico / equipe", "Todos")}${msel("eqSt", Object.entries(AG_ST).map(([k, v]) => [k, v[0]]), "Situação", "Todas")}${per}<p class="hint agquem" style="margin:0">Alterações registradas como <b>${esc(agUser || "—")}</b> · <button type="button" class="lnk" data-aguser>${agUser ? "trocar" : "identificar-se"}</button></p></div>
       ${eqCalHTML(E)}<div class="agleg">${Object.values(AG_ST).map(([l, c]) => `<span class="agst s-${c}">${l}</span>`).join("")}<span class="agcf">⚠ conflito</span></div></section>`;
   }
   /* detalhe de um dia (a partir do mês): cartões, conflitos e programar */
@@ -14244,6 +14536,8 @@ export function iniciarPainelLegado(window, document, fetch) {
       const k = t.dataset.mv;
       PM[k] = t.checked ? [...new Set(PM[k].concat(t.value))] : PM[k].filter((x) => x !== t.value);
       if (k === "rtProj") RT.route = null;
+      // supervisor mudou: técnicos de outros supervisores saem da seleção
+      if (k === "eqSup" && PM.eqSup.length) PM.eqTec = (PM.eqTec || []).filter((t) => PM.eqSup.includes(supervisorDe(t)));
       PM.msel = k;
       savePM();
       render();

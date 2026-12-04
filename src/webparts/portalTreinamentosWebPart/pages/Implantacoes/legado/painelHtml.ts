@@ -64,6 +64,9 @@ export const PAINEL_HTML: string = `
     >
       <form method="dialog" id="formItens"></form>
     </dialog>
+    <dialog id="dlgPrev" class="wide" style="width: min(820px, calc(100vw - 24px))">
+      <form method="dialog" id="formPrev"></form>
+    </dialog>
     <dialog id="dlgPmo" style="width: min(860px, calc(100vw - 24px))">
       <form method="dialog" id="formPmo"></form>
     </dialog>
