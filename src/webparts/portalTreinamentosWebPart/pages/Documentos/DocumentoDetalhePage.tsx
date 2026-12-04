@@ -968,7 +968,8 @@ const DocumentoDetalhePage:
       dataverseService,
       versaoFluxo,
       revisaoVigente ? revisaoVigente.id : undefined,
-      revisaoEmAndamento ? (revisaoEmAndamento.status || '') : undefined
+      revisaoEmAndamento ? (revisaoEmAndamento.status || '') : undefined,
+      contexto ? contexto.usuarioId : undefined
     );
 
     // Ao sair da aba "Fluxo de revisão" relê o processo do documento:
@@ -1097,7 +1098,13 @@ const DocumentoDetalhePage:
               !!evento.revisaoNoMomento &&
               (evento.revisaoId || '').replace(/[{}]/g, '').toLowerCase() === id
           )
+          // Os eventos chegam do mais recente para o mais antigo. Inverte
+          // ANTES de ordenar: passos com a mesma data/hora (a ação e o
+          // evento automático que ela gerou, ex.: "Reprovar" e "Nova
+          // sub-revisão") ficam na ordem em que aconteceram. Sem isso a
+          // trilha mostrava 00A → 00B → 00A → 00B → 00 → 00B.
           .slice()
+          .reverse()
           .sort((a, b) => new Date(a.data).getTime() - new Date(b.data).getTime());
 
       const lista: Array<{ rotulo: string; data: string; origem: string }> = [];
@@ -1976,36 +1983,84 @@ const DocumentoDetalhePage:
                         {revisoes.length} {revisoes.length === 1 ? 'revisão' : 'revisões'} no histórico
                       </span>
 
-                      {
-                        // Atalho para a revisão em andamento quando outra
-                        // estiver sendo exibida.
-                        revisaoEmAndamento &&
-                        revisaoExibida &&
-                        revisaoExibida.id !== revisaoEmAndamento.id &&
-                        (
-                          <button
-                            type="button"
-                            onClick={() =>
-                              setRevisaoSelecionadaId(revisaoEmAndamento.id)
-                            }
-                            style={{
-                              marginLeft: 'auto',
-                              padding: '7px 12px',
-                              border: `1px solid ${COR_CIANO}`,
-                              borderRadius: '8px',
-                              background: '#E6F9FC',
-                              color: COR_AZUL,
-                              fontSize: '12.5px',
-                              fontWeight: 700,
-                              cursor: 'pointer'
-                            }}
-                          >
-                            Ver {revisaoEmAndamento.revisao} ({seloStatus(revisaoEmAndamento, vigenteAtualId).texto.toLowerCase()}) →
-                          </button>
-                        )
-                      }
                     </div>
                     )}
+
+                    {
+                      // Revisão em andamento enquanto outra (ex.: a
+                      // vigente) está na tela. Destaque em amarelo para
+                      // quem precisa agir; aviso discreto para os demais.
+                      revisaoEmAndamento &&
+                      revisaoExibida &&
+                      revisaoExibida.id !== revisaoEmAndamento.id &&
+                      (() => {
+                        const agir = segueFluxo.souResponsavelAtual;
+                        const etapa = segueFluxo.etapaAtual;
+                        return (
+                          <div
+                            role={agir ? 'alert' : undefined}
+                            style={{
+                              display: 'flex',
+                              alignItems: 'center',
+                              gap: '12px',
+                              flexWrap: 'wrap',
+                              padding: agir ? '14px 16px' : '10px 14px',
+                              border: agir ? '1px solid #F59E0B' : '1px solid #CBD5E1',
+                              borderLeft: agir ? '6px solid #F59E0B' : '4px solid #94A3B8',
+                              borderRadius: '10px',
+                              background: agir ? '#FEF3C7' : '#F8FAFC',
+                              color: agir ? '#78350F' : '#334155'
+                            }}
+                          >
+                            <span aria-hidden="true" style={{ fontSize: agir ? '20px' : '16px' }}>
+                              {agir ? '⚠' : 'ℹ'}
+                            </span>
+
+                            <div style={{ flex: '1 1 320px', fontSize: '13.5px', lineHeight: 1.45 }}>
+                              {
+                                agir
+                                  ? (
+                                    <>
+                                      <strong>
+                                        Você tem uma ação pendente na {revisaoEmAndamento.revisao}
+                                        {etapa ? ` (etapa: ${etapa})` : ''}.
+                                      </strong>
+                                      <br />
+                                      Você está vendo a {revisaoExibida.revisao}. A revisão para analisar é a {revisaoEmAndamento.revisao}.
+                                    </>
+                                  )
+                                  : (
+                                    <>
+                                      Existe uma nova revisão em andamento: <strong>{revisaoEmAndamento.revisao}</strong>
+                                      {' '}({seloStatus(revisaoEmAndamento, vigenteAtualId).texto.toLowerCase()}).
+                                    </>
+                                  )
+                              }
+                            </div>
+
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setRevisaoSelecionadaId(revisaoEmAndamento.id)
+                              }
+                              style={{
+                                padding: agir ? '9px 16px' : '7px 12px',
+                                border: agir ? '1px solid #B45309' : `1px solid ${COR_AZUL}`,
+                                borderRadius: '8px',
+                                background: agir ? '#B45309' : '#FFFFFF',
+                                color: agir ? '#FFFFFF' : COR_AZUL,
+                                fontSize: '13px',
+                                fontWeight: 700,
+                                cursor: 'pointer',
+                                whiteSpace: 'nowrap'
+                              }}
+                            >
+                              {agir ? `Abrir ${revisaoEmAndamento.revisao} para analisar →` : `Ver ${revisaoEmAndamento.revisao} →`}
+                            </button>
+                          </div>
+                        );
+                      })()
+                    }
 
                     {(revisaoExibida ? [revisaoExibida] : []).map(
                       revisao => {

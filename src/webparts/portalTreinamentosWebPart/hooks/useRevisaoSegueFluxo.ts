@@ -50,7 +50,8 @@ import {
   descreverResolvidoPartes,
   IParteResponsavel,
   resolverResponsaveis,
-  textoDasPartes
+  textoDasPartes,
+  usuarioAtende
 } from '../services/fluxo/ResolvedorResponsaveis';
 
 import {
@@ -117,6 +118,9 @@ export interface IRevisaoSegueFluxo {
   // as telas mostrarem "e mais N" clicável.
   responsaveisAtuaisDetalhe: IParteResponsavel[][];
 
+  // O usuário logado é responsável pela etapa atual (precisa agir).
+  souResponsavelAtual: boolean;
+
   // ---- Processo vinculado (sempre que possível) ----
   processoId: string;
   processoCodigo: string;
@@ -151,6 +155,7 @@ const VAZIO: IRevisaoSegueFluxo = {
   etapaAtual: '',
   responsaveisAtuais: [],
   responsaveisAtuaisDetalhe: [],
+  souResponsavelAtual: false,
   processoId: '',
   processoCodigo: '',
   totalProcessos: 0,
@@ -201,7 +206,9 @@ export const useRevisaoSegueFluxo = (
   // Status da revisão em andamento. Se ela já saiu da Elaboração pelo
   // fluxo padrão, NÃO passa a seguir o fluxo do processo no meio do
   // caminho (ver trava em useFluxoRevisaoTeste). Opcional.
-  revisaoEmAndamentoStatus?: string
+  revisaoEmAndamentoStatus?: string,
+  // Usuário logado: para saber se ele responde pela etapa atual.
+  usuarioId?: string
 ): IRevisaoSegueFluxo => {
 
   const [estado, setEstado] =
@@ -230,9 +237,14 @@ export const useRevisaoSegueFluxo = (
         !!dataverseService &&
         !!revisaoEmAndamentoId;
 
+      // Preenchido por descrever(): o usuário logado é um dos responsáveis.
+      let souResponsavel = false;
+
       const descrever = async (
         responsaveis: IFluxoResponsavel[]
       ): Promise<IParteResponsavel[][]> => {
+
+        souResponsavel = false;
 
         if (!dataverseService || !revisaoEmAndamentoId) {
           return [];
@@ -245,10 +257,17 @@ export const useRevisaoSegueFluxo = (
             carregarUsuariosPortal(dataverseService)
           ]);
 
-        return resolverResponsaveis(
-          responsaveis,
-          { revisaoResponsavelId: autor, documentoAreaId: documento.areaId }
-        ).map(item => descreverResolvidoPartes(item, vinculos, usuarios));
+        const resolvidos =
+          resolverResponsaveis(
+            responsaveis,
+            { revisaoResponsavelId: autor, documentoAreaId: documento.areaId }
+          );
+
+        souResponsavel =
+          !!usuarioId &&
+          resolvidos.some(item => usuarioAtende(item, usuarioId, vinculos));
+
+        return resolvidos.map(item => descreverResolvidoPartes(item, vinculos, usuarios));
       };
 
       // ---------- 1) Processo vinculado ----------
@@ -385,6 +404,7 @@ export const useRevisaoSegueFluxo = (
                   etapaAtual: tarefa ? tarefa.elementoNome : '',
                   responsaveisAtuais: responsaveis.map(textoDasPartes),
                   responsaveisAtuaisDetalhe: responsaveis,
+                  souResponsavelAtual: souResponsavel,
                   permiteEditarDocumento: permiteEditar
                 });
               }
@@ -485,6 +505,7 @@ export const useRevisaoSegueFluxo = (
                 etapaAtual: primeira ? primeira.elementoNome : '',
                 responsaveisAtuais: responsaveis.map(textoDasPartes),
                 responsaveisAtuaisDetalhe: responsaveis,
+                souResponsavelAtual: souResponsavel,
                 permiteEditarDocumento:
                   !!primeira &&
                   etapaPermiteEditarDocumento(
@@ -558,7 +579,7 @@ export const useRevisaoSegueFluxo = (
         cancelado = true;
       };
     },
-    [documento?.id, documento?.codigo, revisaoEmAndamentoId, revisaoEmAndamentoStatus, revisaoVigenteId, dataverseService, versao]
+    [documento?.id, documento?.codigo, revisaoEmAndamentoId, revisaoEmAndamentoStatus, revisaoVigenteId, dataverseService, versao, usuarioId]
   );
 
   return estado;
