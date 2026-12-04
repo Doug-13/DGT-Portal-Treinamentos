@@ -118,8 +118,9 @@ export interface IRevisaoSegueFluxo {
   // as telas mostrarem "e mais N" clicável.
   responsaveisAtuaisDetalhe: IParteResponsavel[][];
 
-  // O usuário logado é responsável pela etapa atual (precisa agir).
   souResponsavelAtual: boolean;
+
+  // O usuário logado é responsável pela etapa atual (precisa agir).
 
   // ---- Processo vinculado (sempre que possível) ----
   processoId: string;
