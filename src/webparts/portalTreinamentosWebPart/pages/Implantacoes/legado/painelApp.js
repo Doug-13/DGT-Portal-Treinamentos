@@ -1394,7 +1394,7 @@ export function iniciarPainelLegado(window, document, fetch) {
   function ppPrep(n, L0) {
     // a carteira troca de projeto (S.itens e cfg) dentro da mesma tarefa: a chave inclui os dois
     if (!L0 && PPC && PPC.n === n && PPC.rf === revForce && PPC.itens === S.itens && PPC.cfg === cfg && PPC.len === S.itens.length) return PPC;
-    const L = (L0 || ofG(3)).filter((i) => naRev(i, n));
+    const L = semResumo(L0 || ofG(3)).filter((i) => naRev(i, n));
     const { w, W } = wfun(L);
     const arr = L.map((i) => {
       const d = revDates(i, n);
@@ -1419,7 +1419,7 @@ export function iniciarPainelLegado(window, document, fetch) {
     return s / W;
   }
   function physReal(list) {
-    const L = ofG(3, list);
+    const L = execItens(list);
     const { w, W } = wfun(L);
     if (!W) return 0;
     return L.reduce((s, i) => s + (w(i) * pctFromDates(i)) / 100, 0) / W;
@@ -2333,8 +2333,36 @@ export function iniciarPainelLegado(window, document, fetch) {
       and: L.some((i) => isProgSt(stG(g, i.status))),
     };
   }
+  /* atividade-resumo: tem o mesmo nome do grupo em que está e o grupo tem outras atividades
+     (wbs mostra essa atividade como a própria linha do grupo, sem linha filha nem datas
+     editáveis). Ela não entra nas contas (%, status, atraso, realizado, curva): o grupo segue
+     as atividades filhas. Cache por ciclo de tela (como o PPC). */
+  let RESC = null;
+  function resumoIds() {
+    if (RESC && RESC.itens === S.itens && RESC.len === S.itens.length) return RESC.ids;
+    const ids = new Set();
+    const vis = (L) =>
+      (L || []).forEach((n) => {
+        if (n.bloco) {
+          if (n.head && (n.pts || []).length) ids.add(n.head.id);
+          vis(n.pts);
+        } else if (n.kids) vis(n.kids);
+      });
+    try {
+      wbs().top.forEach((U) => vis(U));
+    } catch (e) {}
+    RESC = { itens: S.itens, len: S.itens.length, ids };
+    queueMicrotask(() => (RESC = null));
+    return ids;
+  }
+  const semResumo = (L) => {
+    const R = resumoIds();
+    return R.size ? (L || []).filter((i) => !R.has(i.id)) : L || [];
+  };
+  // atividades de execução que entram nas contas (sem as atividades-resumo)
+  const execItens = (list) => semResumo(ofG(3, list));
   function metWF() {
-    const L = ofG(3);
+    const L = execItens();
     const { P } = wfun(L);
     const t = dt(corte()).getTime();
     const real = physReal(),
@@ -2359,7 +2387,7 @@ export function iniciarPainelLegado(window, document, fetch) {
     };
   }
   function fasesWF() {
-    const L = ofG(3);
+    const L = execItens();
     const m = new Map();
     L.forEach((i) => {
       const k = +i.faseNum || 0;
@@ -5929,6 +5957,7 @@ export function iniciarPainelLegado(window, document, fetch) {
     return { num, code, byFase, tree, top };
   }
   function rollPct(ch) {
+    ch = semResumo(ch);
     const { w, W } = wfun(ch);
     return W
       ? ch.reduce((s, i) => s + (w(i) * pctFromDates(i)) / 100, 0) / W
@@ -5965,6 +5994,7 @@ export function iniciarPainelLegado(window, document, fetch) {
     r: ["Alto", "var(--alert)"],
   };
   function riskAuto(ch) {
+    ch = semResumo(ch);
     const c = corte();
     const t = dt(c).getTime();
     if (!ch.length) return ["g", "sem atividades"];
@@ -5999,6 +6029,8 @@ export function iniciarPainelLegado(window, document, fetch) {
     return `<td class="rkc"><button class="rk ${m && RISK[m] ? "man" : ""}" data-rk="${key}" title="${esc(tip)}" aria-label="${esc(tip)}"><i style="background:${RISK[lv][1]}"></i></button></td>`;
   }
   function sumRow(cls, num, nome, ch, W, btn, key, ea) {
+    // datas, realizado e atraso do grupo seguem as atividades filhas (sem a atividade-resumo)
+    ch = semResumo(ch);
     const c = corte();
     const ri = ch.map(rI).filter(Boolean).sort()[0],
       rf = ch.map(rF).filter(Boolean).sort().pop();
