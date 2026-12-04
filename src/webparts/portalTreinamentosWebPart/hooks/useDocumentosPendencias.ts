@@ -28,6 +28,8 @@ import {
 
 import {
   IFluxoDefinicao,
+  IFluxoInstancia,
+  IFluxoResponsavel,
   IResponsavelResolvido
 } from '../models/Fluxo';
 
@@ -58,6 +60,7 @@ import {
 } from '../services/processos/ProcessoService';
 
 import {
+  REVISAO_FLUXO,
   TABELA_TAREFA_FLUXO,
   TAREFA
 } from '../services/fluxo/dataverse/esquemaFluxo';
@@ -153,6 +156,57 @@ const diasDesde = (
   );
 };
 
+interface IEtapaAtualFluxo {
+  tarefaId: string;
+  etapa: string;
+  responsaveis: IFluxoResponsavel[];
+  valores: Record<string, string>;
+  criadaEm?: string;
+  prazo?: string;
+}
+
+// Lê a etapa pendente do estado do fluxo de cada revisão em andamento.
+const carregarEtapasAtuais = async (
+  dataverse: DataverseService
+): Promise<Record<string, IEtapaAtualFluxo>> => {
+
+  const lidos =
+    await dataverse.listarRegistros(
+      'dgt_documentorevisao',
+      `$select=dgt_documentorevisaoid,${REVISAO_FLUXO.estadoJson}` +
+      `&$filter=dgt_situacaofluxo ne null and dgt_situacaofluxo ne 'concluido' and dgt_situacaofluxo ne 'cancelado'`
+    );
+
+  const mapa: Record<string, IEtapaAtualFluxo> = {};
+
+  lidos.forEach(registro => {
+    let instancia: IFluxoInstancia | undefined;
+    try {
+      instancia = JSON.parse(texto(registro, REVISAO_FLUXO.estadoJson) || 'null') as IFluxoInstancia | undefined;
+    } catch {
+      instancia = undefined;
+    }
+    if (!instancia || !Array.isArray(instancia.tarefas)) {
+      return;
+    }
+    const pendente =
+      instancia.tarefas.find(item => item.status === 'pendente');
+    if (!pendente) {
+      return;
+    }
+    mapa[guid(texto(registro, 'dgt_documentorevisaoid'))] = {
+      tarefaId: pendente.id,
+      etapa: pendente.elementoNome,
+      responsaveis: pendente.responsaveis || [],
+      valores: instancia.valores || {},
+      criadaEm: pendente.criadaEm,
+      prazo: pendente.prazo
+    };
+  });
+
+  return mapa;
+};
+
 export const useDocumentosPendencias = (
   dataverse: DataverseService | undefined,
   documentos: IDocumento[],
@@ -177,6 +231,12 @@ export const useDocumentosPendencias = (
     React.useState<string[]>([]);
 
   // Autor (quem criou) de cada revisão governada pelo fluxo.
+  // A leitura do fluxo (tarefas ou situação das revisões) falhou.
+  // Sem saber quem governa cada revisão, a regra antiga de
+  // aprovação NÃO é aplicada (falha fechada).
+  const [fluxoIndisponivel, setFluxoIndisponivel] =
+    React.useState(false);
+
   const [autores, setAutores] =
     React.useState<Record<string, string>>({});
 
@@ -184,6 +244,14 @@ export const useDocumentosPendencias = (
   // (ninguém abriu a aba "Fluxo de revisão"): a pendência é a 1ª etapa.
   const [etapasIniciais, setEtapasIniciais] =
     React.useState<Record<string, { etapa: string; responsaveis: IResponsavelResolvido[] }>>({});
+
+  // Etapa pendente lida do ESTADO do fluxo da revisão
+  // (dgt_estadofluxojson) — a mesma fonte da tela do documento. Os
+  // responsáveis são resolvidos na hora, com os vínculos atuais, em vez
+  // de confiar só na cópia gravada em dgt_tarefafluxo (que pode estar
+  // vazia ou desatualizada).
+  const [etapasAtuais, setEtapasAtuais] =
+    React.useState<Record<string, IEtapaAtualFluxo>>({});
 
   const [carregando, setCarregando] =
     React.useState(false);
@@ -349,6 +417,8 @@ export const useDocumentosPendencias = (
           let encerradasFinal: string[] = [];
           let iniciaisFinal: Record<string, { etapa: string; responsaveis: IResponsavelResolvido[] }> = {};
           let tarefasDisponiveis = true;
+          let leituraFluxoFalhou = false;
+          let atuaisFinal: Record<string, IEtapaAtualFluxo> = {};
 
           if (FEATURE_FLAGS.FLUXO_CONFIGURAVEL_TESTE && fluxoNoDataverse()) {
             try {
@@ -388,6 +458,15 @@ export const useDocumentosPendencias = (
               console.error(erroTarefas);
               tarefasFinal = [];
               tarefasDisponiveis = false;
+              leituraFluxoFalhou = true;
+            }
+
+            try {
+              atuaisFinal = await carregarEtapasAtuais(dataverse);
+            } catch (erroEstado) {
+              // Sem o estado, vale a cópia gravada em dgt_tarefafluxo.
+              console.error(erroEstado);
+              atuaisFinal = {};
             }
 
             try {
@@ -398,6 +477,7 @@ export const useDocumentosPendencias = (
             } catch (erroFluxo) {
               console.error(erroFluxo);
               comFluxoFinal = [];
+              leituraFluxoFalhou = true;
               encerradasFinal = [];
               iniciaisFinal = {};
             }
@@ -432,11 +512,13 @@ export const useDocumentosPendencias = (
                 comFluxoFinal.filter(id => comTarefa.indexOf(id) < 0);
 
               if (orfas.length > 0) {
+                // Continuam governadas pelo fluxo: a regra antiga daria a
+                // aprovação ao gestor da área do documento, passando por
+                // cima das etapas configuradas. Fica o alerta para corrigir.
                 console.warn(
-                  '[Pendências] Revisões com fluxo em andamento mas sem etapa pendente (tratadas pela regra antiga):',
+                  '[Pendências] Revisões com fluxo em andamento mas sem etapa pendente (sem pendência até corrigir o fluxo):',
                   orfas
                 );
-                comFluxoFinal = comFluxoFinal.filter(id => comTarefa.indexOf(id) >= 0);
               }
             }
           }
@@ -470,7 +552,9 @@ export const useDocumentosPendencias = (
           setAutores(autoresFinal);
           setRevisoesComFluxo(comFluxoFinal);
           setRevisoesEncerradas(encerradasFinal);
+          setFluxoIndisponivel(leituraFluxoFalhou);
           setEtapasIniciais(iniciaisFinal);
+          setEtapasAtuais(atuaisFinal);
 
         } catch (e) {
           console.error(e);
@@ -581,6 +665,65 @@ export const useDocumentosPendencias = (
           }
         );
 
+        // Etapa pendente lida do estado do fluxo: mesma regra da tela do
+        // documento (responsáveis resolvidos agora, com os vínculos e
+        // metadados atuais). Quem aparece como responsável lá recebe a
+        // pendência aqui.
+        Object.keys(etapasAtuais).forEach(
+          revisaoId => {
+
+            if (revisoesEncerradas.indexOf(revisaoId) >= 0) {
+              return;
+            }
+
+            const atual =
+              etapasAtuais[revisaoId];
+
+            const registro =
+              registros.find(item => guid(texto(item, 'dgt_documentorevisaoid')) === revisaoId);
+
+            const documento =
+              registro
+                ? documentos.find(item => guid(item.id) === guid(texto(registro, '_dgt_documento_value')))
+                : undefined;
+
+            if (!registro || !documento) {
+              console.warn('[Pendências] Etapa pendente sem revisão/documento carregado:', revisaoId, atual.etapa);
+              return;
+            }
+
+            const resolvidos =
+              resolverResponsaveis(
+                atual.responsaveis,
+                {
+                  revisaoResponsavelId:
+                    autores[revisaoId] || texto(registro, '_dgt_responsavel_value'),
+                  documentoAreaId: documento.areaId,
+                  valores: atual.valores
+                }
+              );
+
+            if (!resolvidos.some(item => usuarioAtende(item, meuId, usuariosAreas))) {
+              return;
+            }
+
+            const desde =
+              atual.criadaEm || texto(registro, 'modifiedon');
+
+            lista.push({
+              id: guid(atual.tarefaId) || revisaoId,
+              tipo: 'fluxo',
+              documento,
+              revisao: texto(registro, 'dgt_revisao'),
+              status: texto(registro, 'dgt_status@OData.Community.Display.V1.FormattedValue') || '',
+              desde,
+              diasParado: diasDesde(desde),
+              etapa: atual.etapa,
+              prazo: atual.prazo
+            });
+          }
+        );
+
         tarefas.forEach(
           tarefa => {
 
@@ -589,6 +732,11 @@ export const useDocumentosPendencias = (
 
             // Etapa "pendente" que sobrou num fluxo já encerrado.
             if (revisoesEncerradas.indexOf(revisaoId) >= 0) {
+              return;
+            }
+
+            // Já tratada acima pelo estado do fluxo.
+            if (etapasAtuais[revisaoId]) {
               return;
             }
 
@@ -691,6 +839,12 @@ export const useDocumentosPendencias = (
 
             if (estagio === 'aprovacao') {
 
+              // Sem a leitura do fluxo não dá para saber se a revisão é
+              // governada por ele: só o administrador vê.
+              if (fluxoIndisponivel && !admin) {
+                return;
+              }
+
               if (
                 admin ||
                 areasOndeSouGestor.indexOf(guid(documento.areaId)) >= 0
@@ -731,7 +885,9 @@ export const useDocumentosPendencias = (
         autores,
         revisoesComFluxo,
         revisoesEncerradas,
+        fluxoIndisponivel,
         etapasIniciais,
+        etapasAtuais,
         documentos,
         contexto,
         usuariosAreas

@@ -276,13 +276,47 @@ export const papeisDoUsuario = (
 //
 // Na área, QUALQUER membro ativo pode executar a etapa (ver
 // usuarioAtende); no gestor, só Gestor/Administrador da área.
-export const descreverResolvido = (
-  resolvidoOriginal: IResponsavelResolvido,
+//
+// As telas podem receber as PARTES (descreverResolvidoPartes) para
+// mostrar a lista completa de nomes quando a pessoa clica em
+// "e mais N"; o texto (descreverResolvido) continua o mesmo.
+
+export const LIMITE_NOMES_RESPONSAVEL = 4;
+
+export interface IParteResponsavel {
+  // Texto pronto (sem lista de nomes).
+  texto?: string;
+  // Lista de nomes: "prefixo: nome1, nome2".
+  prefixo?: string;
+  nomes?: string[];
+  // true = mostra só os primeiros nomes + "e mais N".
+  limitado?: boolean;
+}
+
+export const textoDaParte = (
+  parte: IParteResponsavel,
+  limite: number = LIMITE_NOMES_RESPONSAVEL
+): string => {
+  if (!parte.nomes) {
+    return parte.texto || '';
+  }
+  const visiveis =
+    parte.limitado ? parte.nomes.slice(0, limite) : parte.nomes;
+  const ocultos =
+    parte.nomes.length - visiveis.length;
+  return `${parte.prefixo}: ${visiveis.join(', ')}${ocultos > 0 ? ` e mais ${ocultos}` : ''}`;
+};
+
+export const textoDasPartes = (
+  partes: IParteResponsavel[]
+): string =>
+  partes.map(parte => textoDaParte(parte)).join(' · ');
+
+export const descreverResolvidoPartes = (
+  resolvido: IResponsavelResolvido,
   vinculos: IUsuarioAreaAdmin[],
   usuarios: Array<{ id: string; nome: string }> = []
-): string => {
-
-  const resolvido = resolvidoOriginal;
+): IParteResponsavel[] => {
 
   // Pessoa definida por área no módulo.
   if (resolvido.pessoas !== undefined) {
@@ -295,8 +329,8 @@ export const descreverResolvido = (
         })
         .filter((nome, indice, lista) => !!nome && lista.indexOf(nome) === indice);
     return nomes.length > 0
-      ? `${resolvido.descricao}: ${nomes.join(', ')}`
-      : `${resolvido.descricao} (não definido para esta área)`;
+      ? [{ prefixo: resolvido.descricao, nomes, limitado: false }]
+      : [{ texto: `${resolvido.descricao} (não definido para esta área)` }];
   }
 
   // Hierarquia: "Head da área PROCESSOS: Hugo" /
@@ -313,19 +347,18 @@ export const descreverResolvido = (
         : `${resolvido.cargo} ${area}`;
     };
     if (alvos.length === 0) {
-      return `${titulo(undefined, resolvido.areaId)} (ninguém cadastrado em RH → Estrutura por área)`;
+      return [{ texto: `${titulo(undefined, resolvido.areaId)} (ninguém cadastrado em RH → Estrutura por área)` }];
     }
     return alvos
-      .map(alvo => {
+      .map((alvo): IParteResponsavel => {
         const nomes =
           pessoasComCargo(alvo.areaId, alvo.cargo, vinculos)
             .map(vinculo => vinculo.usuarioNome)
             .filter((nome, indice, lista) => !!nome && lista.indexOf(nome) === indice);
         return nomes.length > 0
-          ? `${titulo(alvo.cargo, alvo.areaId)}: ${nomes.slice(0, 4).join(', ')}${nomes.length > 4 ? ` e mais ${nomes.length - 4}` : ''}`
-          : `${titulo(alvo.cargo, alvo.areaId)} (ninguém cadastrado em RH → Estrutura por área)`;
-      })
-      .join(' · ');
+          ? { prefixo: titulo(alvo.cargo, alvo.areaId), nomes, limitado: true }
+          : { texto: `${titulo(alvo.cargo, alvo.areaId)} (ninguém cadastrado em RH → Estrutura por área)` };
+      });
   }
 
   const ehCriador =
@@ -343,14 +376,14 @@ export const descreverResolvido = (
       usuario ? usuario.nome : vinculo ? vinculo.usuarioNome : '';
 
     if (!nome) {
-      return `${resolvido.descricao} (não identificado)`;
+      return [{ texto: `${resolvido.descricao} (não identificado)` }];
     }
 
-    return ehCriador ? `${nome} (criador)` : nome;
+    return [{ texto: ehCriador ? `${nome} (criador)` : nome }];
   }
 
   if (!resolvido.areaId && ehCriador) {
-    return `${resolvido.descricao} (não identificado)`;
+    return [{ texto: `${resolvido.descricao} (não identificado)` }];
   }
 
   if (resolvido.areaId) {
@@ -368,7 +401,7 @@ export const descreverResolvido = (
       resolvido.descricao;
 
     if (!resolvido.somenteGestores) {
-      return `Área ${nomeArea} (todos da área)`;
+      return [{ texto: `Área ${nomeArea} (todos da área)` }];
     }
 
     const gestores =
@@ -378,12 +411,19 @@ export const descreverResolvido = (
         .filter((nome, indice, lista) => !!nome && lista.indexOf(nome) === indice);
 
     return gestores.length > 0
-      ? `Gestor da área ${nomeArea}: ${gestores.slice(0, 4).join(', ')}${gestores.length > 4 ? ` e mais ${gestores.length - 4}` : ''}`
-      : `Gestor da área ${nomeArea} (ninguém cadastrado)`;
+      ? [{ prefixo: `Gestor da área ${nomeArea}`, nomes: gestores, limitado: true }]
+      : [{ texto: `Gestor da área ${nomeArea} (ninguém cadastrado)` }];
   }
 
-  return resolvido.descricao;
+  return [{ texto: resolvido.descricao }];
 };
+
+export const descreverResolvido = (
+  resolvido: IResponsavelResolvido,
+  vinculos: IUsuarioAreaAdmin[],
+  usuarios: Array<{ id: string; nome: string }> = []
+): string =>
+  textoDasPartes(descreverResolvidoPartes(resolvido, vinculos, usuarios));
 
 // ------------------------------------------------------------
 // Etapa de aprovação do fluxo e quem pode aprová-la

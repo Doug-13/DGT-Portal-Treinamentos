@@ -70,6 +70,14 @@ export const interpretarRevisao = (
   };
 };
 
+// Rótulo válido de revisão: "Rev.00", "Rev.01A", "Rev.12AB".
+// Texto livre ("Atualização") não é número de revisão e quebra a
+// numeração do fluxo (cai em Rev.00 na publicação).
+export const rotuloRevisaoValido = (
+  rotulo?: string
+): boolean =>
+  /^Rev\.\d{2,}[A-Za-z]*$/.test((rotulo || '').trim());
+
 export const formatarRevisao = (
   revisao: IRevisaoInterpretada
 ): string => {

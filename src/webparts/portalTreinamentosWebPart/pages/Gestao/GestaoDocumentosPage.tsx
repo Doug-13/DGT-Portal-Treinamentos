@@ -45,6 +45,10 @@ import {
   IUsuarioAreaAdmin
 } from '../../services/AreaAdminService';
 
+import {
+  calcularProximaRevisao
+} from '../../services/DocumentoRevisaoFluxoService';
+
 export interface IGestaoDocumentosPageProps {
   documentos:
     IDocumentoAdmin[];
@@ -248,11 +252,6 @@ const GestaoDocumentosPage:
         IRevisaoAdmin | undefined
       >(undefined);
 
-    const [
-      revisao,
-      setRevisao
-    ] =
-      React.useState('');
 
     const [
       motivoAlteracao,
@@ -291,16 +290,6 @@ const GestaoDocumentosPage:
           return;
         }
 
-        if (
-          !revisao.trim()
-        ) {
-
-          setErroLocal(
-            'Informe a nova revisão.'
-          );
-
-          return;
-        }
 
         if (
           !motivoAlteracao.trim()
@@ -339,8 +328,9 @@ const GestaoDocumentosPage:
           documentoId:
             props.documentoSelecionado.id,
 
+          // Recalculado no envio (useGestaoDocumentos).
           revisao:
-            revisao.trim(),
+            calcularProximaRevisao(props.revisoes),
 
           motivoAlteracao:
             motivoAlteracao.trim(),
@@ -362,7 +352,6 @@ const GestaoDocumentosPage:
           arquivo
         });
 
-        setRevisao('');
         setMotivoAlteracao('');
         setDescricaoAlteracoes('');
         setArquivo(
@@ -1054,19 +1043,16 @@ const GestaoDocumentosPage:
 
                       <input
                         value={
-                          revisao
+                          calcularProximaRevisao(props.revisoes)
                         }
-                        placeholder="Ex.: Rev.02"
-                        onChange={
-                          event =>
-                            setRevisao(
-                              event.target.value
-                            )
-                        }
+                        readOnly
+                        title="Número gerado automaticamente a partir das revisões do documento."
                         style={{
                           ...input,
                           marginTop:
-                            '6px'
+                            '6px',
+                          background:
+                            '#f3f4f6'
                         }}
                       />
 

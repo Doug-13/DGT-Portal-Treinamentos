@@ -1,6 +1,11 @@
 import * as React from 'react';
 
 import {
+  HtmlComImagensAmpliaveis,
+  ImagemAmpliavel
+} from '../../components/common/VisualizadorImagem';
+
+import {
   IModuloTreinamento
 } from '../../models/Modulo';
 
@@ -466,12 +471,12 @@ const ModuloExecucaoPage:
 
           case 'Texto':
 
+            // Imagens do texto abrem ampliadas, com zoom, ao clicar.
             return (
-              <div
-                dangerouslySetInnerHTML={{
-                  __html:
-                    item.conteudo
-                }}
+              <HtmlComImagensAmpliaveis
+                html={
+                  item.conteudo
+                }
                 style={{
                   color:
                     '#334155',
@@ -688,8 +693,9 @@ const ModuloExecucaoPage:
 
           case 'Imagem':
 
+            // Clique abre a imagem em tela cheia, com zoom.
             return (
-              <img
+              <ImagemAmpliavel
                 src={
                   item.url
                 }

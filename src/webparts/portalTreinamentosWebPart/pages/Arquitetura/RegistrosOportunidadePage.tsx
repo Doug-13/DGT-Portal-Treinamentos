@@ -21,9 +21,14 @@ import {
   MODALIDADES,
   RoService,
   SITUACOES,
+  STATUS_NAO_ATUALIZAR,
   STATUS_RO,
   hojeIso
 } from '../../services/bom/RoService';
+
+import {
+  normalizarChave
+} from '../../services/cadastros/ReferenciasCadastroService';
 
 import {
   COR,
@@ -75,6 +80,7 @@ const COR_FABRICANTE: { [fab: string]: string } = {
 const ESTILO_STATUS: { [s: string]: { texto: string; cor: string; fundo: string } } = {
   Ativo: { texto: 'Ativa', cor: '#0B6E8A', fundo: '#E3F5FA' },
   'Avaliação de RO': { texto: 'Em avaliação', cor: '#B45309', fundo: '#FEF3E2' },
+  [STATUS_NAO_ATUALIZAR]: { texto: 'Não atualizar', cor: '#475569', fundo: '#EEF2F6' },
   'Concluída': { texto: 'Concluída', cor: '#0E7C56', fundo: '#E6F6EF' },
   Perdido: { texto: 'Perdida', cor: '#B42318', fundo: '#FDECEC' }
 };
@@ -134,12 +140,12 @@ const ativa = (r: IRegistroOportunidade): boolean =>
 
 const desatualizada = (r: IRegistroOportunidade): boolean => {
   const dias = diasDesde(r.dataAtualizacao);
-  return ativa(r) && (dias === undefined || dias > DIAS_SEM_ATUALIZACAO);
+  return ativa(r) && r.statusRo !== STATUS_NAO_ATUALIZAR && (dias === undefined || dias > DIAS_SEM_ATUALIZACAO);
 };
 
 const vencendo = (r: IRegistroOportunidade): boolean => {
   const dias = diasAte(r.validade);
-  return ativa(r) && dias !== undefined && dias <= DIAS_VENCIMENTO;
+  return ativa(r) && r.statusRo !== STATUS_NAO_ATUALIZAR && dias !== undefined && dias <= DIAS_VENCIMENTO;
 };
 
 const vazio = (): IRoEdicao => ({
@@ -210,11 +216,13 @@ const PainelRo: React.FC<{
   dados: IRoEdicao;
   registro?: IRegistroOportunidade;
   executivos: string[];
+  // Fabricantes já usados em outros ROs (inclui os digitados em "Outro").
+  fabricantesUsados: string[];
   prazos?: IPrazosRo;
   podeDesativar: boolean;
   onFechar: () => void;
   onSalvo: (texto: string) => Promise<void>;
-}> = ({ servico, dados, registro, executivos, prazos, podeDesativar, onFechar, onSalvo }) => {
+}> = ({ servico, dados, registro, executivos, fabricantesUsados, prazos, podeDesativar, onFechar, onSalvo }) => {
 
   const [form, setForm] = React.useState<IRoEdicao>(dados);
   const [valorTexto, setValorTexto] = React.useState<string>(
@@ -235,6 +243,36 @@ const PainelRo: React.FC<{
       .catch(() => undefined);
     return () => { ativo = false; };
   }, [servico]);
+
+  // Lista do campo: fixa + cadastro + os já usados nos ROs, sem repetir.
+  const listaFabricantes = React.useMemo(() => {
+    const lista = opcoesFabricante.slice();
+    const chaves = lista.map(normalizarChave);
+    fabricantesUsados.forEach(f => {
+      const chave = normalizarChave(f);
+      if (f && chaves.indexOf(chave) < 0) {
+        chaves.push(chave);
+        lista.push(f);
+      }
+    });
+    return lista;
+  }, [opcoesFabricante, fabricantesUsados]);
+
+  // "Outro fabricante": campo de texto livre no lugar da lista.
+  const [outroFabricante, setOutroFabricante] = React.useState(false);
+
+  // Nome digitado igual a um da lista (sem diferenciar maiúsculas e
+  // acentos): usa a grafia da lista, para não duplicar o fabricante.
+  const ajustarFabricanteDigitado = (): void => {
+    const digitado = form.fabricante.trim();
+    const existente = listaFabricantes.find(f => normalizarChave(f) === normalizarChave(digitado));
+    if (existente) {
+      setForm(f => ({ ...f, fabricante: existente }));
+      setOutroFabricante(false);
+    } else if (digitado !== form.fabricante) {
+      setForm(f => ({ ...f, fabricante: digitado }));
+    }
+  };
 
   const novo = !form.id;
   const [validadeManual, setValidadeManual] = React.useState(!!dados.validade);
@@ -324,10 +362,47 @@ const PainelRo: React.FC<{
                 <div style={g2}>
                   <label><span style={rotulo}>Nº do RO *</span><input style={campo} value={form.numero} onChange={e => alterar('numero', e.target.value)} placeholder="Ex.: OP-0690583" /></label>
                   <label><span style={rotulo}>Fabricante *</span>
-                    <select style={campo} value={form.fabricante} onChange={e => alterar('fabricante', e.target.value)}>
-                      {opcoesFabricante.indexOf(form.fabricante) < 0 && <option value={form.fabricante}>{form.fabricante}</option>}
-                      {opcoesFabricante.map(f => <option key={f} value={f}>{f}</option>)}
-                    </select>
+                    {
+                      outroFabricante
+                        ? (
+                          <>
+                            <input
+                              style={campo}
+                              value={form.fabricante}
+                              autoFocus
+                              maxLength={100}
+                              placeholder="Nome do fabricante"
+                              onChange={e => alterar('fabricante', e.target.value)}
+                              onBlur={ajustarFabricanteDigitado}
+                            />
+                            <button
+                              type="button"
+                              onClick={() => { setOutroFabricante(false); alterar('fabricante', listaFabricantes[0] || ''); }}
+                              style={{ marginTop: '4px', padding: 0, border: 0, background: 'transparent', color: '#0B5CAB', fontSize: '12px', fontWeight: 700, cursor: 'pointer' }}
+                            >
+                              ← Escolher da lista
+                            </button>
+                          </>
+                        )
+                        : (
+                          <select
+                            style={campo}
+                            value={form.fabricante}
+                            onChange={e => {
+                              if (e.target.value === '__outro__') {
+                                setOutroFabricante(true);
+                                alterar('fabricante', '');
+                              } else {
+                                alterar('fabricante', e.target.value);
+                              }
+                            }}
+                          >
+                            {listaFabricantes.indexOf(form.fabricante) < 0 && <option value={form.fabricante}>{form.fabricante}</option>}
+                            {listaFabricantes.map(f => <option key={f} value={f}>{f}</option>)}
+                            <option value="__outro__">+ Outro fabricante…</option>
+                          </select>
+                        )
+                    }
                   </label>
                 </div>
                 <label><span style={rotulo}>Cliente / projeto</span><input style={campo} value={form.projeto} onChange={e => alterar('projeto', e.target.value)} placeholder="Ex.: PROCERGS - Escolas" /></label>
@@ -822,14 +897,16 @@ const RegistrosOportunidadePage: React.FC<IRegistrosOportunidadePageProps> = ({ 
 
         <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', alignItems: 'center' }}>
           <span style={{ fontSize: '12px', color: COR.texto2, marginRight: '4px' }}>Fabricante:</span>
-          {FABRICANTES.map(f => {
+          {FABRICANTES.concat(registros.map(r => r.fabricante).filter(f => !!f && FABRICANTES.indexOf(f) < 0))
+            .filter((f, i, l) => l.indexOf(f) === i)
+            .map(f => {
             const sel = fabricantes.indexOf(f) >= 0;
             const qtd = contagemFabricante(f);
             return (
               <button key={f} type="button" aria-pressed={sel}
                 onClick={() => setFabricantes(sel ? fabricantes.filter(x => x !== f) : fabricantes.concat(f))}
-                style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', padding: '4px 10px', borderRadius: '999px', border: `1px solid ${sel ? COR_FABRICANTE[f] : COR.borda}`, background: sel ? `${COR_FABRICANTE[f]}14` : '#FFFFFF', color: COR.azul, fontSize: '12px', fontWeight: sel ? 700 : 500, cursor: 'pointer', fontFamily: FONTE, opacity: qtd === 0 && !sel ? 0.55 : 1 }}>
-                <span style={{ width: '7px', height: '7px', borderRadius: '50%', background: COR_FABRICANTE[f] }} />
+                style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', padding: '4px 10px', borderRadius: '999px', border: `1px solid ${sel ? (COR_FABRICANTE[f] || '#94A3B8') : COR.borda}`, background: sel ? `${COR_FABRICANTE[f] || '#94A3B8'}14` : '#FFFFFF', color: COR.azul, fontSize: '12px', fontWeight: sel ? 700 : 500, cursor: 'pointer', fontFamily: FONTE, opacity: qtd === 0 && !sel ? 0.55 : 1 }}>
+                <span style={{ width: '7px', height: '7px', borderRadius: '50%', background: COR_FABRICANTE[f] || '#94A3B8' }} />
                 {f}
                 <span style={{ fontSize: '11px', color: COR.texto2 }}>{qtd}</span>
               </button>
@@ -899,6 +976,7 @@ const RegistrosOportunidadePage: React.FC<IRegistrosOportunidadePageProps> = ({ 
           dados={edicao}
           registro={edicao.id ? registros.find(r => r.id === edicao.id) : undefined}
           executivos={executivos}
+          fabricantesUsados={registros.map(r => r.fabricante).filter((f, i, l) => !!f && l.indexOf(f) === i)}
           prazos={etagPrazos ? prazos : undefined}
           podeDesativar={podeDesativar}
           onFechar={() => setEdicao(undefined)}

@@ -77,7 +77,11 @@ export const FABRICANTES = [
   'Axxon'
 ];
 
-export const STATUS_RO = ['Ativo', 'Avaliação de RO', 'Perdido', 'Concluída'];
+// "Não atualizar": RO que segue ativo, mas não precisa ser atualizado no
+// fabricante (fica fora dos alertas de "sem atualização" e "vencendo").
+export const STATUS_NAO_ATUALIZAR = 'Não atualizar';
+
+export const STATUS_RO = ['Ativo', 'Avaliação de RO', STATUS_NAO_ATUALIZAR, 'Perdido', 'Concluída'];
 
 export const SITUACOES = ['Em negociação', 'Em implantação', 'Suspenso', 'Em faturamento', 'Em construção', 'Anulado'];
 

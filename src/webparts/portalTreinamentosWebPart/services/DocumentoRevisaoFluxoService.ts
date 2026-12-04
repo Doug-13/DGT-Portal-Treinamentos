@@ -199,7 +199,7 @@ export const numeroRevisao = (
 // sem revisões → "Rev.00A" · maior "Rev.00" ou "Rev.00B" → "Rev.01A".
 // Ver utils/numeracaoRevisao.ts.
 export const calcularProximaRevisao = (
-  revisoes: IDocumentoRevisao[]
+  revisoes: Array<Pick<IDocumentoRevisao, 'revisao' | 'status'>>
 ): string => {
 
   // Revisões canceladas não contam para a numeração...

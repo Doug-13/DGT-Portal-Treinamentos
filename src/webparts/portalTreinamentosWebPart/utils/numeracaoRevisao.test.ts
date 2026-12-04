@@ -6,7 +6,8 @@ import {
   proximaRevisaoEmTrabalho,
   proximaSubRevisao,
   revisaoInteira,
-  rotuloPeloEvento
+  rotuloPeloEvento,
+  rotuloRevisaoValido
 } from './numeracaoRevisao';
 
 // ============================================================
@@ -70,4 +71,15 @@ describe('numeracaoRevisao', () => {
     expect(rotulo).toBe('Rev.01');
   });
 
+});
+
+describe('rotuloRevisaoValido', () => {
+  it('aceita Rev.NN com ou sem letra', () => {
+    expect(rotuloRevisaoValido('Rev.00')).toBe(true);
+    expect(rotuloRevisaoValido('Rev.01A')).toBe(true);
+  });
+  it('recusa texto livre', () => {
+    expect(rotuloRevisaoValido('Atualização')).toBe(false);
+    expect(rotuloRevisaoValido('')).toBe(false);
+  });
 });

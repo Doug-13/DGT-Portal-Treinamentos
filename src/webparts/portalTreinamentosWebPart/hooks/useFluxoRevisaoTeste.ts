@@ -80,7 +80,8 @@ import {
 
 import {
   compararRevisoes,
-  revisaoInteira
+  revisaoInteira,
+  rotuloRevisaoValido
 } from '../utils/numeracaoRevisao';
 
 import {
@@ -125,9 +126,11 @@ import {
 } from '../services/fluxo/AutorRevisaoService';
 
 import {
-  descreverResolvido,
+  descreverResolvidoPartes,
+  IParteResponsavel,
   papeisDoUsuario,
-  resolverResponsaveis
+  resolverResponsaveis,
+  textoDasPartes
 } from '../services/fluxo/ResolvedorResponsaveis';
 
 import {
@@ -245,6 +248,11 @@ export interface IUseFluxoRevisaoTeste {
 
   vinculos: IDocumentoProcessoVinculo[];
   processoAtual?: IProcesso;
+
+  // Fluxo publicado do processo do documento, só para VISUALIZAR quando
+  // não há fluxo da revisão para mostrar (documento vigente sem revisão
+  // em andamento, ou revisão que segue o fluxo padrão).
+  definicaoProcesso?: IFluxoDefinicao;
   definicao?: IFluxoDefinicao;
   instancia?: IFluxoInstancia;
   atores: IAtorSimulado[];
@@ -252,6 +260,8 @@ export interface IUseFluxoRevisaoTeste {
 
   // Quem pode executar a etapa atual (nomes reais no Dataverse).
   responsaveisEtapaAtual: string[];
+  // Os mesmos, em partes (lista completa de nomes para "e mais N").
+  responsaveisEtapaAtualDetalhe: IParteResponsavel[][];
 
   selecionarAtor: (chave: string) => void;
   vincularProcesso: (processoId: string) => Promise<void>;
@@ -383,6 +393,9 @@ export const useFluxoRevisaoTeste = (
   const [definicao, setDefinicao] =
     React.useState<IFluxoDefinicao | undefined>(undefined);
 
+  const [definicaoProcesso, setDefinicaoProcesso] =
+    React.useState<IFluxoDefinicao | undefined>(undefined);
+
   const [processos, setProcessos] =
     React.useState<IProcesso[]>([]);
 
@@ -488,6 +501,34 @@ export const useFluxoRevisaoTeste = (
       [revisaoEmAndamento, documento, autorId, instancia]
     );
 
+  // Papéis do usuário REAL só na etapa pendente. Antes os papéis eram
+  // coletados no fluxo inteiro e comparados pela chave (papelTeste):
+  // quem era responsável numa etapa (ex.: "Gestor da área do
+  // documento" na Aprovação) podia agir em outra etapa cuja chave
+  // fosse igual (ex.: Revisão técnica). Sem etapa pendente (fluxo
+  // ainda não iniciado), vale o fluxo inteiro, como antes.
+  const papeisReaisNaEtapaAtual =
+    React.useMemo(
+      (): string[] => {
+
+        if (!definicao) {
+          return [];
+        }
+
+        const pendente =
+          instancia ? instancia.tarefas.find(item => item.status === 'pendente') : undefined;
+
+        const elemento =
+          pendente ? definicao.elementos.find(item => item.id === pendente.elementoId) : undefined;
+
+        const escopo =
+          elemento ? { ...definicao, elementos: [elemento] } : definicao;
+
+        return papeisDoUsuario(escopo, contexto, dadosResponsaveis, vinculosUsuarios);
+      },
+      [definicao, instancia, contexto, dadosResponsaveis, vinculosUsuarios]
+    );
+
   // Administrador agindo numa etapa da qual NÃO é responsável.
   const atuandoComoAdministrador =
     React.useMemo(
@@ -510,13 +551,13 @@ export const useFluxoRevisaoTeste = (
         }
 
         const reais =
-          papeisDoUsuario(definicao, contexto, dadosResponsaveis, vinculosUsuarios);
+          papeisReaisNaEtapaAtual;
 
         return !elemento.responsaveis.some(
           responsavel => reais.indexOf(responsavel.papelTeste) >= 0
         );
       },
-      [local, definicao, instancia, contexto, dadosResponsaveis, vinculosUsuarios]
+      [local, definicao, instancia, contexto, papeisReaisNaEtapaAtual]
     );
 
   const atores: IAtorSimulado[] =
@@ -532,9 +573,7 @@ export const useFluxoRevisaoTeste = (
         if (!local) {
 
           const papeis =
-            definicao
-              ? papeisDoUsuario(definicao, contexto, dadosResponsaveis, vinculosUsuarios)
-              : [];
+            papeisReaisNaEtapaAtual;
 
           // Administrador do portal: pode executar QUALQUER etapa do
           // fluxo. Quando age numa etapa da qual não é responsável, o
@@ -616,7 +655,7 @@ export const useFluxoRevisaoTeste = (
           )
         ];
       },
-      [contexto, definicao, dadosResponsaveis, vinculosUsuarios, local, atuandoComoAdministrador]
+      [contexto, definicao, dadosResponsaveis, vinculosUsuarios, local, atuandoComoAdministrador, papeisReaisNaEtapaAtual]
     );
 
   const atorSelecionado =
@@ -769,9 +808,34 @@ export const useFluxoRevisaoTeste = (
         const valores =
           novaInstancia.valores;
 
+        // Rótulo fora do padrão (ex.: "Atualização") viraria "Rev.00" e
+        // duplicaria a revisão vigente: bloqueia com mensagem clara.
+        const rotuloParaPublicar =
+          novaInstancia.revisao || revisaoEmAndamento.revisao;
+
+        if (!rotuloRevisaoValido(rotuloParaPublicar)) {
+          throw new Error(
+            `o número desta revisão ("${rotuloParaPublicar}") não está no formato Rev.00 / Rev.01A. Peça a um administrador para corrigir o número da revisão antes de publicar.`
+          );
+        }
+
         // A publicação tira a letra que tiver sobrado (Rev.00B → Rev.00).
         novaInstancia.revisao =
-          revisaoInteira(novaInstancia.revisao || revisaoEmAndamento.revisao);
+          revisaoInteira(rotuloParaPublicar);
+
+        const mesmoNumero =
+          (revisoes || []).find(
+            item =>
+              item.id !== revisaoEmAndamento.id &&
+              !revisaoCancelada(item) &&
+              (item.revisao || '').trim().toLowerCase() === novaInstancia.revisao.toLowerCase()
+          );
+
+        if (mesmoNumero) {
+          throw new Error(
+            `o documento já possui a revisão ${mesmoNumero.revisao}. Verifique o evento de revisão do fluxo (deveria abrir a próxima revisão, ex.: Rev.01A).`
+          );
+        }
 
         const resultadoPublicacao =
           await new RevisaoDocumentoAdminService(dataverseService)
@@ -898,10 +962,27 @@ export const useFluxoRevisaoTeste = (
           setVinculos(dados.vinculos);
           setAvisoProcessos(dados.aviso);
           setVinculosUsuarios(usuariosAreas);
+          setDefinicaoProcesso(undefined);
+
+          // Fluxo publicado do processo principal, só para visualizar.
+          const carregarFluxoDoProcesso = async (): Promise<void> => {
+            const principal =
+              processoPrincipalDoDocumento(documento.id, dados.vinculos);
+            if (!principal) {
+              return;
+            }
+            setProcessoAtualId(principal);
+            try {
+              setDefinicaoProcesso(await persistencia.catalogo.versaoPublicada(principal));
+            } catch (erroFluxo) {
+              console.error(erroFluxo);
+            }
+          };
 
           if (!revisaoAlvo) {
             setInstancia(undefined);
             setDefinicao(undefined);
+            await carregarFluxoDoProcesso();
             setSituacao('semRevisao');
             return;
           }
@@ -936,6 +1017,7 @@ export const useFluxoRevisaoTeste = (
           // Só consulta (sem revisão em andamento) e a última revisão
           // não teve fluxo: nada a mostrar; nunca inicia fluxo aqui.
           if (revisaoAlvo.somenteConsulta) {
+            await carregarFluxoDoProcesso();
             setSituacao('semRevisao');
             return;
           }
@@ -979,6 +1061,7 @@ export const useFluxoRevisaoTeste = (
             !revisaoAlvo.virtual &&
             estagioRevisao(revisaoAlvo.status || '') !== 'elaboracao'
           ) {
+            await carregarFluxoDoProcesso();
             setSituacao('foraDoFluxo');
             return;
           }
@@ -1871,7 +1954,7 @@ export const useFluxoRevisaoTeste = (
     };
 
   // Quem pode executar a etapa atual.
-  const responsaveisEtapaAtual: string[] =
+  const responsaveisEtapaAtualDetalhe: IParteResponsavel[][] =
     instancia && instancia.status !== 'concluido'
       ? (() => {
         const tarefa =
@@ -1886,9 +1969,12 @@ export const useFluxoRevisaoTeste = (
         const resolvidos =
           resolverResponsaveis(tarefa.responsaveis, dadosResponsaveis);
 
-        return resolvidos.map(item => descreverResolvido(item, vinculosUsuarios, usuariosPortal));
+        return resolvidos.map(item => descreverResolvidoPartes(item, vinculosUsuarios, usuariosPortal));
       })()
       : [];
+
+  const responsaveisEtapaAtual: string[] =
+    responsaveisEtapaAtualDetalhe.map(textoDasPartes);
 
   return {
     local,
@@ -1905,6 +1991,7 @@ export const useFluxoRevisaoTeste = (
       ? vinculosDoDocumento(documento.id, vinculos)
       : [],
     processoAtual: processos.find(item => item.id === processoAtualId),
+    definicaoProcesso,
     definicao,
     instancia,
     atores,
@@ -1929,6 +2016,7 @@ export const useFluxoRevisaoTeste = (
     liberarAssinatura,
     liberarSubprocesso: liberarSubprocessoAdmin,
     responsaveisEtapaAtual,
+    responsaveisEtapaAtualDetalhe,
     selecionarAtor: (chave: string) => {
       setAtorChave(chave);
       setErrosAcao([]);

@@ -1,6 +1,15 @@
 import * as React from 'react';
 
 import {
+  etapaFluxoPadrao
+} from '../services/fluxo/fluxoPadrao';
+
+import {
+  REVISAO_FLUXO,
+  TABELA_DOCUMENTO_REVISAO
+} from '../services/fluxo/dataverse/esquemaFluxo';
+
+import {
   IDocumento
 } from '../models/Documento';
 
@@ -42,8 +51,11 @@ import {
 } from '../services/fluxo/AutorRevisaoService';
 
 import {
-  descreverResolvido,
-  resolverResponsaveis
+  descreverResolvidoPartes,
+  IParteResponsavel,
+  resolverResponsaveis,
+  textoDasPartes,
+  usuarioAtende
 } from '../services/fluxo/ResolvedorResponsaveis';
 
 import {
@@ -106,6 +118,13 @@ export interface IRevisaoSegueFluxo {
   // Etapa atual e responsáveis (nomes reais), quando segue o fluxo.
   etapaAtual: string;
   responsaveisAtuais: string[];
+  // Os mesmos responsáveis em partes (lista completa de nomes), para
+  // as telas mostrarem "e mais N" clicável.
+  responsaveisAtuaisDetalhe: IParteResponsavel[][];
+
+  souResponsavelAtual: boolean;
+
+  // O usuário logado é responsável pela etapa atual (precisa agir).
 
   // ---- Processo vinculado (sempre que possível) ----
   processoId: string;
@@ -126,6 +145,12 @@ export interface IRevisaoSegueFluxo {
   // A etapa atual permite abrir o documento para edição (opção da
   // etapa no fluxo; padrão = só na Elaboração).
   permiteEditarDocumento: boolean;
+
+  // A revisão já iniciou o fluxo do processo (dgt_situacaofluxo em
+  // andamento), mas a instância não pôde ser lida. Os botões antigos
+  // (Aprovar/Reprovar do gestor da área do documento) NÃO podem
+  // aparecer: passariam por cima das etapas configuradas.
+  bloquearAcoesAntigas?: boolean;
 }
 
 const VAZIO: IRevisaoSegueFluxo = {
@@ -134,6 +159,8 @@ const VAZIO: IRevisaoSegueFluxo = {
   verificando: false,
   etapaAtual: '',
   responsaveisAtuais: [],
+  responsaveisAtuaisDetalhe: [],
+  souResponsavelAtual: false,
   processoId: '',
   processoCodigo: '',
   totalProcessos: 0,
@@ -184,7 +211,9 @@ export const useRevisaoSegueFluxo = (
   // Status da revisão em andamento. Se ela já saiu da Elaboração pelo
   // fluxo padrão, NÃO passa a seguir o fluxo do processo no meio do
   // caminho (ver trava em useFluxoRevisaoTeste). Opcional.
-  revisaoEmAndamentoStatus?: string
+  revisaoEmAndamentoStatus?: string,
+  // Usuário logado: para saber se ele responde pela etapa atual.
+  usuarioId?: string
 ): IRevisaoSegueFluxo => {
 
   const [estado, setEstado] =
@@ -213,9 +242,14 @@ export const useRevisaoSegueFluxo = (
         !!dataverseService &&
         !!revisaoEmAndamentoId;
 
+      // Preenchido por descrever(): o usuário logado é um dos responsáveis.
+      let souResponsavel = false;
+
       const descrever = async (
         responsaveis: IFluxoResponsavel[]
-      ): Promise<string[]> => {
+      ): Promise<IParteResponsavel[][]> => {
+
+        souResponsavel = false;
 
         if (!dataverseService || !revisaoEmAndamentoId) {
           return [];
@@ -228,10 +262,17 @@ export const useRevisaoSegueFluxo = (
             carregarUsuariosPortal(dataverseService)
           ]);
 
-        return resolverResponsaveis(
-          responsaveis,
-          { revisaoResponsavelId: autor, documentoAreaId: documento.areaId }
-        ).map(item => descreverResolvido(item, vinculos, usuarios));
+        const resolvidos =
+          resolverResponsaveis(
+            responsaveis,
+            { revisaoResponsavelId: autor, documentoAreaId: documento.areaId }
+          );
+
+        souResponsavel =
+          !!usuarioId &&
+          resolvidos.some(item => usuarioAtende(item, usuarioId, vinculos));
+
+        return resolvidos.map(item => descreverResolvidoPartes(item, vinculos, usuarios));
       };
 
       // ---------- 1) Processo vinculado ----------
@@ -366,7 +407,9 @@ export const useRevisaoSegueFluxo = (
                   fluxoVersao: instancia.fluxoVersao,
                   verificando: false,
                   etapaAtual: tarefa ? tarefa.elementoNome : '',
-                  responsaveisAtuais: responsaveis,
+                  responsaveisAtuais: responsaveis.map(textoDasPartes),
+                  responsaveisAtuaisDetalhe: responsaveis,
+                  souResponsavelAtual: souResponsavel,
                   permiteEditarDocumento: permiteEditar
                 });
               }
@@ -395,12 +438,55 @@ export const useRevisaoSegueFluxo = (
               revisaoEmAndamentoStatus !== undefined &&
               estagioRevisao(revisaoEmAndamentoStatus) !== 'elaboracao'
             ) {
+              // Antes de liberar o fluxo padrão, confirma que a revisão
+              // não iniciou o fluxo do processo. Se iniciou (ou se não
+              // dá para saber), bloqueia os botões antigos.
+              let iniciouFluxo = false;
+              if (podeSeguir && dataverseService && revisaoEmAndamentoId) {
+                try {
+                  const lido = await dataverseService.obterRegistro(
+                    TABELA_DOCUMENTO_REVISAO,
+                    revisaoEmAndamentoId,
+                    [REVISAO_FLUXO.situacaoFluxo]
+                  );
+                  const situacaoFluxo =
+                    String((lido && lido.registro[REVISAO_FLUXO.situacaoFluxo]) || '').trim().toLowerCase();
+                  iniciouFluxo =
+                    !!situacaoFluxo && situacaoFluxo !== 'concluido' && situacaoFluxo !== 'cancelado';
+                } catch (error) {
+                  console.error(error);
+                  iniciouFluxo = true;
+                }
+              }
+              if (iniciouFluxo) {
+                console.warn('[Fluxo] Revisão com fluxo do processo iniciado, mas a instância não foi lida. Ações antigas bloqueadas.', revisaoEmAndamentoId);
+                if (!cancelado) {
+                  setEstado({
+                    ...base,
+                    segue: false,
+                    situacao: 'erro',
+                    fluxoVersao: publicada.versao,
+                    bloquearAcoesAntigas: true
+                  });
+                }
+                return;
+              }
+              // Etapa do fluxo padrão (pelo status) e quem responde por ela.
+              const padrao = etapaFluxoPadrao(revisaoEmAndamentoStatus);
+              const responsaveisPadrao =
+                padrao && padrao.responsaveis.length > 0
+                  ? await descrever(padrao.responsaveis)
+                  : [];
               if (!cancelado) {
                 setEstado({
                   ...base,
                   segue: false,
                   situacao: 'foraDoFluxo',
-                  fluxoVersao: publicada.versao
+                  fluxoVersao: publicada.versao,
+                  etapaAtual: padrao ? padrao.nome : '',
+                  responsaveisAtuais: responsaveisPadrao.map(textoDasPartes),
+                  responsaveisAtuaisDetalhe: responsaveisPadrao,
+                  souResponsavelAtual: souResponsavel
                 });
               }
               return;
@@ -432,7 +518,9 @@ export const useRevisaoSegueFluxo = (
                 fluxoVersao: publicada.versao,
                 verificando: false,
                 etapaAtual: primeira ? primeira.elementoNome : '',
-                responsaveisAtuais: responsaveis,
+                responsaveisAtuais: responsaveis.map(textoDasPartes),
+                responsaveisAtuaisDetalhe: responsaveis,
+                souResponsavelAtual: souResponsavel,
                 permiteEditarDocumento:
                   !!primeira &&
                   etapaPermiteEditarDocumento(
@@ -506,7 +594,7 @@ export const useRevisaoSegueFluxo = (
         cancelado = true;
       };
     },
-    [documento?.id, documento?.codigo, revisaoEmAndamentoId, revisaoEmAndamentoStatus, revisaoVigenteId, dataverseService, versao]
+    [documento?.id, documento?.codigo, revisaoEmAndamentoId, revisaoEmAndamentoStatus, revisaoVigenteId, dataverseService, versao, usuarioId]
   );
 
   return estado;

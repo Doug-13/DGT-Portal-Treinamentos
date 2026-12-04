@@ -1,6 +1,10 @@
 import * as React from 'react';
 
 import {
+  etapaFluxoPadrao
+} from '../services/fluxo/fluxoPadrao';
+
+import {
   estagioRevisao
 } from '../services/DocumentoRevisaoFluxoService';
 
@@ -323,17 +327,38 @@ export const useEtapasFluxoTreinamentos = (
               continue;
             }
 
-            // Revisão que já saiu da Elaboração pelo fluxo padrão segue
-            // nele até o fim: não vira 1ª etapa do fluxo do processo.
+            // Etapa do FLUXO PADRÃO, pelo status da revisão: para a
+            // revisão que já saiu da Elaboração por ele (segue nele até
+            // o fim) ou quando o processo não tem fluxo publicado.
+            const etapaPadrao = (): void => {
+              const padrao =
+                etapaFluxoPadrao(controle.revisaoEmAndamento ? controle.revisaoEmAndamento.status || '' : '');
+              if (!padrao) {
+                return;
+              }
+              brutos.push({
+                controle,
+                etapa: `${padrao.nome} (fluxo padrão)`,
+                responsaveis: resolverResponsaveis(padrao.responsaveis, {
+                  revisaoResponsavelId: autores[revisaoId],
+                  documentoAreaId: areaPorDocumento[controle.documentoId]
+                }),
+                naoIniciado: false,
+                acoes: []
+              });
+            };
+
             if (
               estagioRevisao(controle.revisaoEmAndamento ? controle.revisaoEmAndamento.status || '' : '') !== 'elaboracao'
             ) {
+              etapaPadrao();
               continue;
             }
 
             const definicao = await definicaoDo(controle.documentoId);
 
             if (!definicao) {
+              etapaPadrao();
               continue;
             }
 
