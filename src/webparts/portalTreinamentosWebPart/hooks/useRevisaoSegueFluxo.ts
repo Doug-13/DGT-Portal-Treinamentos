@@ -1,6 +1,10 @@
 import * as React from 'react';
 
 import {
+  etapaFluxoPadrao
+} from '../services/fluxo/fluxoPadrao';
+
+import {
   REVISAO_FLUXO,
   TABELA_DOCUMENTO_REVISAO
 } from '../services/fluxo/dataverse/esquemaFluxo';
@@ -467,12 +471,22 @@ export const useRevisaoSegueFluxo = (
                 }
                 return;
               }
+              // Etapa do fluxo padrão (pelo status) e quem responde por ela.
+              const padrao = etapaFluxoPadrao(revisaoEmAndamentoStatus);
+              const responsaveisPadrao =
+                padrao && padrao.responsaveis.length > 0
+                  ? await descrever(padrao.responsaveis)
+                  : [];
               if (!cancelado) {
                 setEstado({
                   ...base,
                   segue: false,
                   situacao: 'foraDoFluxo',
-                  fluxoVersao: publicada.versao
+                  fluxoVersao: publicada.versao,
+                  etapaAtual: padrao ? padrao.nome : '',
+                  responsaveisAtuais: responsaveisPadrao.map(textoDasPartes),
+                  responsaveisAtuaisDetalhe: responsaveisPadrao,
+                  souResponsavelAtual: souResponsavel
                 });
               }
               return;

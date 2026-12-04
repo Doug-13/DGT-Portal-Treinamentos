@@ -64,8 +64,48 @@ import TabelaCampoFluxo from
   '../../components/fluxo/TabelaCampoFluxo';
 
 import {
-  obterRevisaoEmAndamento
+  obterRevisaoEmAndamento,
+  obterRevisaoVigente
 } from '../../services/DocumentoRevisaoFluxoService';
+
+import {
+  ETAPAS_FLUXO_PADRAO,
+  etapaFluxoPadrao
+} from '../../services/fluxo/fluxoPadrao';
+
+// Etapas do fluxo padrão em linha, com a atual destacada.
+const EtapasFluxoPadrao: React.FC<{ atual: string }> = ({ atual }) => {
+  const indiceAtual = ETAPAS_FLUXO_PADRAO.findIndex(item => item.chave === atual);
+  return (
+    <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap', marginTop: '14px' }}>
+      {
+        ETAPAS_FLUXO_PADRAO.map((etapa, indice) => {
+          const ehAtual = indice === indiceAtual;
+          const feita = indice < indiceAtual;
+          return (
+            <React.Fragment key={etapa.chave}>
+              {indice > 0 && <span aria-hidden="true" style={{ color: '#94A3B8' }}>→</span>}
+              <span
+                aria-current={ehAtual ? 'step' : undefined}
+                style={{
+                  padding: '6px 12px',
+                  borderRadius: '8px',
+                  fontSize: '13px',
+                  fontWeight: ehAtual ? 700 : 500,
+                  border: ehAtual ? '2px solid #05C3DD' : feita ? '1px solid #202A44' : '1px dashed #94A3B8',
+                  background: ehAtual ? '#E6F9FC' : '#FFFFFF',
+                  color: feita || ehAtual ? '#202A44' : '#64748B'
+                }}
+              >
+                {feita ? '✓ ' : ''}{etapa.nome}
+              </span>
+            </React.Fragment>
+          );
+        })
+      }
+    </div>
+  );
+};
 
 // ============================================================
 // ABA "FLUXO (TESTE)" DO DETALHE DO DOCUMENTO
@@ -334,17 +374,39 @@ const FluxoRevisaoTab: React.FC<IFluxoRevisaoTabProps> = ({
   // sem fluxo publicado
   // ----------------------------------------------------------
 
+  // Fluxo publicado do processo, só para visualizar (sem instância).
+  const fluxoDoProcesso =
+    !compacto && fluxo.definicaoProcesso
+      ? (
+        <section style={{ ...estiloCartao, padding: '14px 16px' }}>
+          <div style={{ fontSize: '14px', fontWeight: 700, marginBottom: '6px' }}>
+            Fluxo do processo{fluxo.processoAtual ? ` “${fluxo.processoAtual.nome}”` : ''} · v{fluxo.definicaoProcesso.versao}
+          </div>
+          <div style={{ fontSize: '12.5px', color: '#64748B', marginBottom: '8px' }}>
+            Fluxo que as próximas revisões do documento vão seguir.
+          </div>
+          <FluxoDiagrama definicao={fluxo.definicaoProcesso} />
+        </section>
+      )
+      : null;
+
   if (fluxo.situacao === 'semRevisao') {
+    const vigente = obterRevisaoVigente(revisoes);
     return (
       <div style={{ display: 'flex', flexDirection: 'column', gap: '16px', color: COR_AZUL }}>
         {avisoTeste}
         <section style={{ ...estiloCartao, padding: '18px 20px' }}>
-          <div style={{ fontSize: '17px', fontWeight: 700 }}>Nenhuma revisão em andamento</div>
-          <div style={{ fontSize: '14px', marginTop: '4px' }}>
-            O fluxo começa quando uma nova revisão é criada. Use a aba “Revisão” para criar a próxima
+          <div style={{ fontSize: '17px', fontWeight: 700 }}>
+            {vigente ? `${vigente.revisao} vigente · nenhuma revisão em andamento` : 'Nenhuma revisão em andamento'}
+          </div>
+          {vigente && <EtapasFluxoPadrao atual="vigente" />}
+          <div style={{ fontSize: '14px', marginTop: '10px' }}>
+            {vigente ? 'Esta revisão foi publicada antes de o processo ter fluxo, pelo fluxo padrão. ' : ''}
+            O próximo fluxo começa quando uma nova revisão é criada. Use a aba “Revisão” para criar a próxima
             revisão do documento; ela seguirá automaticamente o fluxo publicado do processo.
           </div>
         </section>
+        {fluxoDoProcesso}
       </div>
     );
   }
@@ -352,20 +414,24 @@ const FluxoRevisaoTab: React.FC<IFluxoRevisaoTabProps> = ({
   // Revisão que já avançou no fluxo padrão antes de o processo ter
   // fluxo publicado: termina no fluxo padrão (aba Revisão).
   if (fluxo.situacao === 'foraDoFluxo') {
+    const padrao = etapaFluxoPadrao(fluxo.revisaoAlvo ? fluxo.revisaoAlvo.status || '' : '');
     return (
       <div style={{ display: 'flex', flexDirection: 'column', gap: '16px', color: COR_AZUL }}>
         {avisoTeste}
         <section style={{ ...estiloCartao, padding: '18px 20px' }}>
           <div style={{ fontSize: '17px', fontWeight: 700 }}>
-            Esta revisão segue o fluxo padrão até o fim
+            {fluxo.revisaoAlvo ? `${fluxo.revisaoAlvo.revisao} · ` : ''}
+            {padrao ? `Etapa atual: ${padrao.nome}` : 'Revisão em andamento'} (fluxo padrão)
           </div>
-          <div style={{ fontSize: '14px', marginTop: '6px', lineHeight: 1.5 }}>
+          {padrao && <EtapasFluxoPadrao atual={padrao.chave} />}
+          <div style={{ fontSize: '14px', marginTop: '12px', lineHeight: 1.5 }}>
             A revisão já foi enviada no fluxo padrão (aprovação do Gestor da área) antes de o processo
             {fluxo.processoAtual ? ` “${fluxo.processoAtual.nome}”` : ''} ter fluxo publicado. Para não
             perder o que já foi feito, ela é concluída na aba “Revisão”. A próxima revisão do documento
             seguirá automaticamente o fluxo publicado do processo.
           </div>
         </section>
+        {fluxoDoProcesso}
       </div>
     );
   }

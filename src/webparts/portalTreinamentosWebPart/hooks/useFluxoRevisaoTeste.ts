@@ -248,6 +248,11 @@ export interface IUseFluxoRevisaoTeste {
 
   vinculos: IDocumentoProcessoVinculo[];
   processoAtual?: IProcesso;
+
+  // Fluxo publicado do processo do documento, só para VISUALIZAR quando
+  // não há fluxo da revisão para mostrar (documento vigente sem revisão
+  // em andamento, ou revisão que segue o fluxo padrão).
+  definicaoProcesso?: IFluxoDefinicao;
   definicao?: IFluxoDefinicao;
   instancia?: IFluxoInstancia;
   atores: IAtorSimulado[];
@@ -386,6 +391,9 @@ export const useFluxoRevisaoTeste = (
     React.useState<IFluxoInstancia | undefined>(undefined);
 
   const [definicao, setDefinicao] =
+    React.useState<IFluxoDefinicao | undefined>(undefined);
+
+  const [definicaoProcesso, setDefinicaoProcesso] =
     React.useState<IFluxoDefinicao | undefined>(undefined);
 
   const [processos, setProcessos] =
@@ -954,10 +962,27 @@ export const useFluxoRevisaoTeste = (
           setVinculos(dados.vinculos);
           setAvisoProcessos(dados.aviso);
           setVinculosUsuarios(usuariosAreas);
+          setDefinicaoProcesso(undefined);
+
+          // Fluxo publicado do processo principal, só para visualizar.
+          const carregarFluxoDoProcesso = async (): Promise<void> => {
+            const principal =
+              processoPrincipalDoDocumento(documento.id, dados.vinculos);
+            if (!principal) {
+              return;
+            }
+            setProcessoAtualId(principal);
+            try {
+              setDefinicaoProcesso(await persistencia.catalogo.versaoPublicada(principal));
+            } catch (erroFluxo) {
+              console.error(erroFluxo);
+            }
+          };
 
           if (!revisaoAlvo) {
             setInstancia(undefined);
             setDefinicao(undefined);
+            await carregarFluxoDoProcesso();
             setSituacao('semRevisao');
             return;
           }
@@ -992,6 +1017,7 @@ export const useFluxoRevisaoTeste = (
           // Só consulta (sem revisão em andamento) e a última revisão
           // não teve fluxo: nada a mostrar; nunca inicia fluxo aqui.
           if (revisaoAlvo.somenteConsulta) {
+            await carregarFluxoDoProcesso();
             setSituacao('semRevisao');
             return;
           }
@@ -1035,6 +1061,7 @@ export const useFluxoRevisaoTeste = (
             !revisaoAlvo.virtual &&
             estagioRevisao(revisaoAlvo.status || '') !== 'elaboracao'
           ) {
+            await carregarFluxoDoProcesso();
             setSituacao('foraDoFluxo');
             return;
           }
@@ -1964,6 +1991,7 @@ export const useFluxoRevisaoTeste = (
       ? vinculosDoDocumento(documento.id, vinculos)
       : [],
     processoAtual: processos.find(item => item.id === processoAtualId),
+    definicaoProcesso,
     definicao,
     instancia,
     atores,

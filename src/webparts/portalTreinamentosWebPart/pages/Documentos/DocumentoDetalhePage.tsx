@@ -526,7 +526,9 @@ const ProcessoDoDocumento:
 
       case 'foraDoFluxo':
         etapa = {
-          texto: `Fluxo padrão${revisaoEmAndamento ? ` (${revisaoEmAndamento})` : ''}`,
+          texto: info.etapaAtual
+            ? `Etapa: ${info.etapaAtual} · fluxo padrão${revisaoEmAndamento ? ` (${revisaoEmAndamento})` : ''}`
+            : `Fluxo padrão${revisaoEmAndamento ? ` (${revisaoEmAndamento})` : ''}`,
           tipo: 'atencao',
           dica:
             'Esta revisão já avançou no fluxo padrão antes de o processo ter fluxo publicado e será concluída nele. ' +
@@ -1621,7 +1623,7 @@ const DocumentoDetalhePage:
                   // Revisão no fluxo: quem responde pela ETAPA ATUAL
                   // (criador, usuário, área ou gestor da área).
                   revisaoEmAndamento &&
-                  segueFluxo.segue &&
+                  (segueFluxo.segue || segueFluxo.situacao === 'foraDoFluxo') &&
                   segueFluxo.responsaveisAtuais.length > 0
                     ? (
                       <ItemResumo titulo={`Responsável${segueFluxo.etapaAtual ? ` — ${segueFluxo.etapaAtual}` : ''}`}>
