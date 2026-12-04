@@ -575,11 +575,12 @@ export class AmbienteFluxoService {
     ambiente: IAmbiente,
     registro: IAmbienteRegistro,
     contexto: IContextoAcesso,
-    // Registro criado por subprocesso: valores herdados e origem.
+    // Registro criado por subprocesso (valores herdados e origem) ou
+    // recebido de uma integração (só os valores iniciais).
     extras?: {
       valoresIniciais: Record<string, string>;
-      origemSubprocesso: { documentoId: string; codigo: string; titulo: string; elementoNome: string; linha?: number };
-      camposSomenteLeitura: string[];
+      origemSubprocesso?: { documentoId: string; codigo: string; titulo: string; elementoNome: string; linha?: number };
+      camposSomenteLeitura?: string[];
     }
   ): Promise<IResultadoAcaoAmbiente> {
 
