@@ -8,6 +8,8 @@ começando por "- Novo:", "- Melhoria:" ou "- Correção:". No próximo
 
 ## [Não publicado]
 
+## [1.4.35] - 2026-12-07
+
 - Novo: Integrações › cadastro completo — “+ Nova integração” com modelos (Dynamics/Dataverse com Entra ID, API com chave no cabeçalho, só recebimento, ou só endereço e segredo para plugin dedicado); lista com o estado de cada integração (endereço, segredo, entradas e saídas); abas Dados, Segredo, Regras do conector e Monitoramento; editor visual das regras (ambientes e áreas em listas, eventos, de/para e corpo com marcadores) com modo JSON; desativar/reativar sem apagar o histórico; “Verificar configuração” passa a pedir um token ao Entra ID (sem chamar o sistema de fora); as regras são validadas também no servidor e registram quem e quando alterou. Requer a DLL nova (GerenciarIntegracaoPlugin) e rodar de novo scripts/dataverse/criar-integracoes-conector.ps1.
 - Novo: Integrações › conector — cada integração passa a ter regras de entradas e saídas (JSON validado na tela, sem segredos): um sistema de fora grava um pacote em Recebimentos de integração e o portal cria o registro no ambiente indicado, com o fluxo iniciado e os campos preenchidos; quando o registro começa, muda de etapa, conclui ou é cancelado, o plugin IntegracaoSaidaPlugin avisa o sistema de fora (autenticação Entra ID com o segredo protegido). Recebimentos e falhas de envio (registradas em Erro de Automação) aparecem na tela, com Reprocessar. Requer scripts/dataverse/criar-integracoes-conector.ps1, o registro dos plugins ProcessarEntradaIntegracaoPlugin e IntegracaoSaidaPlugin e docs/integracoes-conector.md.
 - Novo: link direto para um registro de ambiente: <página do portal>?ambiente=<chave>&registro=<id> (usado pelo CRM para abrir a Proposta Técnica).
