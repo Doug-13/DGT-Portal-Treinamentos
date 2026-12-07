@@ -12819,7 +12819,7 @@ export function iniciarPainelLegado(window, document, fetch) {
         <div id="agPts" class="agpts">${ptsHTML()}</div>
         <div class="agptsf"><p class="hint" id="agRes"></p><label class="agqtd">Pontos previstos<input type="number" name="qtd" min="0" step="1" value="${esc(a.qtd || "")}" placeholder="0"></label></div>
       </div>
-      <div class="agdist" hidden><span class="sl">Distribuição dos pontos</span><label class="chkl"><input type="radio" name="dist" value="dist" checked> Distribuir entre os dias</label><label class="chkl"><input type="radio" name="dist" value="rep"> Repetir os mesmos pontos em todos</label><label class="agpd">Pontos por dia<input type="number" name="porDia" min="1" step="1" placeholder="auto"></label></div>
+      <div class="agdist" hidden><span class="sl">Distribuição das atividades</span><label class="chkl"><input type="radio" name="dist" value="dist" checked> Distribuir entre os dias</label><label class="chkl"><input type="radio" name="dist" value="rep"> Repetir as mesmas atividades em todos</label><label class="agpd">Atividades por dia<input type="number" name="porDia" min="1" step="1" placeholder="auto"></label></div>
       <details class="agadv" ${a.hIni || a.obs || st0 === "planejada" ? "open" : ""}><summary>Horário, situação e observação</summary><div class="fgrid">
         <label>Início<input type="time" name="hIni" value="${esc(a.hIni || "")}"></label><label>Término<input type="time" name="hFim" value="${esc(a.hFim || "")}"></label>
         ${stSel ? `<label>Situação<select name="status">${opt("programada", "Programada (confirmada)", st0 !== "planejada")}${opt("planejada", "Planejada (rascunho)", st0 === "planejada")}</select></label>` : `<label>Situação<input value="${esc(AG_ST[st0][0])}" disabled></label>`}
@@ -12898,17 +12898,30 @@ export function iniciarPainelLegado(window, document, fetch) {
       let sobra = [];
       if (v.pts.length && (v.dist === "rep" || S.length <= 1)) S.forEach((s) => (s.pontos = v.pts));
       else if (v.pts.length) {
-        // sem "pontos por dia", espalha por igual (os primeiros dias levam a sobra da divisão)
-        const base = Math.floor(v.pts.length / S.length),
-          resto = v.pts.length % S.length;
-        let k = 0;
+        // distribui por ATIVIDADE (não por ponto): cada atividade marcada é uma unidade, na ordem
+        // da rota dos pontos e, dentro do ponto, na ordem do cronograma. Ex.: 1 ponto com Ajuste e
+        // Ativação em 2 dias = Ajuste no 1º dia e Ativação no 2º. Sem "atividades por dia",
+        // espalha por igual (os primeiros dias levam a sobra da divisão).
         const ord = porRota(v.pts);
+        const un = ord.flatMap((x) => ((x.ativ || []).length ? x.ativ : [null]).map((t) => ({ x, t })));
+        const agrupa = (L) => {
+          const M = new Map();
+          L.forEach(({ x, t }) => {
+            const kk = x.pid + "|" + x.pn;
+            if (!M.has(kk)) M.set(kk, Object.assign({}, x, { ativ: [] }));
+            if (t) M.get(kk).ativ.push(t);
+          });
+          return [...M.values()];
+        };
+        const base = Math.floor(un.length / S.length),
+          resto = un.length % S.length;
+        let k = 0;
         S.forEach((s, j) => {
           const pd = v.porDia || base + (j < resto ? 1 : 0);
-          s.pontos = ord.slice(k, k + pd);
+          s.pontos = agrupa(un.slice(k, k + pd));
           k += pd;
         });
-        sobra = ord.slice(k);
+        sobra = un.slice(k);
       }
       let R = v.pts.length ? S.filter((s) => s.pontos.length) : S,
         vaz = v.pts.length ? S.filter((s) => !s.pontos.length) : [];
@@ -12946,7 +12959,7 @@ export function iniciarPainelLegado(window, document, fetch) {
       f.querySelector(".agquando").classList.toggle("per", Q.per);
       const fe = f.querySelector(".agesc");
       if (fe) fe.hidden = Q.per; // virar período vale para este dia (os novos dias entram na mesma programação)
-      f.querySelector(".agdist").hidden = !(v.pts.length > 1 && v.diasOn.length * (v.junto ? 1 : v.eqs.length) > 1);
+      f.querySelector(".agdist").hidden = !(v.pts.reduce((n, x) => n + Math.max(1, (x.ativ || []).length), 0) > 1 && v.diasOn.length * (v.junto ? 1 : v.eqs.length) > 1);
       f.querySelector(".agptsw").hidden = Q.man;
       f.querySelector(".aglocw").hidden = !Q.man;
       f.querySelector(".agproj1").classList.toggle("man", Q.man);
@@ -12966,9 +12979,9 @@ export function iniciarPainelLegado(window, document, fetch) {
       const fora = Q.per ? v.dias.filter((x) => Q.excl.has(x)) : [];
       const lin = R.map(({ s, r }) => {
         const pr = r.erros.concat(r.alertas);
-        return `<tr class="${r.erros.length ? "err" : r.alertas.filter((x) => !/^Livres/.test(x)).length ? "warn" : ""}"><td>${Q.per ? `<input type="checkbox" data-agx="${s.data}" checked aria-label="Incluir ${fmtD(s.data)}">` : ""}</td><td class="nw">${DSEM[dt(s.data).getDay()]} ${fmtD(s.data)}</td><td>${esc(s.equipe)}</td><td>${s.pontos.length ? esc(s.pontos.map((x) => x.nome).join(", ")) : v.man && v.locais.length ? esc(v.locais.map((l, k) => l.nome || "Ponto " + (k + 1)).join(", ")) : v.qtd ? p1s(v.qtd, "ponto previsto", "pontos previstos") : "—"}</td><td>${pr.length ? pr.map(esc).join("<br>") : `<span class="okt">livre</span>`}</td></tr>`;
+        return `<tr class="${r.erros.length ? "err" : r.alertas.filter((x) => !/^Livres/.test(x)).length ? "warn" : ""}"><td>${Q.per ? `<input type="checkbox" data-agx="${s.data}" checked aria-label="Incluir ${fmtD(s.data)}">` : ""}</td><td class="nw">${DSEM[dt(s.data).getDay()]} ${fmtD(s.data)}</td><td>${esc(s.equipe)}</td><td>${s.pontos.length ? esc(s.pontos.map((x) => x.nome + ((x.ativ || []).length ? " (" + x.ativ.map((t) => t.titulo).join(", ") + ")" : "")).join("; ")) : v.man && v.locais.length ? esc(v.locais.map((l, k) => l.nome || "Ponto " + (k + 1)).join(", ")) : v.qtd ? p1s(v.qtd, "ponto previsto", "pontos previstos") : "—"}</td><td>${pr.length ? pr.map(esc).join("<br>") : `<span class="okt">livre</span>`}</td></tr>`;
       })
-        .concat(vazios.map((s) => `<tr class="mut"><td>${Q.per ? `<input type="checkbox" data-agx="${s.data}" checked aria-label="Incluir ${fmtD(s.data)}">` : ""}</td><td class="nw">${DSEM[dt(s.data).getDay()]} ${fmtD(s.data)}</td><td>${esc(s.equipe)}</td><td colspan="2">sem pontos neste dia (não será criada)</td></tr>`))
+        .concat(vazios.map((s) => `<tr class="mut"><td>${Q.per ? `<input type="checkbox" data-agx="${s.data}" checked aria-label="Incluir ${fmtD(s.data)}">` : ""}</td><td class="nw">${DSEM[dt(s.data).getDay()]} ${fmtD(s.data)}</td><td>${esc(s.equipe)}</td><td colspan="2">sem atividades neste dia (não será criada)</td></tr>`))
         .concat([...new Set(fora)].map((x) => `<tr class="mut"><td><input type="checkbox" data-agx="${x}" aria-label="Incluir ${fmtD(x)}"></td><td class="nw">${DSEM[dt(x).getDay()]} ${fmtD(x)}</td><td colspan="3">dia retirado</td></tr>`))
         .sort((x, y) => (x.match(/\d\d\/\d\d\/\d{4}/) || [""])[0].split("/").reverse().join("").localeCompare((y.match(/\d\d\/\d\d\/\d{4}/) || [""])[0].split("/").reverse().join("")));
       $("#agPrev").innerHTML = lin.join("") || `<tr><td colspan="5" class="mut">${v.eqs.length ? "Escolha o dia." : "Escolha o técnico."}</td></tr>`;
@@ -13056,7 +13069,7 @@ export function iniciarPainelLegado(window, document, fetch) {
       if (ed) return Q.per ? salvarPeriodo(v) : salvarEdicao(v);
       const { S, sobra } = montar(v);
       if (!S.length) return toast(v.diasOn.length ? "Nenhum dia recebeu pontos." : "Nenhum dia no período: confira as datas e os dias incluídos.");
-      if (sobra.length) return toast(`${p1s(sobra.length, "ponto ficou", "pontos ficaram")} sem dia: aumente “Pontos por dia” ou o período.`);
+      if (sobra.length) return toast(`${p1s(sobra.length, "atividade ficou", "atividades ficaram")} sem dia: aumente “Atividades por dia” ou o período.`);
       const C = S.map((s) => cand(s, v));
       if (!(await agConferir(C, new Set()))) return;
       const quem = await agQuem();
@@ -13108,7 +13121,7 @@ export function iniciarPainelLegado(window, document, fetch) {
     async function salvarPeriodo(v) {
       const { S, sobra } = montar(v);
       if (!S.length) return toast(v.diasOn.length ? "Nenhum dia recebeu pontos." : "Nenhum dia no período: confira as datas e os dias incluídos.");
-      if (sobra.length) return toast(`${p1s(sobra.length, "ponto ficou", "pontos ficaram")} sem dia: aumente “Pontos por dia” ou o período.`);
+      if (sobra.length) return toast(`${p1s(sobra.length, "atividade ficou", "atividades ficaram")} sem dia: aumente “Atividades por dia” ou o período.`);
       const C = S.map((x) => cand(x, v));
       if (!(await agConferir(C, new Set([a.id])))) return;
       const quem = await agQuem();
