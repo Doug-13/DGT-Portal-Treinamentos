@@ -5286,6 +5286,25 @@ export function iniciarPainelLegado(window, document, fetch) {
       Math.max(8, Math.min(window.innerWidth - 440, b.left - 100)) + window.scrollX + "px";
     m.style.top = b.bottom + 4 + window.scrollY + "px";
     m.hidden = false;
+    menuNaTela(m, b);
+  }
+  /* menu flutuante sempre dentro da tela: abre para cima quando falta espaço embaixo e,
+     se ainda for maior que o espaço, rola por dentro (pontos do fim da lista) */
+  function menuNaTela(m, b) {
+    m.style.maxHeight = "";
+    m.style.overflowY = "";
+    const vh = window.innerHeight;
+    const baixo = vh - b.bottom - 12,
+      cima = b.top - 12;
+    const alto = m.scrollHeight;
+    if (alto <= baixo) return;
+    const usarCima = cima > baixo;
+    const lim = Math.max(160, usarCima ? cima : baixo);
+    if (alto > lim) {
+      m.style.maxHeight = lim + "px";
+      m.style.overflowY = "auto";
+    }
+    if (usarCima) m.style.top = Math.max(8, b.top - 4 - Math.min(alto, lim)) + window.scrollY + "px";
   }
   function openImplMenu(btn) {
     const id = btn.dataset.icell;
@@ -5307,6 +5326,7 @@ export function iniciarPainelLegado(window, document, fetch) {
       Math.max(8, Math.min(window.innerWidth - 260, b.left)) + window.scrollX + "px";
     m.style.top = b.bottom + 4 + window.scrollY + "px";
     m.hidden = false;
+    menuNaTela(m, b);
   }
   function toolbar(g, extra) {
     return `<span class="acts"><button class="btn primary" data-add="${g}">Adicionar ${g === 3 ? "atividade" : "item"}</button>${extra || ""}<span class="expw"><button class="btn" data-expmenu aria-haspopup="true">Exportar cronograma <svg viewBox="0 0 12 12" width="10" height="10" aria-hidden="true"><path d="M2.5 4.5 6 8l3.5-3.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg></button><span class="expm" hidden><button data-exp="pdf">PDF</button><button data-exp="csv">CSV</button><button data-exp="ss">Smartsheet (.xlsx)</button></span></span></span>`;
@@ -9292,6 +9312,7 @@ export function iniciarPainelLegado(window, document, fetch) {
         m.style.left = Math.min(window.innerWidth - 170, b.left) + window.scrollX + "px";
         m.style.top = b.bottom + 4 + window.scrollY + "px";
         m.hidden = false;
+        menuNaTela(m, b);
         return;
       }
       const rs = e.target.closest("[data-rkset]");

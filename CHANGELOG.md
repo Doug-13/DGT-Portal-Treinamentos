@@ -8,6 +8,8 @@ começando por "- Novo:", "- Melhoria:" ou "- Correção:". No próximo
 
 ## [Não publicado]
 
+- Correção: Implantações › Implantação dos pontos — o menu do ponto (modalidade e responsabilidades), o menu de etapa do ponto e o sinaleiro de risco do cronograma não saem mais da tela nas linhas do fim da lista: abre para cima quando falta espaço e rola por dentro quando é maior que a tela.
+
 - Correção: Implantações › Cronograma — grupo com uma atividade de mesmo nome (atividade-resumo, mostrada como a própria linha do grupo e sem datas editáveis) não fica mais preso abaixo de 100%, "Em andamento" ou "atrasado" com todas as atividades filhas concluídas: a atividade-resumo deixa de entrar no %, status, realizado, atraso e curva do grupo, da etapa, do projeto e da carteira (ex.: 11121, grupo 3.1).
 
 - Melhoria: Implantações › Painel da carteira — situação dos projetos (rosca "Status em aberto", cores e filtros) com nova prioridade: 1) Fora do prazo contratual (prazo de implantação com os aditivos de prazo vencido); 2) Atenção (prazo contratual em até 15 dias ou cronograma vigente terminando depois do prazo); 3) Atraso administrativo (marcado no painel do projeto); 4) Em atraso (ações da carteira vencidas ou atividades do cronograma vencidas e não concluídas — as ações passam a contar e o limite/T.A.D. deixam de entrar aqui); 5) Dentro do prazo (antes "No prazo").
