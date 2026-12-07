@@ -703,6 +703,11 @@ export interface IFluxoHistorico {
   // Ação executada pelo Administrador do Sistema no lugar do
   // responsável da etapa ("Executar ação como administrador").
   comoAdministrador?: boolean;
+
+  // Ação executada por uma integração (ex.: o CRM concluindo uma etapa
+  // "Aguardando CRM"): id do recebimento (dgt_integracaoentrada) que a
+  // autorizou. Conferido no servidor (ValidarAcaoAdministrativaRegistroPlugin).
+  pelaIntegracao?: string;
 }
 
 export interface IFluxoTarefa {

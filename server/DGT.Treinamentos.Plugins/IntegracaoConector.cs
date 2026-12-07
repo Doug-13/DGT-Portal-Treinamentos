@@ -43,6 +43,13 @@ namespace DGT.Treinamentos.Plugins
 
         internal const int MaximoTentativas = 5;
 
+        // Tipos de entrada: abrir registro (padrão) ou avançar a etapa de espera.
+        internal const string AcaoCriar = "criar";
+        internal const string AcaoAvancar = "avancar";
+
+        // Mesma pasta de AnexosAmbienteService.ts (pastaDoRegistro).
+        internal const string PastaRaizAnexos = "Anexos de Ambientes";
+
         private static readonly Regex Marcador = new Regex(@"\{([^{}]+)\}", RegexOptions.Compiled);
 
         // Evento de uma alteração do registro (pré → pós). Vazio = nada a enviar.
@@ -88,6 +95,45 @@ namespace DGT.Treinamentos.Plugins
             var separador = baseLink.IndexOf('?') >= 0 ? "&" : "?";
             return baseLink + separador + "ambiente=" + Uri.EscapeDataString(ambienteChave ?? string.Empty)
                 + "&registro=" + Uri.EscapeDataString((registroId ?? string.Empty).Trim('{', '}').ToLowerInvariant());
+        }
+
+        // Mesmo critério de segmentoSeguro (AnexosAmbienteService.ts).
+        internal static string SegmentoSeguro(string texto)
+        {
+            var valor = Regex.Replace(texto ?? string.Empty, @"[""*:<>?/\\|#%~&{}]", " ");
+            valor = Regex.Replace(valor, "\\s+", " ");
+            valor = Regex.Replace(valor, "^[.\\s]+|[.\\s]+$", string.Empty);
+            return valor.Length > 120 ? valor.Substring(0, 120) : valor;
+        }
+
+        // Link da pasta de anexos do registro no SharePoint ({pastaAnexos}).
+        // Site = linkPortal até "/SitePages"; biblioteca = a do ambiente ou
+        // "<site>/Shared Documents" (padrão do portal). Vazio sem linkPortal.
+        internal static string MontarPastaAnexos(string linkPortal, string biblioteca, string ambienteChave, string codigoRegistro)
+        {
+            Uri uri;
+            if (!Uri.TryCreate((linkPortal ?? string.Empty).Trim(), UriKind.Absolute, out uri) || uri.Scheme != Uri.UriSchemeHttps
+                || string.IsNullOrWhiteSpace(codigoRegistro))
+            {
+                return string.Empty;
+            }
+            var caminho = uri.AbsolutePath;
+            var corte = caminho.IndexOf("/SitePages/", StringComparison.OrdinalIgnoreCase);
+            var site = (corte >= 0 ? caminho.Substring(0, corte) : caminho.Substring(0, Math.Max(0, caminho.LastIndexOf('/')))).TrimEnd('/');
+            var bib = (biblioteca ?? string.Empty).Trim();
+            if (bib.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
+            {
+                Uri bibUri;
+                bib = Uri.TryCreate(bib, UriKind.Absolute, out bibUri) ? Uri.UnescapeDataString(bibUri.AbsolutePath) : string.Empty;
+            }
+            if (bib.Length == 0)
+            {
+                bib = Uri.UnescapeDataString(site) + "/Shared Documents";
+            }
+            var segmentos = (bib.TrimEnd('/') + "/" + PastaRaizAnexos + "/" + SegmentoSeguro(ambienteChave) + "/" + SegmentoSeguro(codigoRegistro))
+                .Split(new[] { '/' }, StringSplitOptions.RemoveEmptyEntries)
+                .Select(Uri.EscapeDataString);
+            return "https://" + uri.Host + "/" + string.Join("/", segmentos);
         }
 
         // Chaves {campo:x} usadas num modelo.
@@ -291,6 +337,14 @@ namespace DGT.Treinamentos.Plugins
             ConferirLista(raiz, "entradas", problemas, (item, rotulo) =>
             {
                 if (((string)item["ambiente"] ?? string.Empty).Trim().Length == 0) { problemas.Add(rotulo + ": informe o ambiente."); }
+                var acao = ((string)item["acao"] ?? AcaoCriar).Trim();
+                if (acao != AcaoCriar && acao != AcaoAvancar) { problemas.Add(rotulo + ": acao deve ser criar ou avancar."); }
+                if (acao == AcaoAvancar)
+                {
+                    if (!Regex.IsMatch((string)item["buscarPor"] ?? string.Empty, "^[a-z][A-Za-z0-9]{0,49}$")) { problemas.Add(rotulo + ": buscarPor deve ser a chave de um campo (ex.: idOportunidadeCrm)."); }
+                    if (!Regex.IsMatch((string)item["etapa"] ?? string.Empty, "^[A-Za-z_][A-Za-z0-9_-]{0,79}$")) { problemas.Add(rotulo + ": etapa deve ser o id da etapa de espera no fluxo."); }
+                    if (!Regex.IsMatch((string)item["botao"] ?? string.Empty, "^[a-z][A-Za-z0-9]{0,39}$")) { problemas.Add(rotulo + ": botao deve ser a chave do botão da etapa de espera."); }
+                }
                 var duplicado = ((string)item["duplicado"] ?? "ignorar").Trim();
                 if (duplicado != "ignorar" && duplicado != "criar") { problemas.Add(rotulo + ": duplicado deve ser ignorar ou criar."); }
             });

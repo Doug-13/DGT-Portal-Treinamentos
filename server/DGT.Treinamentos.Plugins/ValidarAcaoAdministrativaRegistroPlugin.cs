@@ -22,6 +22,10 @@ namespace DGT.Treinamentos.Plugins
     //      'edicaoAdministrativa'
     //   3. Executar ação como administrador → evento NOVO no histórico
     //      com "comoAdministrador": true
+    //   4. Ação de uma INTEGRAÇÃO (evento novo com "pelaIntegracao": <id do
+    //      recebimento>): aceita só se o recebimento existe, está
+    //      reservado (processando) e o id de origem dele está nos valores
+    //      deste registro — ninguém usa esse caminho para pular etapas.
     //
     // "Administrador do Sistema" = a MESMA regra do portal
     // (AutorizacaoService): cadastro em dgt_usuario com o e-mail do
@@ -78,13 +82,26 @@ namespace DGT.Treinamentos.Plugins
                 alvo.Contains(ColunaEstado) &&
                 NovosEventosComoAdministrador(alvo.GetAttributeValue<string>(ColunaEstado), antes?.GetAttributeValue<string>(ColunaEstado));
 
-            if (!cancelando && !editando && !executandoComoAdmin)
+            var recebimentos = alvo.Contains(ColunaEstado)
+                ? NovosEventosPelaIntegracao(alvo.GetAttributeValue<string>(ColunaEstado), antes?.GetAttributeValue<string>(ColunaEstado)).ToList()
+                : new List<string>();
+
+            if (!cancelando && !editando && !executandoComoAdmin && recebimentos.Count == 0)
             {
                 return;
             }
 
             // Consulta como sistema: o usuário comum pode não ler dgt_usuario.
             var servico = fabrica.CreateOrganizationService(null);
+
+            if (recebimentos.Count > 0)
+            {
+                ConferirRecebimentos(servico, contexto.PrimaryEntityId, alvo, recebimentos, rastro);
+                if (!cancelando && !editando && !executandoComoAdmin)
+                {
+                    return;
+                }
+            }
 
             if (EhAdministradorDoSistema(servico, contexto.InitiatingUserId, rastro))
             {
@@ -126,6 +143,65 @@ namespace DGT.Treinamentos.Plugins
             catch (Exception)
             {
                 return false;
+            }
+        }
+
+        // Ids dos recebimentos citados em eventos NOVOS ("pelaIntegracao").
+        private static IEnumerable<string> NovosEventosPelaIntegracao(string estadoNovo, string estadoAntigo)
+        {
+            var anteriores = new HashSet<string>(IdsDoHistorico(estadoAntigo).Select(item => item.Key));
+            try
+            {
+                var historico = string.IsNullOrWhiteSpace(estadoNovo) ? null : JObject.Parse(estadoNovo)["historico"] as JArray;
+                if (historico == null)
+                {
+                    return Enumerable.Empty<string>();
+                }
+                return historico
+                    .OfType<JObject>()
+                    .Where(evento => !anteriores.Contains((string)evento["id"] ?? string.Empty) && evento["pelaIntegracao"] != null)
+                    .Select(evento => ((string)evento["pelaIntegracao"] ?? string.Empty).Trim())
+                    .ToList();
+            }
+            catch (Exception)
+            {
+                return Enumerable.Empty<string>();
+            }
+        }
+
+        private static void ConferirRecebimentos(IOrganizationService servico, Guid registroId, Entity alvo, IEnumerable<string> recebimentos, ITracingService rastro)
+        {
+            string valores = null;
+            foreach (var texto in recebimentos)
+            {
+                Guid entradaId;
+                Entity entrada = null;
+                if (Guid.TryParse(texto, out entradaId))
+                {
+                    try
+                    {
+                        entrada = servico.Retrieve(IntegracaoConector.TabelaEntrada, entradaId, new ColumnSet("dgt_situacao", "dgt_idexterno"));
+                    }
+                    catch (Exception)
+                    {
+                        entrada = null;
+                    }
+                }
+                var idExterno = (entrada?.GetAttributeValue<string>("dgt_idexterno") ?? string.Empty).Trim();
+                var reservado = entrada != null &&
+                    string.Equals(entrada.GetAttributeValue<string>("dgt_situacao"), IntegracaoConector.Processando, StringComparison.OrdinalIgnoreCase);
+                if (valores == null)
+                {
+                    valores = alvo.Contains("dgt_valoresjson")
+                        ? alvo.GetAttributeValue<string>("dgt_valoresjson") ?? string.Empty
+                        : servico.Retrieve(Entidade, registroId, new ColumnSet("dgt_valoresjson")).GetAttributeValue<string>("dgt_valoresjson") ?? string.Empty;
+                }
+                if (!reservado || idExterno.Length == 0 || valores.IndexOf("\"" + idExterno + "\"", StringComparison.OrdinalIgnoreCase) < 0)
+                {
+                    rastro.Trace("Avanço pela integração recusado: recebimento {0} (reservado: {1}).", texto, reservado);
+                    throw new InvalidPluginExecutionException(
+                        "Avanço pela integração recusado: o recebimento informado não está reservado para este registro.");
+                }
             }
         }
 

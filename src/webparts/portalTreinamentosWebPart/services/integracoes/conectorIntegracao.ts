@@ -31,7 +31,7 @@ export const METODOS_SAIDA = ['PATCH', 'POST', 'PUT'];
 // campo do registro (metadado do fluxo).
 export const MARCADORES_SAIDA = [
   'codigo', 'titulo', 'situacao', 'situacaoChave', 'etapaAtual', 'evento',
-  'agora', 'link', 'registroId', 'url', 'ambiente'
+  'agora', 'link', 'registroId', 'url', 'ambiente', 'pastaAnexos'
 ];
 
 export interface IAutenticacaoConector {
@@ -44,9 +44,19 @@ export interface IAutenticacaoConector {
   cabecalho?: string;
 }
 
+export type AcaoEntrada = 'criar' | 'avancar';
+
 export interface IRotaEntrada {
   // Igual a dgt_integracaoentrada.dgt_rota.
   chave: string;
+  // 'criar' (padrão): abre um registro novo no ambiente.
+  // 'avancar': conclui a etapa de espera de um registro que já existe
+  // (achado pelo campo "buscarPor" = dgt_idexterno do recebimento),
+  // apertando o "botao" da "etapa" e gravando os "campos" recebidos.
+  acao?: AcaoEntrada;
+  buscarPor?: string;
+  etapa?: string;
+  botao?: string;
   // Chave do ambiente de destino (dgt_ambiente.dgt_chave).
   ambiente: string;
   // Sigla da área do registro.
@@ -208,7 +218,21 @@ export const validarConfiguracaoConector = (
     if (!texto(rota.ambiente)) {
       erros.push(`${onde}.ambiente: informe a chave do ambiente de destino.`);
     }
-    if (!texto(rota.area)) {
+    const avancar = rota.acao === 'avancar';
+    if (rota.acao && ['criar', 'avancar'].indexOf(rota.acao) < 0) {
+      erros.push(`${onde}.acao: use "criar" ou "avancar".`);
+    }
+    if (avancar) {
+      if (!/^[a-z][A-Za-z0-9]{0,49}$/.test(texto(rota.buscarPor))) {
+        erros.push(`${onde}.buscarPor: informe a chave do campo que identifica o registro (ex.: idOportunidadeCrm).`);
+      }
+      if (!/^[A-Za-z_][A-Za-z0-9_-]{0,79}$/.test(texto(rota.etapa))) {
+        erros.push(`${onde}.etapa: informe o id da etapa de espera no fluxo (ex.: aguardaDeip).`);
+      }
+      if (!/^[a-z][A-Za-z0-9]{0,39}$/.test(texto(rota.botao))) {
+        erros.push(`${onde}.botao: informe a chave do botão da etapa de espera (ex.: liberadoCrm).`);
+      }
+    } else if (!texto(rota.area)) {
       avisos.push(`${onde}.area: sem área, o responsável "Gestor da área" do fluxo fica sem ninguém.`);
     }
     if (rota.campos && (typeof rota.campos !== 'object' || Array.isArray(rota.campos))) {
@@ -500,6 +524,10 @@ export interface IParCampo {
 }
 
 export interface IEntradaEdicao {
+  acao: AcaoEntrada;
+  buscarPor: string;
+  etapa: string;
+  botao: string;
   chave: string;
   ambiente: string;
   area: string;
@@ -544,6 +572,7 @@ const mapa = (lista: IParCampo[], inicial?: Record<string, string>): Record<stri
 };
 
 export const entradaEmBranco = (ambiente = ''): IEntradaEdicao => ({
+  acao: 'criar', buscarPor: '', etapa: '', botao: '',
   chave: '', ambiente, area: '', titulo: '{titulo}', descricao: '', campoEmail: 'email', padrao: '',
   camposUsuario: '', copiarTudo: true, pares: [], duplicado: 'ignorar'
 });
@@ -571,6 +600,10 @@ export const paraEdicao = (
       const semCuringa: Record<string, string> = {};
       Object.keys(campos).filter(chave => chave !== '*').forEach(chave => { semCuringa[chave] = campos[chave]; });
       return {
+        acao: rota.acao === 'avancar' ? 'avancar' : 'criar',
+        buscarPor: texto(rota.buscarPor),
+        etapa: texto(rota.etapa),
+        botao: texto(rota.botao),
         chave: texto(rota.chave),
         ambiente: texto(rota.ambiente),
         area: texto(rota.area),
@@ -611,6 +644,12 @@ export const deEdicao = (
   }
   configuracao.entradas = edicao.entradas.map(entrada => {
     const rota: IRotaEntrada = { chave: texto(entrada.chave), ambiente: texto(entrada.ambiente) };
+    if (entrada.acao === 'avancar') {
+      rota.acao = 'avancar';
+      rota.buscarPor = texto(entrada.buscarPor);
+      rota.etapa = texto(entrada.etapa);
+      rota.botao = texto(entrada.botao);
+    }
     if (texto(entrada.area)) { rota.area = texto(entrada.area); }
     if (texto(entrada.titulo)) { rota.titulo = texto(entrada.titulo); }
     if (texto(entrada.descricao)) { rota.descricao = texto(entrada.descricao); }
@@ -652,5 +691,6 @@ export const ROTULO_MARCADOR: Record<string, string> = {
   link: 'Link do registro no portal',
   registroId: 'Id do registro no portal',
   url: 'Endereço salvo na integração',
-  ambiente: 'Chave do ambiente'
+  ambiente: 'Chave do ambiente',
+  pastaAnexos: 'Pasta de anexos do registro (SharePoint)'
 };

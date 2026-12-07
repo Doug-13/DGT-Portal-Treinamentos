@@ -738,6 +738,69 @@ export class AmbienteFluxoService {
     return { ok: true, erros: [], avisos };
   }
 
+  // Integração concluindo a etapa atual (ex.: o CRM avisando que a DEIP
+  // foi enviada). Só age se o registro estiver EXATAMENTE na etapa
+  // esperada; senão devolve "ignorado" com o motivo (nada muda). Quem
+  // processa não precisa ser responsável pela etapa: o servidor confere
+  // que existe um recebimento reservado para este registro.
+  public async executarPelaIntegracao(
+    ambiente: IAmbiente,
+    registro: IAmbienteRegistro,
+    contexto: IContextoAcesso,
+    pedido: { integracao: string; entradaId: string; etapa: string; botao: string; valores: Record<string, string>; aviso: string }
+  ): Promise<IResultadoAcaoAmbiente & { ignorado?: boolean }> {
+    if (registro.situacao !== 'emAndamento') {
+      return { ok: false, ignorado: true, erros: [`O registro ${registro.codigo} não está em andamento (${registro.situacao}).`], avisos: [] };
+    }
+    const antes = await this.carregar(registro);
+    if (!antes) {
+      return { ok: false, ignorado: true, erros: [`O fluxo do registro ${registro.codigo} ainda não começou.`], avisos: [] };
+    }
+    const atual = obterElementoAtual(antes.definicao, antes.instancia);
+    if (!atual || atual.id !== pedido.etapa) {
+      const esperada = antes.definicao.elementos.find(item => item.id === pedido.etapa);
+      return {
+        ok: false,
+        ignorado: true,
+        erros: [`O registro ${registro.codigo} está em "${atual ? atual.nome : 'fim'}", não em "${esperada ? esperada.nome : pedido.etapa}": o aviso não muda nada.`],
+        avisos: []
+      };
+    }
+    if (!atual.acoes.some(acao => acao.chave === pedido.botao)) {
+      return { ok: false, erros: [`A etapa "${atual.nome}" não tem o botão "${pedido.botao}" (confira a entrada nas regras do conector).`], avisos: [] };
+    }
+    await this.vinculos();
+    const ator = { id: 'integracao', nome: `Integração ${pedido.integracao}`, papeisTeste: [] };
+    let resultado;
+    try {
+      resultado = await this.fluxo.executar(
+        registro.id,
+        {
+          acaoChave: pedido.botao,
+          comentario: pedido.aviso,
+          valores: {},
+          ator,
+          pelaIntegracao: { integracao: pedido.integracao, entradaId: pedido.entradaId, valores: pedido.valores }
+        },
+        this.contextoExecucao(ambiente, registro, { id: guid(contexto.usuarioId), nome: contexto.nome })
+      );
+    } catch (erro) {
+      return { ok: false, erros: [mensagem(erro)], avisos: [] };
+    }
+    if (!resultado.ok) {
+      return { ok: false, erros: resultado.erros, avisos: resultado.avisos || [] };
+    }
+    const avisos = (resultado.avisos || []).slice();
+    const depois = await this.carregar(registro);
+    if (depois) {
+      const aviso = await this.sincronizar(registro, depois);
+      if (aviso) {
+        avisos.push(aviso);
+      }
+    }
+    return { ok: true, erros: [], avisos };
+  }
+
   // ----------------------------------------------------------
   // Subprocesso entre ambientes
   // ----------------------------------------------------------

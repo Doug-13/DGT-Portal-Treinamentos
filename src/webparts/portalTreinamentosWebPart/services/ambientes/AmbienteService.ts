@@ -878,6 +878,33 @@ export class AmbienteService {
     return resultado;
   }
 
+  // Registros EM ANDAMENTO do ambiente cujo campo (metadado) tem o valor
+  // informado — usado pelas integrações para achar o documento de um
+  // sistema de fora (ex.: idOportunidadeCrm). Procura no JSON dos valores.
+  public async buscarEmAndamentoPorValor(
+    ambiente: IAmbiente,
+    chave: string,
+    valor: string
+  ): Promise<IAmbienteRegistro[]> {
+    if (!/^[a-z][A-Za-z0-9]{0,49}$/.test(chave) || !valor.trim()) {
+      return [];
+    }
+    const trecho = JSON.stringify({ [chave]: valor.trim() }).slice(1, -1).replace(/'/g, "''");
+    const registros =
+      await this.dataverse.listarRegistros(
+        TABELAS_AMBIENTE.registro,
+        `$select=${[
+          REGISTRO.id, REGISTRO.titulo, REGISTRO.codigo, REGISTRO.descricao,
+          REGISTRO.situacao, REGISTRO.etapaAtual, REGISTRO.prazoEtapa,
+          REGISTRO.concluidoEm, REGISTRO.criadoEm, REGISTRO.ambienteValor,
+          REGISTRO.areaValor, REGISTRO.solicitanteValor
+        ].join(',')}` +
+        `&$filter=${REGISTRO.ambienteValor} eq ${ambiente.id} and ${REGISTRO.situacao} eq 'emAndamento' and contains(${REGISTRO.valores},'${trecho}')` +
+        `&$orderby=${REGISTRO.criadoEm} desc`
+      );
+    return registros.map(item => this.converterRegistro(item));
+  }
+
   // Próximo código: <PREFIXO>-<ANO>-<0001>. O sequencial é por
   // ambiente e por ano.
   private async proximoCodigo(

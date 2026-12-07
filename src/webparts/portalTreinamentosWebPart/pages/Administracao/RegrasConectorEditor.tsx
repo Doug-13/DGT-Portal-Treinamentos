@@ -325,8 +325,15 @@ const RegrasConectorEditor: React.FC<IRegrasConectorEditorProps> = (props) => {
                 </div>
                 <div style={e.grade}>
                   <label style={e.rotulo}>
+                    O que fazer
+                    <select value={entrada.acao} onChange={ev => alterarEntrada(indice, { acao: ev.target.value as IEntradaEdicao['acao'] })} style={e.input}>
+                      <option value="criar">Abrir um registro novo</option>
+                      <option value="avancar">Avançar a etapa de espera de um registro</option>
+                    </select>
+                  </label>
+                  <label style={e.rotulo}>
                     Chave da entrada
-                    <input value={entrada.chave} placeholder="proposta-tecnica" onChange={ev => alterarEntrada(indice, { chave: ev.target.value.toLowerCase() })} style={e.input} />
+                    <input value={entrada.chave} placeholder={entrada.acao === 'avancar' ? 'deip-enviada' : 'proposta-tecnica'} onChange={ev => alterarEntrada(indice, { chave: ev.target.value.toLowerCase() })} style={e.input} />
                   </label>
                   <label style={e.rotulo}>
                     Ambiente de destino
@@ -334,6 +341,24 @@ const RegrasConectorEditor: React.FC<IRegrasConectorEditorProps> = (props) => {
                       {opcoes(ambientes, entrada.ambiente, 'Escolha…')}
                     </select>
                   </label>
+                  {entrada.acao === 'avancar' && (
+                    <>
+                      <label style={e.rotulo}>
+                        Achar o registro pelo campo
+                        <input value={entrada.buscarPor} placeholder="idOportunidadeCrm" onChange={ev => alterarEntrada(indice, { buscarPor: ev.target.value })} style={e.input} />
+                      </label>
+                      <label style={e.rotulo}>
+                        Etapa de espera (id no fluxo)
+                        <input value={entrada.etapa} placeholder="aguardaDeip" onChange={ev => alterarEntrada(indice, { etapa: ev.target.value })} style={e.input} />
+                      </label>
+                      <label style={e.rotulo}>
+                        Botão que o aviso aperta
+                        <input value={entrada.botao} placeholder="liberadoCrm" onChange={ev => alterarEntrada(indice, { botao: ev.target.value })} style={e.input} />
+                      </label>
+                    </>
+                  )}
+                  {entrada.acao !== 'avancar' && (
+                  <>
                   <label style={e.rotulo}>
                     Área do registro
                     <select value={entrada.area} onChange={ev => alterarEntrada(indice, { area: ev.target.value })} style={e.input}>
@@ -347,7 +372,17 @@ const RegrasConectorEditor: React.FC<IRegrasConectorEditorProps> = (props) => {
                       <option value="criar">Criar outro registro</option>
                     </select>
                   </label>
+                  </>
+                  )}
                 </div>
+                {entrada.acao === 'avancar' && (
+                  <div style={e.ajuda}>
+                    O recebimento traz o id de origem (ex.: o id da oportunidade). O portal acha o registro em andamento com esse valor no campo
+                    acima e, se ele estiver nessa etapa, aperta o botão e grava os campos do de/para abaixo. Em outra etapa, o aviso fica “ignorado”.
+                  </div>
+                )}
+                {entrada.acao !== 'avancar' && (
+                <>
                 <div style={e.grade}>
                   <label style={e.rotulo}>
                     Título do registro
@@ -372,6 +407,8 @@ const RegrasConectorEditor: React.FC<IRegrasConectorEditorProps> = (props) => {
                     <input value={entrada.camposUsuario} placeholder="executivoVendas, responsavel" onChange={ev => alterarEntrada(indice, { camposUsuario: ev.target.value })} style={e.input} />
                   </label>
                 </div>
+                </>
+                )}
                 <label style={{ ...e.rotulo, display: 'flex', gap: '6px', alignItems: 'center', fontWeight: 500 }}>
                   <input type="checkbox" checked={entrada.copiarTudo} onChange={ev => alterarEntrada(indice, { copiarTudo: ev.target.checked })} />
                   Levar todos os dados cujas chaves já são iguais às do fluxo

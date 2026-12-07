@@ -37,6 +37,10 @@ import {
 //   2. cria o registro no ambiente, com o solicitante e a área da regra;
 //   3. inicia o fluxo com os campos já preenchidos;
 //   4. devolve o resultado à API (processado / erro).
+// Entrada do tipo "avancar": em vez de criar, acha o registro em
+// andamento pelo campo "buscarPor" (= id de origem) e conclui a etapa de
+// espera ("etapa"/"botao"), gravando os campos recebidos. Registro em
+// outra etapa → "ignorado", com o motivo.
 // Nada é apagado: o recebimento guarda o resultado e o registro criado.
 // ============================================================
 
@@ -107,7 +111,13 @@ export class IntegracaoEntradaService {
           if (!ambiente) {
             throw new Error(`O ambiente "${entrada.rota.ambiente}" não está liberado para quem processou.`);
           }
-          const criado = await this.processarUma(entrada, ambiente, contexto);
+          const criado = entrada.rota.acao === 'avancar'
+            ? await this.avancarUma(entrada, ambiente, contexto)
+            : await this.processarUma(entrada, ambiente, contexto);
+          if (criado.ignorado) {
+            await this.concluir(entrada.entradaId, 'ignorado', criado.aviso, criado.id, criado.codigo, ambiente.chave);
+            continue;
+          }
           resumo.processados.push({ integracao: entrada.integracao, codigo: criado.codigo, ambiente: ambiente.nome });
           await this.concluir(entrada.entradaId, 'processado', criado.aviso, criado.id, criado.codigo, ambiente.chave);
         } catch (falha) {
@@ -145,7 +155,7 @@ export class IntegracaoEntradaService {
 
   private async concluir(
     entradaId: string,
-    situacao: 'processado' | 'erro',
+    situacao: 'processado' | 'erro' | 'ignorado',
     texto: string,
     registroId: string,
     registroCodigo: string,
@@ -156,11 +166,54 @@ export class IntegracaoEntradaService {
     });
   }
 
+  // Entrada "avancar": conclui a etapa de espera do registro já existente.
+  private async avancarUma(
+    entrada: IEntradaReservada,
+    ambiente: IAmbiente,
+    contexto: IContextoAcesso
+  ): Promise<{ id: string; codigo: string; aviso: string; ignorado?: boolean }> {
+    const rota = entrada.rota;
+    const buscarPor = String(rota.buscarPor || '').trim();
+    const idExterno = String(entrada.idExterno || entrada.dados[buscarPor] || '').trim();
+    if (!buscarPor || !idExterno) {
+      throw new Error('Entrada "avancar" sem "buscarPor" ou sem o id de origem no recebimento.');
+    }
+    const servico = new AmbienteService(this.dataverse);
+    const encontrados = await servico.buscarEmAndamentoPorValor(ambiente, buscarPor, idExterno);
+    if (encontrados.length === 0) {
+      return { id: '', codigo: '', aviso: `Nenhum registro em andamento em ${ambiente.nome} com ${buscarPor} = ${idExterno}.`, ignorado: true };
+    }
+    const registro = encontrados[0];
+
+    // Só os campos listados na regra (de/para); "*" leva os de mesmo nome.
+    const valores = mapearValores(rota, entrada.dados);
+    delete valores[buscarPor];
+
+    const fluxo = new AmbienteFluxoService(this.dataverse);
+    const aviso = `Aviso "${rota.chave}" recebido de ${entrada.integracao}${(entrada.dados._etapaCrm || entrada.dados.etapaCrm) ? ` (etapa ${String(entrada.dados._etapaCrm || entrada.dados.etapaCrm)})` : ''}.`;
+    const resultado = await fluxo.executarPelaIntegracao(ambiente, registro, contexto, {
+      integracao: entrada.integracao,
+      entradaId: entrada.entradaId,
+      etapa: String(rota.etapa || ''),
+      botao: String(rota.botao || ''),
+      valores,
+      aviso
+    });
+    if (resultado.ignorado) {
+      return { id: registro.id, codigo: registro.codigo, aviso: resultado.erros.join(' '), ignorado: true };
+    }
+    if (!resultado.ok) {
+      throw new Error(`${registro.codigo}: ${resultado.erros.join(' ')}`);
+    }
+    const extras = encontrados.length > 1 ? [`Atenção: ${encontrados.length} registros em andamento com o mesmo id; avançado o mais recente.`] : [];
+    return { id: registro.id, codigo: registro.codigo, aviso: [`${registro.codigo} avançou.`].concat(extras, resultado.avisos).join('\n').substring(0, 3900) };
+  }
+
   private async processarUma(
     entrada: IEntradaReservada,
     ambiente: IAmbiente,
     contexto: IContextoAcesso
-  ): Promise<{ id: string; codigo: string; aviso: string }> {
+  ): Promise<{ id: string; codigo: string; aviso: string; ignorado?: boolean }> {
     const rota = entrada.rota;
     const dados = entrada.dados;
     const avisos: string[] = [];
