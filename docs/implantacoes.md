@@ -183,6 +183,28 @@ Como esse plugin recebe texto e devolve texto, as consultas do assistente
 uma conta no consumo). Contatos (e-mail/telefone) de stakeholders **não** vão
 para a IA.
 
+**Alterações pelo assistente (propor → confirmar).** A IA **não grava nada**: ela
+termina a resposta com `PROPOR: {"acoes":[...]}` e o painel mostra um cartão por
+ação, com **Confirmar** / **Cancelar** (e "Confirmar todas"). Só ao confirmar a
+gravação acontece, pela mesma base do painel, com o perfil de quem confirmou
+(**Projetos › Editar**; sem ele, a recusa aparece no cartão) — e entra no
+Histórico de atividades. Na confirmação os dados são conferidos de novo (se
+alguém mudou pela tela antes, a ação é recusada). Operações (só estas 6):
+
+| Operação | O que grava |
+|---|---|
+| Concluir atividade | término real (e o início, se faltar), na data pedida ou hoje |
+| Registrar início | início real (só se ainda não iniciada) |
+| Atribuir responsável | responsável da atividade (nome cadastrado: usuários, equipe, stakeholders DGT ou responsável já usado no projeto) |
+| Observação na atividade | acrescenta à observação existente |
+| Criar ação da carteira | texto, responsável e prazo |
+| Concluir ação da carteira | marca como realizada |
+
+Datas futuras, atividade já concluída, pessoa ambígua ou desconhecida: o cartão
+mostra o motivo, sem botão Confirmar. Excluir, datas planejadas, revisões,
+faturamento e previsto não são feitos pelo assistente. Código:
+`services/implantacoes/acoesAssistente.ts` (regras) e rota `api/assistente/executar`.
+
 ## 7. Agenda de campo — período
 
 Ao programar por **período**, com os pontos distribuídos entre os dias, a ordem

@@ -16,6 +16,14 @@ import {
   ConfigIaImplantacoes
 } from './ConfigIaImplantacoes';
 
+import {
+  extrairPropostas,
+  gravacaoDaProposta,
+  IFonteAcoes,
+  IPropostaAcao,
+  validarProposta
+} from './acoesAssistente';
+
 // ============================================================
 // IMPLANTAÇÕES — Assistente IA
 //
@@ -56,6 +64,12 @@ export interface ICarteiraAssistente {
   atraso_dias_limite?: number;
 }
 
+// Resposta com as alterações PROPOSTAS (só gravam ao confirmar no painel).
+export interface IRespostaAssistente {
+  texto: string;
+  propostas: IPropostaAcao[];
+}
+
 export interface IPedidoAssistente {
   pergunta: string;
   historico?: IMensagemAssistente[];
@@ -90,6 +104,18 @@ Consultas disponíveis (até 3 por vez):
 - detalhar_projeto {"projeto": código (ex.: 10381) ou parte do nome}: contrato e prazos, stakeholders (nome e função), itens do contrato, boletins de medição, andamento por frente, pontos, status report e ações.
 - buscar_atividades {"projeto": "", "texto": "", "responsavel": "", "situacao": "atrasada|em_andamento|a_iniciar|concluida|aberta", "de": "AAAA-MM-DD", "ate": "AAAA-MM-DD", "limite": 60}: atividades da execução com filtros (todos opcionais; projeto vazio = todos).
 Quando já tiver o necessário, responda direto, sem a linha CONSULTAR.
+
+ALTERAÇÕES (você NÃO grava nada). Se a pessoa pedir para alterar dados, você só PROPÕE; o painel mostra cada proposta com "Confirmar" e grava só se a pessoa confirmar, com as permissões dela. Operações permitidas (somente estas 6):
+- concluir_atividade {"projeto": id, "atividade": id, "data": "AAAA-MM-DD" (opcional, padrão hoje)}
+- iniciar_atividade {"projeto": id, "atividade": id, "data": "AAAA-MM-DD" (opcional)}
+- atribuir_responsavel {"projeto": id, "atividade": id, "responsavel": "nome da pessoa"}
+- observacao_atividade {"projeto": id, "atividade": id, "texto": "observação a acrescentar"}
+- criar_acao {"projeto": id, "texto": "ação", "responsavel": "nome" (opcional), "prazo": "AAAA-MM-DD" (opcional)}
+- concluir_acao {"projeto": id, "acao": índice da ação (campo "indice" de detalhar_projeto), "data": "AAAA-MM-DD" (opcional)}
+Use SEMPRE os ids exatos que vêm das consultas ("projeto_id", "id" da atividade, "indice" da ação): antes de propor, consulte (buscar_atividades ou detalhar_projeto). Se o pedido for ambíguo (mais de uma atividade ou pessoa possível), pergunte qual, sem propor. Qualquer outra alteração (excluir, datas planejadas, revisões, faturamento, previsto): diga que o assistente não faz isso e que deve ser feito na tela.
+Para propor: escreva um texto curto explicando e termine com UMA linha, a última da resposta:
+PROPOR: {"acoes":[{"tipo":"concluir_atividade","projeto":"p123","atividade":"i0042","data":"2026-12-08"}]}
+Nunca diga que a alteração já foi feita: diga que ela aguarda a confirmação no painel. Até 10 ações por resposta.
 
 FORMATO (sempre vale):
 - Cite o código e o nome do projeto. Datas no formato dd/mm/aa; valores em R$. Markdown simples.
@@ -152,6 +178,7 @@ const situacaoDe = (atividade: Registro, fim: string, hoje: string): string => {
 };
 
 interface IAtividadeBase {
+  id: string;
   atividade: Registro;
   inicio: string;
   fim: string;
@@ -217,10 +244,13 @@ export class AssistenteImplantacoes {
   private atividades(pid: string): IAtividadeBase[] {
 
     const revisado = lista(this.config(pid, 'projeto').cronRevs).length > 0;
+    const mapa = (this.base.balde(pid).atividades || {}) as Record<string, Registro>;
 
-    return valores(this.base.balde(pid).atividades)
-      .filter(atividade => Number(atividade.grupo || 0) === 3)
-      .map(atividade => ({
+    return Object.keys(mapa)
+      .map(id => ({ id, atividade: mapa[id] }))
+      .filter(x => !!x.atividade && Number(x.atividade.grupo || 0) === 3)
+      .map(({ id, atividade }) => ({
+        id,
         atividade,
         inicio: texto((revisado && atividade.inicioRev) || atividade.inicio),
         fim: texto((revisado && atividade.fimRev) || atividade.fim)
@@ -346,6 +376,7 @@ export class AssistenteImplantacoes {
       .sort((a, b) => texto(a.comp) < texto(b.comp) ? -1 : texto(a.comp) > texto(b.comp) ? 1 : 0);
 
     return {
+      projeto_id: pid,
       projeto: this.nome(pid),
       indicadores: {
         situacao: c.situacao,
@@ -381,7 +412,8 @@ export class AssistenteImplantacoes {
       },
       status_report: texto(cfg.statusReport),
       status_report_data: dataCurta(cfg.statusReportData),
-      acoes: lista(cfg.acoes)
+      // "indice" identifica a ação em concluir_acao
+      acoes: lista(cfg.acoes).map((a, indice) => ({ indice, ...a }))
     };
   }
 
@@ -417,6 +449,8 @@ export class AssistenteImplantacoes {
 
         if (linhas.length < limite) {
           linhas.push({
+            projeto_id: pid,
+            id: item.id,
             projeto: this.nome(pid),
             frente: texto(a.faseNome),
             pacote: texto(a.pacoteNome),
@@ -469,6 +503,20 @@ export class AssistenteImplantacoes {
   }
 
   public async responder(pedido: IPedidoAssistente): Promise<string> {
+    return (await this.responderCompleto(pedido)).texto;
+  }
+
+  // Texto + alterações propostas (linha "PROPOR:"), já conferidas contra os dados.
+  public async responderCompleto(pedido: IPedidoAssistente): Promise<IRespostaAssistente> {
+    const bruto = await this.responderTexto(pedido);
+    const extraido = extrairPropostas(bruto);
+    const hoje = hojeIso();
+    const propostas = extraido.brutas.map(b => validarProposta(b, this.fonteAcoes(), hoje));
+    const aviso = extraido.invalida ? '\n\n(O assistente tentou propor alterações num formato inválido: peça de novo.)' : '';
+    return { texto: (extraido.texto || (propostas.length ? 'Alterações propostas:' : bruto)) + aviso, propostas };
+  }
+
+  private async responderTexto(pedido: IPedidoAssistente): Promise<string> {
 
     const carteira: Record<string, ICarteiraAssistente> = {};
 
@@ -554,6 +602,51 @@ export class AssistenteImplantacoes {
     }
 
     return 'O assistente não conseguiu concluir a resposta.';
+  }
+
+  // ----------------------------------------------------------
+  // Alterações confirmadas no painel
+  // ----------------------------------------------------------
+
+  private fonteAcoes(): IFonteAcoes {
+    return {
+      existeProjeto: pid => !!this.projetos()[pid] || !!this.base.balde(pid).atividades,
+      nomeProjeto: pid => this.nome(pid),
+      atividade: (pid, id) => {
+        const a = ((this.base.balde(pid).atividades || {}) as Record<string, Registro>)[id];
+        return a && Number(a.grupo || 0) === 3 ? a : undefined;
+      },
+      acoes: pid => lista(this.config(pid, 'projeto').acoes),
+      pessoas: pid => this.pessoas(pid)
+    };
+  }
+
+  // Nomes aceitos como responsável: usuários do painel, equipe do setor e de
+  // campo, stakeholders DGT do projeto e responsáveis já usados no cronograma.
+  private pessoas(pid: string): string[] {
+    const raiz = this.base.balde(BALDE_RAIZ);
+    const nomes: string[] = [];
+    valores(raiz.acessoUsuarios).forEach(u => nomes.push(texto(u.nome)));
+    const equipe = ((raiz.config || {}).equipe || {}) as Registro;
+    lista(equipe.membros).forEach(m => nomes.push(texto(m.nome)));
+    lista(equipe.equipesCampo).forEach(t => nomes.push(texto(t)));
+    lista(this.config(pid, 'stakeholders').dgt).forEach(p => nomes.push(texto(p.nome)));
+    this.atividades(pid).forEach(item => nomes.push(texto(item.atividade.resp)));
+    return nomes.map(n => n.trim()).filter(n => !!n);
+  }
+
+  // Grava uma proposta confirmada (dados relidos agora). podeEditar = perfil
+  // com Projetos › Editar (a base confere de novo e recusa se não puder).
+  public async executarProposta(proposta: IPropostaAcao, podeEditar: boolean): Promise<{ ok: boolean; mensagem: string }> {
+    if (!podeEditar) {
+      return { ok: false, mensagem: 'Seu perfil no painel não pode editar projetos (Projetos › Editar).' };
+    }
+    const g = gravacaoDaProposta(proposta, this.fonteAcoes(), hojeIso());
+    if ('erro' in g) {
+      return { ok: false, mensagem: g.erro };
+    }
+    await this.base.doc(g.caminho).update(g.campos as DocumentoPainel);
+    return { ok: true, mensagem: 'Feito.' };
   }
 
   // Resposta cortada pelo limite de tokens: pede a continuação (com o

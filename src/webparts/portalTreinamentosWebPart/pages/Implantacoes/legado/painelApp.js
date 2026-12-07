@@ -14205,7 +14205,7 @@ export function iniciarPainelLegado(window, document, fetch) {
         .map((m, k) =>
           m.role === "user"
             ? `<div class="iamsg iau"><b>Pergunta</b><p>${esc(m.texto)}</p></div>`
-            : `<div class="iamsg iaa ${m.erro ? "err" : ""}"><div class="iamd">${m.erro ? esc(m.texto) : md2html(m.texto)}</div>${m.erro ? "" : `<button class="btn ghost" data-iacopiar="${k}">Copiar texto</button>`}</div>`,
+            : `<div class="iamsg iaa ${m.erro ? "err" : ""}"><div class="iamd">${m.erro ? esc(m.texto) : md2html(m.texto)}</div>${iaPropostasHTML(m, k)}${m.erro ? "" : `<button class="btn ghost" data-iacopiar="${k}">Copiar texto</button>`}</div>`,
         )
         .join("") +
       (IA.busy ? `<div class="iamsg iaa"><span class="spin"></span> Consultando os dados do painel…</div>` : "");
@@ -14214,6 +14214,54 @@ export function iniciarPainelLegado(window, document, fetch) {
     const b = document.querySelector("[data-iaenviar]");
     if (b) b.disabled = IA.busy;
     c.scrollTop = c.scrollHeight;
+  }
+  /* alterações propostas pela IA: cartão por ação, com Confirmar / Cancelar (a IA nunca grava) */
+  function iaPropostasHTML(m, k) {
+    const P = m.propostas || [];
+    if (!P.length) return "";
+    const pend = P.filter((x) => x.estado === "pendente").length;
+    const rot = { feito: "✓ Gravado", cancelada: "Cancelada", erro: "Não pode ser feita", gravando: "Gravando…" };
+    return `<div class="iaprops"><div class="iaprh">Alterações propostas <small>só gravam se você confirmar</small>${pend > 1 ? `<button type="button" class="btn ghost" data-iaconftodas="${k}">Confirmar todas (${pend})</button>` : ""}</div>${P.map(
+      (x, i) =>
+        `<div class="iaprop s-${x.estado}"><p>${esc(x.descricao || x.tipo)}</p>${
+          x.estado === "pendente"
+            ? `<span class="iapb"><button type="button" class="btn primary" data-iaconf="${k}|${i}">Confirmar</button><button type="button" class="btn ghost" data-iacanc="${k}|${i}">Cancelar</button></span>`
+            : `<span class="iapst">${x.estado === "gravando" ? '<span class="spin"></span> ' : ""}${rot[x.estado] || ""}${x.msg && x.estado === "erro" ? `: ${esc(x.msg)}` : ""}</span>`
+        }</div>`,
+    ).join("")}</div>`;
+  }
+  // o que foi confirmado/cancelado volta para a IA na próxima pergunta
+  function iaResumoPropostas(m) {
+    const P = (m.propostas || []).filter((x) => x.estado === "feito" || x.estado === "cancelada" || x.estado === "erro");
+    if (!P.length) return "";
+    const nome = { feito: "gravada", cancelada: "cancelada pela pessoa", erro: "não feita" };
+    return "\n\n[Alterações: " + P.map((x) => `${x.descricao} (${nome[x.estado]}${x.estado === "erro" && x.msg ? ": " + x.msg : ""})`).join("; ") + "]";
+  }
+  async function iaConfirmar(k, i) {
+    const m = IA.conversa[k];
+    const x = m && m.propostas && m.propostas[i];
+    if (!x || x.estado !== "pendente") return;
+    x.estado = "gravando";
+    iaAtualizar();
+    try {
+      const proposta = Object.assign({}, x);
+      delete proposta.estado;
+      delete proposta.msg;
+      const r = await fetch("api/assistente/executar", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ proposta }),
+      });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(j.erro || "O servidor respondeu " + r.status);
+      x.estado = "feito";
+      x.msg = "";
+      cartAt = 0; // carteira recalculada na próxima abertura
+    } catch (e) {
+      x.estado = "erro";
+      x.msg = (e && e.message) || String(e);
+    }
+    iaAtualizar();
   }
   /* panorama da carteira calculado pelo painel (situação, físico, SPI, prazos) para o assistente */
   function iaCarteira() {
@@ -14232,7 +14280,7 @@ export function iniciarPainelLegado(window, document, fetch) {
   async function iaEnviar(texto) {
     texto = String(texto || "").trim();
     if (!texto || IA.busy) return;
-    const historico = IA.conversa.filter((m) => !m.erro).map((m) => ({ role: m.role, texto: m.texto }));
+    const historico = IA.conversa.filter((m) => !m.erro).map((m) => ({ role: m.role, texto: m.texto + iaResumoPropostas(m) }));
     IA.conversa.push({ role: "user", texto });
     IA.busy = true;
     IA.rascunho = "";
@@ -14248,7 +14296,12 @@ export function iniciarPainelLegado(window, document, fetch) {
       });
       const j = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(j.erro || "O servidor respondeu " + r.status);
-      IA.conversa.push({ role: "assistant", texto: j.texto });
+      // alterações propostas pela IA: só gravam ao confirmar (cartões abaixo da resposta)
+      IA.conversa.push({
+        role: "assistant",
+        texto: j.texto,
+        propostas: (Array.isArray(j.propostas) ? j.propostas : []).map((x) => Object.assign({}, x, { estado: x.erro ? "erro" : "pendente", msg: x.erro || "" })),
+      });
     } catch (e) {
       const msg = (e && e.message) || String(e);
       IA.conversa.push({ role: "assistant", texto: msg, erro: true });
@@ -14394,6 +14447,21 @@ export function iniciarPainelLegado(window, document, fetch) {
     else if (e.target.closest("[data-ianova]")) {
       IA.conversa = [];
       iaAtualizar();
+    } else if ((b = e.target.closest("[data-iaconf]"))) {
+      const [k, i] = b.dataset.iaconf.split("|").map(Number);
+      iaConfirmar(k, i);
+    } else if ((b = e.target.closest("[data-iacanc]"))) {
+      const [k, i] = b.dataset.iacanc.split("|").map(Number);
+      const x = IA.conversa[k] && IA.conversa[k].propostas && IA.conversa[k].propostas[i];
+      if (x && x.estado === "pendente") x.estado = "cancelada";
+      iaAtualizar();
+    } else if ((b = e.target.closest("[data-iaconftodas]"))) {
+      // uma por vez, na ordem (ações da carteira usam a lista atual)
+      (async () => {
+        const k = +b.dataset.iaconftodas;
+        const P = (IA.conversa[k] && IA.conversa[k].propostas) || [];
+        for (let i = 0; i < P.length; i++) if (P[i].estado === "pendente") await iaConfirmar(k, i);
+      })();
     } else if ((b = e.target.closest("[data-iacopiar]"))) {
       const m = IA.conversa[+b.dataset.iacopiar];
       // texto limpo (sem as marcações **, #, `) para colar em e-mail, Teams etc.
