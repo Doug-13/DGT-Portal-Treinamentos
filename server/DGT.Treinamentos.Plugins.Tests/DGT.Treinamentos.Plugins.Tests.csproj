@@ -22,6 +22,7 @@
     <Compile Include="..\DGT.Treinamentos.Plugins\BomCigam.cs" Link="Regras\BomCigam.cs" />
     <Compile Include="..\DGT.Treinamentos.Plugins\CertidoesInfosimples.cs" Link="Regras\CertidoesInfosimples.cs" />
     <Compile Include="..\DGT.Treinamentos.Plugins\LimiteTransparencia.cs" Link="Regras\LimiteTransparencia.cs" />
+    <Compile Include="..\DGT.Treinamentos.Plugins\FichaFornecedorClicksign.cs" Link="Regras\FichaFornecedorClicksign.cs" />
   </ItemGroup>
 
   <ItemGroup>

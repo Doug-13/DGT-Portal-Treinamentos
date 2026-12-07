@@ -1,0 +1,173 @@
+import {
+  ICicloHomologacao,
+  IDeclaracoesFicha,
+  IFornecedor,
+  ITipoDocumentoFornecedor
+} from './modeloFornecedores';
+
+// ============================================================
+// FORNECEDORES — regras do cadastro (puras, testadas):
+//   • quem recebe envios (e-mail ao fornecedor, consultas pagas, ciclo);
+//   • situação das declarações do item 8 (Clicksign);
+//   • ficha assinada como pré-requisito do envio ao Jurídico no
+//     ciclo "Cadastro inicial";
+//   • representante legal x QSA da Receita (procuração);
+//   • revisão periódica da base (validade do cadastro).
+// ============================================================
+
+// Fornecedor Suspenso ou inativo não recebe envios: "Solicitar
+// documentos", consultas pagas (Receita, sanções, certidões) e abertura
+// de ciclo. O plugin aplica a mesma regra nos lotes.
+export const recebeEnvios = (f: Pick<IFornecedor, 'ativo' | 'status'>): boolean =>
+  f.ativo !== false && f.status !== 'Suspenso';
+
+export const MOTIVO_SEM_ENVIO = 'Fornecedor suspenso ou inativo: reative o cadastro antes.';
+
+// Saiu de Suspenso/inativo para um estado que recebe envios: sugerir
+// abrir um ciclo "Atualização periódica" (só sugere, não abre sozinho).
+export const foiReativado = (
+  antes: Pick<IFornecedor, 'ativo' | 'status'>,
+  depois: Pick<IFornecedor, 'ativo' | 'status'>
+): boolean => !recebeEnvios(antes) && recebeEnvios(depois);
+
+export const MOTIVO_ATUALIZACAO_PERIODICA = 'Atualização periódica';
+
+// ------------------------------------------------------------
+// Declarações (item 8) e ficha assinada no Clicksign
+// ------------------------------------------------------------
+
+export type EstadoDeclaracoes = 'assinadas' | 'aguardando' | 'formulario' | 'naoAceitas' | 'semFicha';
+
+export interface ISituacaoDeclaracoes {
+  estado: EstadoDeclaracoes;
+  texto: string;
+  assinadoEm?: string;     // yyyy-mm-dd (Brasília)
+  documentoUrl?: string;
+  documentoId?: string;
+}
+
+const dataBr = (iso: string): string => {
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso || '');
+  return m ? `${m[3]}/${m[2]}/${m[1]}` : '';
+};
+
+// assinadoEm vem em UTC (ISO); a data mostrada é a de Brasília (UTC−3).
+const dataBrasilia = (iso: string): string => {
+  const t = Date.parse(iso || '');
+  if (isNaN(t)) { return (iso || '').substring(0, 10); }
+  const d = new Date(t - 3 * 3600 * 1000);
+  const p = (n: number): string => (n < 10 ? '0' + n : String(n));
+  return `${d.getUTCFullYear()}-${p(d.getUTCMonth() + 1)}-${p(d.getUTCDate())}`;
+};
+
+export const situacaoDeclaracoes = (d?: IDeclaracoesFicha): ISituacaoDeclaracoes => {
+  if (!d) {
+    return { estado: 'semFicha', texto: 'Ficha ainda não recebida' };
+  }
+  if (d.assinadoEm) {
+    const data = dataBrasilia(d.assinadoEm);
+    return {
+      estado: 'assinadas',
+      texto: `Assinadas em ${dataBr(data)} (Clicksign)`,
+      assinadoEm: data,
+      documentoUrl: d.documentoUrl || '',
+      documentoId: d.documentoId || ''
+    };
+  }
+  if (d.situacao === 'Aguardando assinatura') {
+    return { estado: 'aguardando', texto: 'Aguardando assinatura' };
+  }
+  if (d.aceitas) {
+    return { estado: 'formulario', texto: 'Aceitas no formulário (ficha antiga, sem assinatura no Clicksign)' };
+  }
+  return { estado: 'naoAceitas', texto: 'Declarações não aceitas' };
+};
+
+export const fichaAssinada = (f: Pick<IFornecedor, 'declaracoes'>): boolean =>
+  situacaoDeclaracoes(f.declaracoes).estado === 'assinadas';
+
+// Pré-requisito: no ciclo "Cadastro inicial", Suprimentos só envia ao
+// Jurídico com a ficha assinada. Vazio = pode enviar.
+export const MOTIVO_CADASTRO_INICIAL = 'Cadastro inicial';
+export const ETAPA_ANALISE_SUPRIMENTOS = 'analise-suprimentos';
+
+export const bloqueioEnvioJuridico = (
+  fornecedor: Pick<IFornecedor, 'declaracoes'>,
+  ciclo: Pick<ICicloHomologacao, 'motivo'>,
+  elementoAtual: string,
+  resultadoAcao: string
+): string => {
+  if (elementoAtual !== ETAPA_ANALISE_SUPRIMENTOS || resultadoAcao !== 'enviado') { return ''; }
+  if ((ciclo.motivo || '').trim() !== MOTIVO_CADASTRO_INICIAL) { return ''; }
+  if (fichaAssinada(fornecedor)) { return ''; }
+  return 'A ficha ainda não foi assinada no Clicksign. No cadastro inicial, ela é pré-requisito para enviar ao Jurídico: aguarde a assinatura do representante e de Suprimentos (aba Ficha › item 8).';
+};
+
+// ------------------------------------------------------------
+// Poderes de quem assina (representante x QSA da Receita)
+// ------------------------------------------------------------
+
+export const QSA_NAO_CONSTA = 'Não consta';
+export const NOME_TIPO_PROCURACAO = 'Procuração / instrumento de poderes';
+export const ALERTA_PROCURACAO = 'Representante não consta no QSA: exigir procuração';
+
+export const exigeProcuracao = (f: Pick<IFornecedor, 'representanteQsa'>): boolean =>
+  (f.representanteQsa || '').trim() === QSA_NAO_CONSTA;
+
+const normalizarNome = (valor: string): string =>
+  (valor || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/\s+/g, ' ').trim();
+
+export const ehTipoProcuracao = (t: Pick<ITipoDocumentoFornecedor, 'nome'>): boolean =>
+  normalizarNome(t.nome) === normalizarNome(NOME_TIPO_PROCURACAO);
+
+// ------------------------------------------------------------
+// Revisão periódica da base (validade do cadastro)
+// ------------------------------------------------------------
+
+// Validade padrão quando a homologação não informa: 6 meses a partir da
+// conclusão. Alterar aqui muda o padrão (docs/fornecedores.md).
+export const VALIDADE_PADRAO_CADASTRO_MESES = 6;
+export const DIAS_AVISO_REVISAO = 30;
+
+const iso = (d: Date): string => {
+  const p = (n: number): string => (n < 10 ? '0' + n : String(n));
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+};
+
+export const validadePadraoCadastro = (hoje: Date = new Date(), meses: number = VALIDADE_PADRAO_CADASTRO_MESES): string => {
+  const d = new Date(hoje.getFullYear(), hoje.getMonth() + meses, hoje.getDate());
+  // 31/08 + 6 meses: fevereiro não tem 31 → último dia do mês.
+  if (d.getDate() !== hoje.getDate()) { d.setDate(0); }
+  return iso(d);
+};
+
+export type EstadoRevisao = 'vencida' | 'em30' | 'ok' | 'sem';
+
+export interface ISituacaoRevisao {
+  estado: EstadoRevisao;
+  vence: string;   // yyyy-mm-dd
+  dias: number;    // negativos = vencida há N dias
+}
+
+// Só cadastros ativos, homologados e que recebem envios entram na revisão.
+export const situacaoRevisao = (
+  f: Pick<IFornecedor, 'ativo' | 'status' | 'validadeCadastro'>,
+  hoje: Date = new Date()
+): ISituacaoRevisao => {
+  const vence = (f.validadeCadastro || '').substring(0, 10);
+  if (!recebeEnvios(f) || f.status !== 'Homologado' || !/^\d{4}-\d{2}-\d{2}$/.test(vence)) {
+    return { estado: 'sem', vence, dias: 0 };
+  }
+  const [a, m, d] = vence.split('-').map(Number);
+  const alvo = new Date(a, m - 1, d).getTime();
+  const base = new Date(hoje.getFullYear(), hoje.getMonth(), hoje.getDate()).getTime();
+  const dias = Math.round((alvo - base) / 86400000);
+  return { estado: dias < 0 ? 'vencida' : dias <= DIAS_AVISO_REVISAO ? 'em30' : 'ok', vence, dias };
+};
+
+export const ROTULO_REVISAO: Record<EstadoRevisao, string> = {
+  vencida: 'Revisão vencida',
+  em30: `Revisão em até ${DIAS_AVISO_REVISAO} dias`,
+  ok: 'Revisão em dia',
+  sem: ''
+};

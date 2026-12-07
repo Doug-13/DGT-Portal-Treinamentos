@@ -205,6 +205,13 @@ export interface IDeclaracoesFicha {
   cargo: string;
   local: string;
   data: string;   // yyyy-mm-dd
+  // Gravados pelo plugin: "Aguardando assinatura" (ficha sem a pergunta de
+  // aceite) e, depois do Clicksign (receberFichaAssinada), a assinatura.
+  situacao?: string;
+  assinadoEm?: string;     // ISO, UTC
+  envelopeId?: string;
+  documentoId?: string;
+  documentoUrl?: string;
 }
 
 // ------------------------------------------------------------
@@ -263,7 +270,7 @@ export interface IDadosHomologacao {
 
 export type ResultadoCertidoes = 'Não consultado' | 'Regular' | 'Com pendência' | 'Verificar';
 
-export type CodigoCertidao = 'cnd_federal' | 'fgts' | 'cndt' | 'cnd_estadual' | 'cnd_municipal' | 'ceat';
+export type CodigoCertidao = 'cnd_federal' | 'fgts' | 'cndt' | 'cnd_estadual' | 'cnd_municipal' | 'ceat' | 'cnj_improbidade';
 
 // Certidões emitidas pela Infosimples (plugin). "tipo" é o valor
 // gravado em dgt_fornecedorconsulta.dgt_tipo.
@@ -273,7 +280,8 @@ export const CERTIDOES: Array<{ codigo: CodigoCertidao; tipo: TipoConsulta; rotu
   { codigo: 'cndt', tipo: 'CNDT', rotulo: 'CNDT' },
   { codigo: 'cnd_estadual', tipo: 'CND_ESTADUAL', rotulo: 'CND Estadual' },
   { codigo: 'cnd_municipal', tipo: 'CND_MUNICIPAL', rotulo: 'CND Municipal' },
-  { codigo: 'ceat', tipo: 'CEAT', rotulo: 'CEAT (TRT)' }
+  { codigo: 'ceat', tipo: 'CEAT', rotulo: 'CEAT (TRT)' },
+  { codigo: 'cnj_improbidade', tipo: 'CNJ_IMPROBIDADE', rotulo: 'Improbidade (CNJ)' }
 ];
 
 export interface IContatoFornecedor {
@@ -451,6 +459,9 @@ export interface IFornecedor {
   certificacoes: string;
   detalhamentoPositivas: string;
   declaracoes?: IDeclaracoesFicha;
+  // Representante legal da ficha x QSA da Receita (plugin, consulta CNPJ):
+  // "Consta" | "Não consta" | "Sem QSA" | "" (sem nomes gravados).
+  representanteQsa?: string;
 
   // Item 9
   classificacaoRisco: ClassificacaoRisco;
@@ -570,7 +581,7 @@ export interface IDocumentoFornecedor {
 
 export type TipoConsulta =
   | 'CNPJ' | 'CEIS' | 'CNEP' | 'CEPIM' | 'LENIENCIA'
-  | 'CND_FEDERAL' | 'FGTS' | 'CNDT' | 'CND_ESTADUAL' | 'CND_MUNICIPAL' | 'CEAT';
+  | 'CND_FEDERAL' | 'FGTS' | 'CNDT' | 'CND_ESTADUAL' | 'CND_MUNICIPAL' | 'CEAT' | 'CNJ_IMPROBIDADE';
 
 export const ROTULO_CONSULTA: Record<TipoConsulta, string> = {
   CNPJ: 'Receita (CNPJ)',
@@ -583,7 +594,8 @@ export const ROTULO_CONSULTA: Record<TipoConsulta, string> = {
   CNDT: 'CNDT (TST)',
   CND_ESTADUAL: 'CND Estadual',
   CND_MUNICIPAL: 'CND Municipal',
-  CEAT: 'CEAT (ações trabalhistas — TRT)'
+  CEAT: 'CEAT (ações trabalhistas — TRT)',
+  CNJ_IMPROBIDADE: 'Improbidade administrativa (CNJ)'
 };
 
 export interface IConsultaFornecedor {
@@ -663,11 +675,13 @@ export interface IResultadoConsulta {
 export const TIPOS_SUGERIDOS: Array<Omit<ITipoDocumentoFornecedor, 'id' | 'ativo'>> = [
   { nome: 'Cartão CNPJ (Comprovante de Inscrição e Situação Cadastral)', descricao: 'Ficha SUP-CPL-01, item 7 — atualizado.', categorias: [], obrigatorio: true, exigeValidade: false, visibilidade: 'Interno', ordem: 10 },
   { nome: 'Contrato social (consolidado)', descricao: 'Contrato social ou estatuto, e alterações / consolidação vigente.', categorias: [], obrigatorio: true, exigeValidade: false, visibilidade: 'Interno', ordem: 15 },
+  { nome: 'Procuração / instrumento de poderes', descricao: 'Exigida quando o representante legal que assina a ficha não consta no QSA da Receita (sócio ou administrador).', categorias: [], obrigatorio: false, exigeValidade: false, visibilidade: 'Interno', ordem: 19 },
   { nome: 'Documento de identificação do representante legal', descricao: 'RG e CPF do sócio administrador; procuração, se assinado por procurador. Acesso restrito.', categorias: [], obrigatorio: true, exigeValidade: false, visibilidade: 'Interno', ordem: 18 },
   { nome: 'Certidão Negativa de Débitos federais (CND)', descricao: 'Certidão Conjunta Receita Federal / PGFN. Emitida automaticamente (Infosimples).', categorias: [], obrigatorio: true, exigeValidade: true, validadeDias: 180, visibilidade: 'Interno', ordem: 20, codigoConsulta: 'cnd_federal' },
   { nome: 'Certificado de Regularidade do FGTS (CRF)', descricao: 'Caixa Econômica Federal. Emitido automaticamente (Infosimples).', categorias: [], obrigatorio: true, exigeValidade: true, validadeDias: 30, visibilidade: 'Interno', ordem: 30, codigoConsulta: 'fgts' },
   { nome: 'Certidão Negativa de Débitos Trabalhistas (CNDT)', descricao: 'Tribunal Superior do Trabalho. Emitida automaticamente (Infosimples).', categorias: [], obrigatorio: true, exigeValidade: true, validadeDias: 180, visibilidade: 'Interno', ordem: 40, codigoConsulta: 'cndt' },
   { nome: 'Certidão Eletrônica de Ações Trabalhistas (CEAT)', descricao: 'TRT da sede da empresa. Automática quando a UF tem rota configurada no plugin (RS = TRT4). Sem validade na fonte: 30 dias por padrão.', categorias: [], obrigatorio: false, exigeValidade: true, validadeDias: 30, visibilidade: 'Interno', ordem: 45, codigoConsulta: 'ceat' },
+  { nome: 'Certidão de improbidade administrativa (CNJ)', descricao: 'Cadastro Nacional de Condenações Cíveis por Ato de Improbidade (CNJ), consultado pelo CNPJ. Emitida automaticamente (Infosimples).', categorias: [], obrigatorio: false, exigeValidade: true, validadeDias: 30, visibilidade: 'Interno', ordem: 47, codigoConsulta: 'cnj_improbidade' },
   { nome: 'Certidão de regularidade estadual', descricao: 'Da sede da empresa. Automática quando a UF tem rota configurada no plugin.', categorias: [], obrigatorio: true, exigeValidade: true, visibilidade: 'Interno', ordem: 50, codigoConsulta: 'cnd_estadual' },
   { nome: 'Certidão de regularidade municipal', descricao: 'Da sede da empresa. Automática quando o município tem rota configurada no plugin.', categorias: [], obrigatorio: true, exigeValidade: true, visibilidade: 'Interno', ordem: 60, codigoConsulta: 'cnd_municipal' },
   { nome: 'Comprovante dos dados bancários', descricao: 'Cabeçalho de extrato ou declaração do banco, em nome do CNPJ cadastrado.', categorias: [], obrigatorio: true, exigeValidade: false, visibilidade: 'Interno', ordem: 65 },
@@ -677,7 +691,7 @@ export const TIPOS_SUGERIDOS: Array<Omit<ITipoDocumentoFornecedor, 'id' | 'ativo
   { nome: 'Documentação do programa de integridade', descricao: 'Conforme risco: preferencialmente o Relatório de Conformidade do Programa (RCP — Portaria CGU nº 909/2015).', categorias: [], obrigatorio: false, exigeValidade: false, visibilidade: 'Interno', ordem: 94 },
   { nome: 'Certificações (ISO, Empresa Pró-Ética e outras)', descricao: 'Conforme risco.', categorias: [], obrigatorio: false, exigeValidade: true, visibilidade: 'Interno', ordem: 96 },
   { nome: 'Licenças ambientais', descricao: 'Quando a atividade exigir (pergunta 6.11).', categorias: [], obrigatorio: false, exigeValidade: true, visibilidade: 'Interno', ordem: 98 },
-  { nome: 'Ficha de Cadastro SUP-CPL-01 assinada', descricao: 'Ficha consolidada com as declarações do item 8, assinada pelo representante legal (Clicksign).', categorias: [], obrigatorio: false, exigeValidade: false, visibilidade: 'Interno', ordem: 100 },
+  { nome: 'Ficha cadastral assinada (SUP-CPL-01)', descricao: 'Ficha consolidada com as declarações do item 8, assinada no Clicksign pelo representante legal e por Suprimentos. Registrada automaticamente.', categorias: [], obrigatorio: false, exigeValidade: false, visibilidade: 'Interno', ordem: 100 },
   { nome: 'PGR da empresa', descricao: 'Programa de Gerenciamento de Riscos.', categorias: ['Terceirizado em campo'], obrigatorio: true, exigeValidade: true, visibilidade: 'Interno', ordem: 110 },
   { nome: 'PCMSO da empresa', descricao: 'Programa de Controle Médico de Saúde Ocupacional (documento da empresa, sem dados de colaboradores).', categorias: ['Terceirizado em campo'], obrigatorio: true, exigeValidade: true, visibilidade: 'Interno', ordem: 120 },
   { nome: 'Nota fiscal de serviço', descricao: 'Exemplo de documento externo (o fornecedor verá no portal futuro).', categorias: [], obrigatorio: false, exigeValidade: false, visibilidade: 'Externo', ordem: 200 }

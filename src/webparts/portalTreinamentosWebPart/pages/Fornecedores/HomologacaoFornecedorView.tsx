@@ -49,6 +49,11 @@ import {
 } from '../../services/fornecedores/homologacao';
 
 import {
+  MOTIVO_SEM_ENVIO,
+  recebeEnvios
+} from '../../services/fornecedores/regrasCadastro';
+
+import {
   faseDoCiclo,
   gerarPdfRelatorio,
   montarConteudoRelatorio,
@@ -541,6 +546,7 @@ const CardCiclo: React.FC<{
             rotuloFluxo="Fluxo de homologação"
             textoConcluido="✓ Homologação concluída — fluxo encerrado"
             observacaoAcoes="Salve o checklist antes de enviar: as alterações não salvas do card não vão junto."
+            tomDevolucao="atencao"
           />
           {aberto && !podeAgir && estado.instancia.status === 'emAndamento' && (
             <div style={{ ...ajuda, marginTop: '6px' }}>Você vê o andamento. Só quem responde a etapa atual age nela.</div>
@@ -685,7 +691,10 @@ const HomologacaoFornecedorView: React.FC<{
   usuarioNome: string;
   aoAlterar: (aviso?: string) => Promise<void>;
   irParaDocumentos?: () => void;
-}> = ({ servico, motor, fornecedor, situacao, aConferir, administra, usuarioNome, aoAlterar, irParaDocumentos }) => {
+  // Abre o "Abrir ciclo" já com este motivo (reativação / revisão periódica).
+  motivoAbrir?: string;
+  aoUsarMotivoAbrir?: () => void;
+}> = ({ servico, motor, fornecedor, situacao, aConferir, administra, usuarioNome, aoAlterar, irParaDocumentos, motivoAbrir, aoUsarMotivoAbrir }) => {
 
   const [ciclos, setCiclos] = React.useState<ICicloHomologacao[] | undefined>(undefined);
   const [disponivel, setDisponivel] = React.useState(true);
@@ -713,6 +722,16 @@ const HomologacaoFornecedorView: React.FC<{
     carregar().catch(() => undefined);
   }, [carregar]);
 
+  // Atalho (reativação / revisão periódica): abre o diálogo uma vez.
+  React.useEffect(() => {
+    if (!motivoAbrir || !ciclos || !administra) { return; }
+    if (!cicloAberto(ciclos) && recebeEnvios(fornecedor)) { setAbrindo(true); }
+    if (aoUsarMotivoAbrir) { aoUsarMotivoAbrir(); }
+  }, [motivoAbrir, ciclos, administra]);
+  // Guarda o motivo do atalho até o diálogo abrir (a prop é limpa logo em seguida).
+  const motivoDoAtalho = React.useRef('');
+  if (motivoAbrir) { motivoDoAtalho.current = motivoAbrir; }
+
   const depoisDeAlterar = async (aviso?: string): Promise<void> => {
     await carregar();
     await aoAlterar(aviso);
@@ -733,7 +752,7 @@ const HomologacaoFornecedorView: React.FC<{
   const aberto = cicloAberto(ciclos);
   const ciclo = ciclos.filter(c => c.id === selecionado)[0];
   const legadoConcluido = ciclos.length === 0 && resultadoConclusivo(fornecedor.resultadoHomologacao);
-  const motivoSugerido = ciclos.length > 0
+  const motivoSugerido = motivoDoAtalho.current ? motivoDoAtalho.current : ciclos.length > 0
     ? 'Renovação da homologação'
     : (MOTIVOS_CICLO.indexOf(fornecedor.tipoSolicitacao) >= 0 ? fornecedor.tipoSolicitacao : 'Cadastro inicial');
 
@@ -764,7 +783,9 @@ const HomologacaoFornecedorView: React.FC<{
           </button>
         )}
         {administra && !aberto && (
-          <button type="button" style={botao('principal')} onClick={() => setAbrindo(true)}>Abrir ciclo</button>
+          <button type="button" style={botao('principal', !recebeEnvios(fornecedor))} disabled={!recebeEnvios(fornecedor)}
+            title={recebeEnvios(fornecedor) ? undefined : MOTIVO_SEM_ENVIO}
+            onClick={() => setAbrindo(true)}>Abrir ciclo</button>
         )}
       </div>
 
@@ -795,7 +816,7 @@ const HomologacaoFornecedorView: React.FC<{
       {abrindo && (
         <AbrirCicloModal
           motivoSugerido={motivoSugerido}
-          fechar={() => setAbrindo(false)}
+          fechar={() => { motivoDoAtalho.current = ''; setAbrindo(false); }}
           confirmar={async motivo => {
             const id = await servico.iniciarCiclo(fornecedor, ciclos, motivo, usuarioNome);
             // Aberto pelo botão: o fluxo começa já, e a 1ª etapa notifica
@@ -810,6 +831,7 @@ const HomologacaoFornecedorView: React.FC<{
                 }
               }
             }
+            motivoDoAtalho.current = '';
             setAbrindo(false);
             setSelecionado(id);
             await depoisDeAlterar(aviso);

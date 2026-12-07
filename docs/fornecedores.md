@@ -191,6 +191,7 @@ campo. Sem o token, as certidões aparecem como "Não configurada" e o resto fun
 | `cnd_estadual` | CND Estadual | configurável por UF (`rotasEstaduais`) |
 | `cnd_municipal` | CND Municipal | configurável por município (`rotasMunicipais`) |
 | `ceat` | CEAT — ações trabalhistas (TRT da sede) | por UF ou cidade (`rotasTrt`); padrão `RS` → `tribunal/trt4/ceat` |
+| `cnj_improbidade` | Improbidade administrativa (CNJ), só por CNPJ | `cnj/improbidade` (`rotaCnjImprobidade`) |
 
 - Certidão **regular** (negativa ou positiva com efeito de negativa) entra sozinha
   em **Documentos**, no tipo ligado à certidão (Tipos de documento › *Consulta
@@ -631,27 +632,92 @@ A conexão do Outlook do fluxo 2 é a da caixa de Suprimentos (ou de quem tiver
 acesso a ela). **Próxima etapa (C):** a IA lê cada arquivo recebido e já sugere o
 tipo, a emissão e a validade no "Conferir" (a analista só confirma).
 
-## 9. Assinatura da ficha e do Código de Conduta (Clicksign) — bloqueado pelo token
+## 9. Ficha assinada no Clicksign
 
-O portal já tem a integração Clicksign via Power Automate (`docs/assinatura-digital.md`,
-tabela `dgt_assinatura`); o **token da Clicksign fica só no Power Automate**.
+A pergunta de aceite das declarações **saiu do Forms**: a ficha (todas as respostas e
+as declarações do item 8) passa a ser **assinada no Clicksign** pelo representante
+legal do fornecedor e por Suprimentos.
 
-Desenho (a executar quando o token entrar no fluxo de assinatura):
+**No portal / plugin (pronto):**
 
-- **Um envelope só** por fornecedor/ciclo, com dois documentos: a **ficha
-  consolidada** (PDF gerado a partir do cadastro) e o **Código de Conduta da DGT**
-  (documento oficial já pronto, guardado no SharePoint de Suprimentos — o fluxo
-  anexa a versão vigente).
-- Signatário: representante legal informado na ficha (item 8); cópia para
-  Suprimentos.
-- O envelope é aberto com o card em **Em análise** ou **Aguardando Jurídico**
-  (ação manual nesta fase). O fluxo grava o andamento em
-  `dgt_fornecedor.dgt_assinaturastatus` ("Enviado", "Assinado", "Recusado") e o id
-  em `dgt_assinaturaid`. Assinado → o fluxo registra os dois PDFs em Documentos
-  (tipo "Ficha de Cadastro SUP-CPL-01 assinada" e um tipo "Código de Conduta
-  assinado", a criar).
-- O card mostra "Ficha e Código de Conduta assinados (Clicksign)" no andamento;
-  hoje aparece "integração aguardando o token".
+- `receberFicha` **sem** o campo `declaracoesAceitas`: a ficha entra normalmente e as
+  declarações ficam **"Aguardando assinatura"**. Fichas antigas, **com** o campo,
+  seguem como antes ("aceitas no formulário"). Uma ficha nova do mesmo fornecedor
+  volta a "Aguardando assinatura" (os dados mudaram).
+- Ação **`receberFichaAssinada`** (plugin `ConsultarFornecedorPlugin`), chamada pelo
+  fluxo do webhook **depois de salvar o PDF** na pasta do fornecedor:
+
+  ```json
+  { "acao": "receberFichaAssinada", "protocolo": "FORN-2026-0001",
+    "envelopeId": "<uuid do envelope>", "assinadoEm": "2026-12-08T14:30:00Z",
+    "arquivo": { "nome": "Ficha_FORN-2026-0001.pdf", "url": "https://dgtnh.sharepoint.com/..." } }
+  ```
+
+  Localiza o fornecedor pelo protocolo (mesma regra de `localizarProtocolo`), cria o
+  documento **Vigente** "Ficha cadastral assinada (SUP-CPL-01)" (sem validade, não
+  passa pelo "A conferir", responsável "Clicksign (automático)"), marca as declarações
+  como assinadas (data, envelope e documento no JSON `dgt_declaracoes`) e registra
+  **"Ficha assinada no Clicksign"** no histórico (protocolo e data; sem e-mail e sem
+  CPF). O **mesmo envelope** (ou o mesmo arquivo) não duplica: responde
+  `{ "ok": true, "duplicado": true }`. Protocolo inexistente → erro com o motivo.
+  Resposta: `{ "ok": true, "fornecedorId": "...", "documentoId": "...", "duplicado": false }`.
+  O tipo do documento é o que existir ("Ficha cadastral assinada (SUP-CPL-01)" ou o
+  antigo "Ficha de Cadastro SUP-CPL-01 assinada"); sem nenhum, o plugin cria.
+- Aba **Ficha › item 8**: "Assinadas em dd/mm/aaaa (Clicksign)" com link para a ficha
+  assinada, ou "Aguardando assinatura". O relatório de homologação cita a situação.
+- **Pré-requisito:** no ciclo **"Cadastro inicial"**, Suprimentos **não consegue enviar
+  ao Jurídico** sem a ficha assinada (a ação "Enviar ao Jurídico" devolve o motivo).
+  Outros motivos de ciclo não bloqueiam.
+- Integrações: registro **CLICKSIGN** (`https://app.clicksign.com/api/v3`, "Assinatura
+  da ficha de fornecedores"), sem segredo — rode
+  `scripts/dataverse/criar-integracoes-configuracao.ps1` e salve o token na tela
+  **Integrações**.
+
+**Com você (Power Automate, fora do repo):**
+
+1. **Fluxo 1:** tirar a pergunta de aceite do Forms; gerar o documento do modelo com
+   todas as respostas e as declarações e enviar o envelope ao representante e a
+   Suprimentos (protocolo no nome do arquivo e nos metadados do envelope).
+2. **Webhook do Clicksign** (envelope finalizado): salvar o PDF assinado na pasta do
+   fornecedor (`localizarProtocolo` devolve a `pasta`) e chamar `receberFichaAssinada`.
+3. O **Fluxo 2b** (retorno por e-mail) deixa de tratar a ficha: o webhook registra.
+
+## 9b. Pedidos da apresentação (diretoria e Jurídico)
+
+- **Suspenso ou Inativo não recebe envios:** "Solicitar documentos" e "Abrir ciclo"
+  ficam bloqueados (botão desativado e serviço recusa); o plugin recusa a consulta
+  manual (Receita, sanções, certidões) e os lotes de sanções e de certidões deixam de
+  fora Suspenso (além de Descredenciado e Reprovado). O fluxo D3 (vencimentos) já
+  filtra `dgt_ativo eq true and status Homologado/Em homologação`. **Reativar** (sair
+  de Suspenso/inativo) **sugere** abrir um ciclo "Atualização periódica" — não abre
+  sozinho.
+- **Revisão periódica da base:** Visão geral (indicador "Revisão da base" e lista) e
+  Pendências mostram **"Revisão vencida"** e **"Revisão em até 30 dias"** dos
+  homologados ativos, pela validade do cadastro, com o atalho **"Abrir ciclo de
+  atualização periódica"**. Sem validade informada na aprovação pelo fluxo, vale
+  **6 meses** a partir da conclusão (`VALIDADE_PADRAO_CADASTRO_MESES` em
+  `services/fornecedores/regrasCadastro.ts`).
+- **Poderes de quem assina:** na consulta CNPJ, o plugin compara o representante legal
+  da ficha com os nomes do QSA do CNPJá (sem acento, sem diferença de maiúsculas,
+  espaços padronizados) e grava **só o resultado** em `dgt_representanteqsa`
+  ("Consta", "Não consta", "Sem QSA") — os nomes do QSA não são gravados. "Não
+  consta" → alerta na aba Ficha (**"Representante não consta no QSA: exigir
+  procuração"**) e o tipo **"Procuração / instrumento de poderes"** passa a ser
+  obrigatório para o fornecedor. Quem confere a procuração (Suprimentos ou Jurídico):
+  a decidir.
+- **"Devolver a Suprimentos"** aparece em âmbar (não vermelho). A cor é do componente
+  `pages/Orcamento/PainelFluxoOrcamento.tsx` (opção `tomDevolucao`, padrão vermelho nos
+  outros módulos); o motor (`services/fluxo`) só diz que a ação é de devolução.
+- **Certidão de improbidade (CNJ):** código `cnj_improbidade`, só por CNPJ, rota
+  `cnj/improbidade` (configurável: `rotaCnjImprobidade`; vazio = sem cobertura).
+  Ligue o tipo "Certidão de improbidade administrativa (CNJ)" em **Criar sugestões**.
+  Se a Infosimples não deixar claro o resultado, a consulta fica "Verificar" (abra o
+  comprovante).
+- **Infosimples 611 ("dados incompletos"):** mensagem própria; no **lote**, uma
+  certidão com **2 erros 611 seguidos** não é tentada de novo (o código é cobrado) —
+  confira o cadastro e consulte pelo portal (a consulta manual tenta sempre).
+- **Limite do Portal da Transparência:** já entregue (`transparenciaMaxPorMinuto`, 429
+  encerra a execução) — ver seção 4.
 
 ## 10. E-mails do módulo — fila padrão do portal
 

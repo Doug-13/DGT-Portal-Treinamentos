@@ -8,6 +8,17 @@ começando por "- Novo:", "- Melhoria:" ou "- Correção:". No próximo
 
 ## [Não publicado]
 
+- Novo: Fornecedores — ficha assinada no Clicksign: ação "receberFichaAssinada" no plugin (documento Vigente "Ficha cadastral assinada (SUP-CPL-01)", declarações assinadas, histórico; o mesmo envelope não duplica). Ficha do Forms sem a pergunta de aceite fica "Aguardando assinatura". Aba Ficha mostra "Assinadas em dd/mm/aaaa (Clicksign)" com link; relatório de homologação cita a situação. No ciclo "Cadastro inicial", Suprimentos só envia ao Jurídico com a ficha assinada. Registro CLICKSIGN no script de integrações (sem segredo).
+- Melhoria: Fornecedores — fornecedor Suspenso ou inativo não recebe pedido de documentos, consultas (manuais e nos lotes) nem abertura de ciclo; ao reativar, o portal sugere abrir um ciclo "Atualização periódica".
+- Novo: Fornecedores — revisão periódica da base na Visão geral e em Pendências ("Revisão vencida" e "Revisão em até 30 dias"), com atalho para abrir o ciclo de atualização periódica; validade padrão de 6 meses quando a aprovação não informa.
+- Novo: Fornecedores — representante legal da ficha comparado ao QSA da Receita (só o resultado é gravado): "Não consta" mostra o alerta de procuração e exige o documento "Procuração / instrumento de poderes".
+- Novo: Fornecedores — certidão de improbidade administrativa (CNJ) pela Infosimples, só por CNPJ (rota configurável).
+- Melhoria: Fornecedores — Infosimples 611 com mensagem própria; no lote, a certidão com 2 erros 611 seguidos não é tentada de novo.
+- Melhoria: Fornecedores — botão "Devolver a Suprimentos" em âmbar (não parece reprovação).
+- Script: rodar de novo criar-tabelas-fornecedores.ps1 (coluna dgt_representanteqsa, dgt_declaracoes com 4000 caracteres, tipos "Ficha cadastral assinada (SUP-CPL-01)" e "Procuração / instrumento de poderes") e criar-integracoes-configuracao.ps1 (registro CLICKSIGN); atualizar a DLL do plugin.
+
+- Melhoria: Implantações › Equipes de campo › Programar por período — a distribuição entre os dias passa a ser por atividade, e não por ponto: cada atividade marcada ocupa um lugar ("Atividades por dia"), na ordem da rota e, dentro do ponto, na ordem do cronograma (ex.: 1 ponto com Ajuste e Ativação em 5 dias = Ajuste no 1º dia e Ativação no 2º). A revisão mostra as atividades de cada dia.
+
 - Correção: Implantações › Implantação dos pontos — o menu do ponto (modalidade e responsabilidades), o menu de etapa do ponto e o sinaleiro de risco do cronograma não saem mais da tela nas linhas do fim da lista: abre para cima quando falta espaço e rola por dentro quando é maior que a tela.
 
 - Correção: Implantações › Cronograma — grupo com uma atividade de mesmo nome (atividade-resumo, mostrada como a própria linha do grupo e sem datas editáveis) não fica mais preso abaixo de 100%, "Em andamento" ou "atrasado" com todas as atividades filhas concluídas: a atividade-resumo deixa de entrar no %, status, realizado, atraso e curva do grupo, da etapa, do projeto e da carteira (ex.: 11121, grupo 3.1).

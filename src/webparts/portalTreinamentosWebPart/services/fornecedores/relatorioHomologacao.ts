@@ -20,6 +20,11 @@ import {
 } from './homologacao';
 
 import {
+  exigeProcuracao,
+  situacaoDeclaracoes
+} from './regrasCadastro';
+
+import {
   formatarCnpj
 } from '../../utils/cnpj';
 
@@ -127,6 +132,9 @@ export const montarConteudoRelatorio = (d: IDadosRelatorio): IConteudoRelatorio 
   pares.push(['Protocolo', c.protocolo || f.protocolo || '—']);
   pares.push(['Ciclo', `${c.numero} — ${c.motivo || 'homologação'}`]);
   pares.push(['Aberto em', dataHoraIsoBr(c.criadoEm)]);
+  // Ficha SUP-CPL-01 e declarações (item 8): assinatura no Clicksign.
+  pares.push(['Ficha e declarações (item 8)', situacaoDeclaracoes(f.declaracoes).texto]);
+  if (exigeProcuracao(f)) { pares.push(['Poderes de quem assina', 'Representante não consta no QSA da Receita: procuração exigida']); }
 
   // 2. Checklist do item 9 — SEM a verificação bancária.
   const sugestoes = sugerirVerificacoes(f, d.situacao);

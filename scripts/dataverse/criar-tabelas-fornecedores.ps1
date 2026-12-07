@@ -388,6 +388,23 @@ function Set-TamanhoTexto {
   Invoke-Dv -Metodo 'PUT' -Caminho $caminho -Corpo $atributo | Out-Null
 }
 
+# Mesmo que Set-TamanhoTexto, para texto longo (Memo)
+function Set-TamanhoMemo {
+  param([string] $Tabela, [string] $Coluna, [int] $Tamanho)
+  $caminho = "EntityDefinitions(LogicalName='$Tabela')/Attributes(LogicalName='$Coluna')"
+  if (-not (Test-Existe "$caminho`?`$select=LogicalName")) { return }
+  $atributo = Invoke-Dv -Metodo 'GET' -Caminho "$caminho/Microsoft.Dynamics.CRM.MemoAttributeMetadata"
+  if ([int]$atributo.MaxLength -ge $Tamanho) {
+    Write-Host "  = $Tabela.$Coluna já tem $($atributo.MaxLength) caracteres"
+    return
+  }
+  Write-Host "  ~ $Tabela.$Coluna : $($atributo.MaxLength) -> $Tamanho caracteres" -ForegroundColor Green
+  $atributo.PSObject.Properties.Remove('@odata.context')
+  $atributo | Add-Member -NotePropertyName '@odata.type' -NotePropertyValue 'Microsoft.Dynamics.CRM.MemoAttributeMetadata' -Force
+  $atributo.MaxLength = $Tamanho
+  Invoke-Dv -Metodo 'PUT' -Caminho $caminho -Corpo $atributo | Out-Null
+}
+
 # Perfil de segurança de campo com permissões em colunas protegidas
 function Set-PerfilCampo {
   param([string] $NomePerfil, [string] $Descricao, [string[]] $Colunas, [int] $Atualizar = 4, [string] $Tabela = 'dgt_fornecedor')
@@ -495,6 +512,10 @@ New-TextoLongo  $T 'dgt_Questionario'         'Questionário de integridade (JSO
 New-TextoLongo  $T 'dgt_Certificacoes'        'Certificações' 2000
 New-TextoLongo  $T 'dgt_DetalhamentoPositivas' 'Detalhamento das respostas positivas' 4000
 New-TextoLongo  $T 'dgt_Declaracoes'          'Declarações (JSON)' 1000
+# Assinatura no Clicksign (data, envelope, documento e link) cabe no JSON das declarações.
+Set-TamanhoMemo $T 'dgt_declaracoes' 4000
+# Representante legal da ficha x QSA da Receita: só o resultado (Consta / Não consta / Sem QSA), sem nomes.
+New-Texto       $T 'dgt_RepresentanteQsa'     'Representante legal no QSA (Consta/Não consta/Sem QSA)' 20
 New-Texto       $T 'dgt_ClassificacaoRisco'   'Classificação de risco' 20
 New-Texto       $T 'dgt_ResultadoHomologacao' 'Resultado da homologação' 50
 New-TextoLongo  $T 'dgt_Ressalvas'            'Ressalvas / mitigação / parecer' 4000
@@ -681,6 +702,15 @@ function New-TipoDocumento {
 New-TipoDocumento 'ASO' 'Colaborador' $true $true 365 10 'Atestado de Saúde Ocupacional. Obrigatório para todos os colaboradores.'
 New-TipoDocumento 'NR aplicável' 'Colaborador' $false $true $null 90 'Treinamento na NR que se aplica ao colaborador (informe qual, ex.: NR-10). Prefira cadastrar cada NR como tipo próprio quando for exigida de todos.'
 New-TipoDocumento 'Relatório de homologação' 'Empresa' $false $false $null 105 'PDF final do ciclo de homologação, gerado pelo portal na conclusão.'
+# Ficha assinada no Clicksign (ação receberFichaAssinada). Se o tipo da sugestão antiga já existe, ele é usado.
+$fichaAntiga = Invoke-Dv -Metodo 'GET' -Caminho "dgt_tipodocumentofornecedors?`$select=dgt_name&`$filter=dgt_name eq 'Ficha de Cadastro SUP-CPL-01 assinada'"
+if ($fichaAntiga.value.Count -gt 0) {
+  Write-Host "  = tipo 'Ficha de Cadastro SUP-CPL-01 assinada' já existe (usado pela ficha assinada)"
+} else {
+  New-TipoDocumento 'Ficha cadastral assinada (SUP-CPL-01)' 'Empresa' $false $false $null 100 'Ficha consolidada com as declarações do item 8, assinada no Clicksign pelo representante legal e por Suprimentos. Registrada automaticamente.'
+}
+# Exigido só quando o representante legal da ficha não consta no QSA da Receita.
+New-TipoDocumento 'Procuração / instrumento de poderes' 'Empresa' $false $false $null 19 'Exigida quando o representante legal que assina a ficha não consta no QSA da Receita (sócio ou administrador).'
 
 # ------------------------------------------------------------
 # 8) Perfil de segurança de campo do CNPJ
