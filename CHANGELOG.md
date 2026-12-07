@@ -8,6 +8,10 @@ começando por "- Novo:", "- Melhoria:" ou "- Correção:". No próximo
 
 ## [Não publicado]
 
+## [1.4.36] - 2026-12-07
+
+- Melhoria: ajustes e correções internas.
+
 ## [1.4.35] - 2026-12-07
 
 - Novo: Integrações › cadastro completo — “+ Nova integração” com modelos (Dynamics/Dataverse com Entra ID, API com chave no cabeçalho, só recebimento, ou só endereço e segredo para plugin dedicado); lista com o estado de cada integração (endereço, segredo, entradas e saídas); abas Dados, Segredo, Regras do conector e Monitoramento; editor visual das regras (ambientes e áreas em listas, eventos, de/para e corpo com marcadores) com modo JSON; desativar/reativar sem apagar o histórico; “Verificar configuração” passa a pedir um token ao Entra ID (sem chamar o sistema de fora); as regras são validadas também no servidor e registram quem e quando alterou. Requer a DLL nova (GerenciarIntegracaoPlugin) e rodar de novo scripts/dataverse/criar-integracoes-conector.ps1.

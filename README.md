@@ -877,80 +877,80 @@ Script para gerar uma nova versão e o pacote `.sppkg` em um só passo (ajuste `
 # Atualiza as novidades a partir do CHANGELOG.md.
 # ============================================================
 
-$ErrorActionPreference = 'Stop'
+    $ErrorActionPreference = 'Stop'
 
-$Projeto = 'C:\DGT\DGT-Portal-Treinamentos\portal-treinamentos'
-$Downloads = Join-Path $env:USERPROFILE 'Downloads'
+    $Projeto = 'C:\DGT\DGT-Portal-Treinamentos\portal-treinamentos'
+    $Downloads = Join-Path $env:USERPROFILE 'Downloads'
 
-Set-Location -LiteralPath $Projeto
+    Set-Location -LiteralPath $Projeto
 
-# 1. Verificar o script de geração
-if (-not (Test-Path -LiteralPath '.\Gerar-Versao.ps1')) {
-    throw 'Gerar-Versao.ps1 não encontrado na raiz do projeto.'
-}
-
-# 2. Garantir a pasta de destino
-if (-not (Test-Path -LiteralPath $Downloads)) {
-    New-Item -ItemType Directory -Path $Downloads | Out-Null
-}
-
-# 3. Limpar pastas geradas anteriormente
-$PastasGeradas = @(
-    'lib',
-    'lib-commonjs',
-    'temp',
-    'dist',
-    'release'
-)
-
-foreach ($Pasta in $PastasGeradas) {
-    if (Test-Path -LiteralPath $Pasta) {
-        Remove-Item -LiteralPath $Pasta -Recurse -Force
+    # 1. Verificar o script de geração
+    if (-not (Test-Path -LiteralPath '.\Gerar-Versao.ps1')) {
+        throw 'Gerar-Versao.ps1 não encontrado na raiz do projeto.'
     }
-}
 
-# 4. Remover o pacote anterior
-$Origem = Join-Path $Projeto 'sharepoint\solution\DGT-Portal-Treinamentos.sppkg'
+    # 2. Garantir a pasta de destino
+    if (-not (Test-Path -LiteralPath $Downloads)) {
+        New-Item -ItemType Directory -Path $Downloads | Out-Null
+    }
 
-if (Test-Path -LiteralPath $Origem) {
-    Remove-Item -LiteralPath $Origem -Force
-}
+    # 3. Limpar pastas geradas anteriormente
+    $PastasGeradas = @(
+        'lib',
+        'lib-commonjs',
+        'temp',
+        'dist',
+        'release'
+    )
 
-# 5. Incrementar a versão, atualizar novidades, compilar e empacotar
-# O script também copia o pacote com a versão no nome para Downloads.
-& '.\Gerar-Versao.ps1' `
-    -Tipo patch `
-    -Projeto $Projeto `
-    -Destino $Downloads
+    foreach ($Pasta in $PastasGeradas) {
+        if (Test-Path -LiteralPath $Pasta) {
+            Remove-Item -LiteralPath $Pasta -Recurse -Force
+        }
+    }
 
-if (-not $?) {
-    throw 'Falha ao gerar a nova versão.'
-}
+    # 4. Remover o pacote anterior
+    $Origem = Join-Path $Projeto 'sharepoint\solution\DGT-Portal-Treinamentos.sppkg'
 
-# 6. Conferir o pacote gerado
-$Versao = (
-    Get-Content -LiteralPath '.\package.json' -Raw |
-    ConvertFrom-Json
-).version
+    if (Test-Path -LiteralPath $Origem) {
+        Remove-Item -LiteralPath $Origem -Force
+    }
 
-$PacoteVersionado = Join-Path $Downloads "DGT-Portal-Treinamentos_v$Versao.sppkg"
+    # 5. Incrementar a versão, atualizar novidades, compilar e empacotar
+    # O script também copia o pacote com a versão no nome para Downloads.
+    & '.\Gerar-Versao.ps1' `
+        -Tipo patch `
+        -Projeto $Projeto `
+        -Destino $Downloads
 
-if (
-    -not (Test-Path -LiteralPath $Origem) -or
-    -not (Test-Path -LiteralPath $PacoteVersionado)
-) {
-    throw 'O pacote esperado não foi encontrado após a geração.'
-}
+    if (-not $?) {
+        throw 'Falha ao gerar a nova versão.'
+    }
 
-# 7. Manter também a cópia com o nome fixo usado anteriormente
-$Destino = Join-Path $Downloads 'DGT-Portal-Treinamentos.sppkg'
+    # 6. Conferir o pacote gerado
+    $Versao = (
+        Get-Content -LiteralPath '.\package.json' -Raw |
+        ConvertFrom-Json
+    ).version
 
-Copy-Item -LiteralPath $Origem -Destination $Destino -Force -ErrorAction Stop
+    $PacoteVersionado = Join-Path $Downloads "DGT-Portal-Treinamentos_v$Versao.sppkg"
 
-Write-Host ''
-Write-Host "Versão gerada: $Versao" -ForegroundColor Green
-Write-Host "Pacote com versão: $PacoteVersionado" -ForegroundColor Green
-Write-Host "Pacote com nome fixo: $Destino" -ForegroundColor Green
+    if (
+        -not (Test-Path -LiteralPath $Origem) -or
+        -not (Test-Path -LiteralPath $PacoteVersionado)
+    ) {
+        throw 'O pacote esperado não foi encontrado após a geração.'
+    }
+
+    # 7. Manter também a cópia com o nome fixo usado anteriormente
+    $Destino = Join-Path $Downloads 'DGT-Portal-Treinamentos.sppkg'
+
+    Copy-Item -LiteralPath $Origem -Destination $Destino -Force -ErrorAction Stop
+
+    Write-Host ''
+    Write-Host "Versão gerada: $Versao" -ForegroundColor Green
+    Write-Host "Pacote com versão: $PacoteVersionado" -ForegroundColor Green
+    Write-Host "Pacote com nome fixo: $Destino" -ForegroundColor Green
 ```
 
 ---
