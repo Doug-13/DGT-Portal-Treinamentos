@@ -41,3 +41,6 @@ backup-*/
 src/webparts/portalTreinamentosWebPart/constants/versao.ts
 
 scripts/dataverse/Dataverse_Tabelas*.csv
+
+
+.env

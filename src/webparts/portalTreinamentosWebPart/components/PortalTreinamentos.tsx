@@ -100,6 +100,8 @@ import { TreinamentoDocumentoControleService } from '../services/TreinamentoDocu
 import { CONTROLE_DOCUMENTAL, controleDocumentalHabilitado } from '../constants/controleDocumental';
 import { IAmbiente, IEdicaoAmbiente } from '../models/Ambiente';
 import { AmbienteService, ambienteLiberado, podeCriarAmbiente, registrarAmbientesNoPortal } from '../services/ambientes/AmbienteService';
+import { solicitarAberturaRegistro } from '../services/ambientes/aberturaRegistro';
+import { IntegracaoEntradaService } from '../services/integracoes/IntegracaoEntradaService';
 import { solicitarAberturaProcesso as abrirProcessoNoEditor } from '../services/processos/ProcessoService';
 import AmbienteFormModal from '../pages/Ambientes/AmbienteFormModal';
 import ImportarPacoteModal from '../pages/Processos/ImportarPacoteModal';
@@ -860,6 +862,66 @@ const PortalTreinamentos:
         dataverseService,
         userEmail
       );
+
+    // ==========================================================
+    // INTEGRAÇÕES (conector): link direto e recebimentos
+    // ==========================================================
+    // ?ambiente=<chave>&registro=<id> abre o registro (ex.: botão do
+    // CRM). Os recebimentos pendentes dos ambientes liberados viram
+    // registros enquanto o portal está aberto (a cada 5 minutos).
+    // Ver docs/integracoes-conector.md.
+    // ==========================================================
+
+    const linkDiretoUsado =
+      React.useRef(false);
+
+    React.useEffect(
+      () => {
+        const contexto = autorizacao.contexto;
+        if (linkDiretoUsado.current || !contexto || ambientes.length === 0) {
+          return;
+        }
+        linkDiretoUsado.current = true;
+        const parametros = new URLSearchParams(window.location.search);
+        const chave = (parametros.get('ambiente') || '').trim();
+        const registro = (parametros.get('registro') || '').trim();
+        const ambiente = ambientes.filter(item => item.ativo && item.chave === chave)[0];
+        if (!chave || !ambiente || !ambienteLiberado(contexto, ambiente)) {
+          return;
+        }
+        if (registro) {
+          solicitarAberturaRegistro(chave, registro);
+        }
+        setAmbienteAtualChave(chave);
+        setPaginaAtual('ambiente');
+      },
+      [autorizacao.contexto, ambientes]
+    );
+
+    React.useEffect(
+      () => {
+        const contexto = autorizacao.contexto;
+        if (!contexto || ambientes.length === 0) {
+          return undefined;
+        }
+        const liberados = ambientes.filter(item => item.ativo && ambienteLiberado(contexto, item));
+        const servicoEntradas = new IntegracaoEntradaService(dataverseService);
+        const executar = (): void => {
+          servicoEntradas
+            .processarPendentes(contexto, liberados)
+            .then(resumo => {
+              if (resumo.processados.length > 0) {
+                console.info('[Integrações] Registros recebidos:', resumo.processados.map(item => item.codigo).join(', '));
+              }
+            })
+            .catch(() => undefined);
+        };
+        executar();
+        const intervalo = window.setInterval(executar, 5 * 60 * 1000);
+        return () => window.clearInterval(intervalo);
+      },
+      [autorizacao.contexto, ambientes, dataverseService]
+    );
 
     const conformidade =
       useConformidade(

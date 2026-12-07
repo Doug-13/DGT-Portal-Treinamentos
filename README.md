@@ -413,6 +413,8 @@ Fluxos de aprovação desenhados em BPMN na tela **Processos → Fluxos**, segui
 
 Permitem criar módulos novos (ex.: Licitações, Compras, Jurídico) **sem código novo**. Ver `docs/ambientes.md`.
 
+Registros de ambiente também podem chegar de outros sistemas e avisar outros sistemas, pelo **conector das Integrações** (`dgt_integracaoentrada`; falhas de envio em `dgt_erroautomacao`). Ver `docs/integracoes-conector.md`.
+
 | Tabela | Função | Aplicação no portal |
 |---|---|---|
 | `dgt_ambiente` | Cadastro do ambiente: nome, chave, ícone, ordem, prefixo do código, layout, perfis padrão, biblioteca de anexos e fluxo (`dgt_processo`). | Menu lateral e "+ Adicionar ambiente". Liberado em Usuários e acessos como os demais módulos. |
@@ -590,6 +592,8 @@ Projeto: `server/DGT.Treinamentos.Plugins` (assembly **DGT.Treinamentos.Plugins*
 | `AuditarTreinamentoPlugin` | Create/Update/Delete (Post, **assíncrono**) em 10 tabelas do treinamento | Grava o histórico completo do treinamento em `dgt_auditorianegocio`. |
 | `AtribuirPorAreaPlugin` | `dgt_treinamentoarea` e `dgt_usuarioarea` (Post, **assíncrono**) | Atribui o treinamento a todos os membros da área, inclusive a quem entrar depois. |
 | `AtribuirTrilhaPorAreaPlugin` | `dgt_trilhaarea`, `dgt_usuarioarea`, `dgt_trilhatreinamento`, `dgt_trilha` e `dgt_usuario` (Post, **assíncrono**) | Atribui todos os treinamentos da trilha aos membros das áreas vinculadas (ou a todos, se "Todas as áreas"), inclusive a quem entrar depois e a novos treinamentos incluídos na trilha. |
+| `ProcessarEntradaIntegracaoPlugin` | Custom API `dgt_ProcessarEntradaIntegracao` | Reserva os recebimentos do conector das Integrações para quem tem o ambiente liberado e registra o resultado. Ver `docs/integracoes-conector.md`. |
+| `IntegracaoSaidaPlugin` | `dgt_ambienteregistro`: Update (`dgt_etapaatual`, `dgt_situacao`) (Post, **assíncrono**) | Saídas do conector: avisa o sistema de fora quando o registro começa, muda de etapa, conclui ou é cancelado. |
 
 Todas as Custom APIs recebem `PayloadJson` (texto JSON) e devolvem `ResultadoJson`.
 
@@ -873,80 +877,80 @@ Script para gerar uma nova versão e o pacote `.sppkg` em um só passo (ajuste `
 # Atualiza as novidades a partir do CHANGELOG.md.
 # ============================================================
 
-$ErrorActionPreference = 'Stop'
+    $ErrorActionPreference = 'Stop'
 
-$Projeto = 'C:\DGT\DGT-Portal-Treinamentos\portal-treinamentos'
-$Downloads = Join-Path $env:USERPROFILE 'Downloads'
+    $Projeto = 'C:\DGT\DGT-Portal-Treinamentos\portal-treinamentos'
+    $Downloads = Join-Path $env:USERPROFILE 'Downloads'
 
-Set-Location -LiteralPath $Projeto
+    Set-Location -LiteralPath $Projeto
 
-# 1. Verificar o script de geração
-if (-not (Test-Path -LiteralPath '.\Gerar-Versao.ps1')) {
-    throw 'Gerar-Versao.ps1 não encontrado na raiz do projeto.'
-}
-
-# 2. Garantir a pasta de destino
-if (-not (Test-Path -LiteralPath $Downloads)) {
-    New-Item -ItemType Directory -Path $Downloads | Out-Null
-}
-
-# 3. Limpar pastas geradas anteriormente
-$PastasGeradas = @(
-    'lib',
-    'lib-commonjs',
-    'temp',
-    'dist',
-    'release'
-)
-
-foreach ($Pasta in $PastasGeradas) {
-    if (Test-Path -LiteralPath $Pasta) {
-        Remove-Item -LiteralPath $Pasta -Recurse -Force
+    # 1. Verificar o script de geração
+    if (-not (Test-Path -LiteralPath '.\Gerar-Versao.ps1')) {
+        throw 'Gerar-Versao.ps1 não encontrado na raiz do projeto.'
     }
-}
 
-# 4. Remover o pacote anterior
-$Origem = Join-Path $Projeto 'sharepoint\solution\DGT-Portal-Treinamentos.sppkg'
+    # 2. Garantir a pasta de destino
+    if (-not (Test-Path -LiteralPath $Downloads)) {
+        New-Item -ItemType Directory -Path $Downloads | Out-Null
+    }
 
-if (Test-Path -LiteralPath $Origem) {
-    Remove-Item -LiteralPath $Origem -Force
-}
+    # 3. Limpar pastas geradas anteriormente
+    $PastasGeradas = @(
+        'lib',
+        'lib-commonjs',
+        'temp',
+        'dist',
+        'release'
+    )
 
-# 5. Incrementar a versão, atualizar novidades, compilar e empacotar
-# O script também copia o pacote com a versão no nome para Downloads.
-& '.\Gerar-Versao.ps1' `
-    -Tipo patch `
-    -Projeto $Projeto `
-    -Destino $Downloads
+    foreach ($Pasta in $PastasGeradas) {
+        if (Test-Path -LiteralPath $Pasta) {
+            Remove-Item -LiteralPath $Pasta -Recurse -Force
+        }
+    }
 
-if (-not $?) {
-    throw 'Falha ao gerar a nova versão.'
-}
+    # 4. Remover o pacote anterior
+    $Origem = Join-Path $Projeto 'sharepoint\solution\DGT-Portal-Treinamentos.sppkg'
 
-# 6. Conferir o pacote gerado
-$Versao = (
-    Get-Content -LiteralPath '.\package.json' -Raw |
-    ConvertFrom-Json
-).version
+    if (Test-Path -LiteralPath $Origem) {
+        Remove-Item -LiteralPath $Origem -Force
+    }
 
-$PacoteVersionado = Join-Path $Downloads "DGT-Portal-Treinamentos_v$Versao.sppkg"
+    # 5. Incrementar a versão, atualizar novidades, compilar e empacotar
+    # O script também copia o pacote com a versão no nome para Downloads.
+    & '.\Gerar-Versao.ps1' `
+        -Tipo patch `
+        -Projeto $Projeto `
+        -Destino $Downloads
 
-if (
-    -not (Test-Path -LiteralPath $Origem) -or
-    -not (Test-Path -LiteralPath $PacoteVersionado)
-) {
-    throw 'O pacote esperado não foi encontrado após a geração.'
-}
+    if (-not $?) {
+        throw 'Falha ao gerar a nova versão.'
+    }
 
-# 7. Manter também a cópia com o nome fixo usado anteriormente
-$Destino = Join-Path $Downloads 'DGT-Portal-Treinamentos.sppkg'
+    # 6. Conferir o pacote gerado
+    $Versao = (
+        Get-Content -LiteralPath '.\package.json' -Raw |
+        ConvertFrom-Json
+    ).version
 
-Copy-Item -LiteralPath $Origem -Destination $Destino -Force -ErrorAction Stop
+    $PacoteVersionado = Join-Path $Downloads "DGT-Portal-Treinamentos_v$Versao.sppkg"
 
-Write-Host ''
-Write-Host "Versão gerada: $Versao" -ForegroundColor Green
-Write-Host "Pacote com versão: $PacoteVersionado" -ForegroundColor Green
-Write-Host "Pacote com nome fixo: $Destino" -ForegroundColor Green
+    if (
+        -not (Test-Path -LiteralPath $Origem) -or
+        -not (Test-Path -LiteralPath $PacoteVersionado)
+    ) {
+        throw 'O pacote esperado não foi encontrado após a geração.'
+    }
+
+    # 7. Manter também a cópia com o nome fixo usado anteriormente
+    $Destino = Join-Path $Downloads 'DGT-Portal-Treinamentos.sppkg'
+
+    Copy-Item -LiteralPath $Origem -Destination $Destino -Force -ErrorAction Stop
+
+    Write-Host ''
+    Write-Host "Versão gerada: $Versao" -ForegroundColor Green
+    Write-Host "Pacote com versão: $PacoteVersionado" -ForegroundColor Green
+    Write-Host "Pacote com nome fixo: $Destino" -ForegroundColor Green
 ```
 
 ---
