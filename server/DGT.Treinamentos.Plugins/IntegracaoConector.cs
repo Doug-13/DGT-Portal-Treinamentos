@@ -1,0 +1,356 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Text;
+using System.Text.RegularExpressions;
+
+namespace DGT.Treinamentos.Plugins
+{
+    // ================================================================
+    // CONECTOR DAS INTEGRAÇÕES — regras PURAS (sem Dataverse), testadas
+    // em DGT.Treinamentos.Plugins.Tests (net8).
+    //
+    // Usado por:
+    //   IntegracaoSaidaPlugin              saídas (evento → chamada externa)
+    //   ProcessarEntradaIntegracaoPlugin   entradas (recebimentos)
+    //
+    // Os nomes de eventos e marcadores DEVEM ser iguais aos de
+    //   services/integracoes/conectorIntegracao.ts
+    // ================================================================
+    internal static class IntegracaoConector
+    {
+        internal const string TabelaConfiguracao = "dgt_integracaoconfiguracao";
+        internal const string TabelaEntrada = "dgt_integracaoentrada";
+        // Falhas de envio: tabela que já existe (Erro de Automação).
+        internal const string TabelaErro = "dgt_erroautomacao";
+        internal const string TabelaRegistro = "dgt_ambienteregistro";
+        internal const string TabelaAmbiente = "dgt_ambiente";
+
+        internal const string EventoInicio = "inicio";
+        internal const string EventoEtapa = "etapa";
+        internal const string EventoConcluido = "concluido";
+        internal const string EventoCancelado = "cancelado";
+
+        // Situações do recebimento.
+        internal const string Pendente = "pendente";
+        internal const string Processando = "processando";
+        internal const string Processado = "processado";
+        internal const string Erro = "erro";
+        internal const string Ignorado = "ignorado";
+
+        // Reserva abandonada (navegador fechado no meio): volta para a fila.
+        internal static readonly TimeSpan ReservaExpira = TimeSpan.FromMinutes(15);
+
+        internal const int MaximoTentativas = 5;
+
+        private static readonly Regex Marcador = new Regex(@"\{([^{}]+)\}", RegexOptions.Compiled);
+
+        // Evento de uma alteração do registro (pré → pós). Vazio = nada a enviar.
+        // Conclusão e cancelamento têm prioridade sobre a troca de etapa.
+        internal static string DetectarEvento(string etapaAntes, string etapaDepois, string situacaoAntes, string situacaoDepois)
+        {
+            var sitAntes = (situacaoAntes ?? string.Empty).Trim();
+            var sitDepois = (situacaoDepois ?? string.Empty).Trim();
+            if (!string.Equals(sitAntes, sitDepois, StringComparison.OrdinalIgnoreCase))
+            {
+                if (string.Equals(sitDepois, "concluido", StringComparison.OrdinalIgnoreCase)) { return EventoConcluido; }
+                if (string.Equals(sitDepois, "cancelado", StringComparison.OrdinalIgnoreCase)) { return EventoCancelado; }
+            }
+
+            var antes = (etapaAntes ?? string.Empty).Trim();
+            var depois = (etapaDepois ?? string.Empty).Trim();
+            if (depois.Length == 0 || string.Equals(antes, depois, StringComparison.Ordinal))
+            {
+                return string.Empty;
+            }
+            return antes.Length == 0 ? EventoInicio : EventoEtapa;
+        }
+
+        internal static string RotuloSituacao(string situacao)
+        {
+            switch ((situacao ?? string.Empty).Trim())
+            {
+                case "emAndamento": return "Em andamento";
+                case "concluido": return "Concluído";
+                case "cancelado": return "Cancelado";
+                default: return (situacao ?? string.Empty).Trim();
+            }
+        }
+
+        // Link para abrir o registro no portal (?ambiente=&registro=).
+        internal static string MontarLink(string linkPortal, string ambienteChave, string registroId)
+        {
+            var baseLink = (linkPortal ?? string.Empty).Trim();
+            if (baseLink.Length == 0 || !baseLink.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
+            {
+                return string.Empty;
+            }
+            var separador = baseLink.IndexOf('?') >= 0 ? "&" : "?";
+            return baseLink + separador + "ambiente=" + Uri.EscapeDataString(ambienteChave ?? string.Empty)
+                + "&registro=" + Uri.EscapeDataString((registroId ?? string.Empty).Trim('{', '}').ToLowerInvariant());
+        }
+
+        // Chaves {campo:x} usadas num modelo.
+        internal static IList<string> CamposUsados(string modelo)
+        {
+            var lista = new List<string>();
+            foreach (Match achado in Marcador.Matches(modelo ?? string.Empty))
+            {
+                var nome = achado.Groups[1].Value.Trim();
+                if (nome.StartsWith("campo:", StringComparison.Ordinal))
+                {
+                    lista.Add(nome.Substring(6).Trim());
+                }
+            }
+            return lista;
+        }
+
+        // Troca os marcadores. paraUrl = valores escapados (menos {url}).
+        // Marcador desconhecido fica vazio (a tela já recusa ao salvar).
+        internal static string Substituir(string modelo, IDictionary<string, string> marcadores, IDictionary<string, string> campos, bool paraUrl)
+        {
+            return Marcador.Replace(modelo ?? string.Empty, achado =>
+            {
+                var nome = achado.Groups[1].Value.Trim();
+                string valor;
+                if (nome.StartsWith("campo:", StringComparison.Ordinal))
+                {
+                    var chave = nome.Substring(6).Trim();
+                    valor = campos != null && campos.TryGetValue(chave, out var lido) ? lido ?? string.Empty : string.Empty;
+                }
+                else
+                {
+                    valor = marcadores != null && marcadores.TryGetValue(nome, out var lido) ? lido ?? string.Empty : string.Empty;
+                }
+                if (paraUrl && nome != "url")
+                {
+                    // Chave OData de GUID fica como está; o resto é escapado.
+                    var guidLimpo = valor.Trim('{', '}');
+                    return Guid.TryParse(guidLimpo, out _) ? guidLimpo : Uri.EscapeDataString(valor);
+                }
+                return valor;
+            });
+        }
+
+        // A URL só é chamada se todos os {campo:x} dela estiverem preenchidos
+        // (registro que não veio daquele sistema não dispara a saída).
+        internal static bool UrlCompleta(string modeloUrl, IDictionary<string, string> campos)
+        {
+            return CamposUsados(modeloUrl).All(chave =>
+                campos != null && campos.TryGetValue(chave, out var valor) && !string.IsNullOrWhiteSpace(valor));
+        }
+
+        // Endereço final aceito: https completo, sem parâmetros.
+        internal static string ValidarUrlFinal(string url)
+        {
+            Uri uri;
+            if (!Uri.TryCreate((url ?? string.Empty).Trim(), UriKind.Absolute, out uri) || uri.Scheme != Uri.UriSchemeHttps)
+            {
+                return "Endereço da saída inválido (use https e confira o {url} salvo na integração).";
+            }
+            if (url.IndexOf('?') >= 0 || url.IndexOf('#') >= 0)
+            {
+                return "Endereço da saída não pode ter parâmetros (? ou #).";
+            }
+            return string.Empty;
+        }
+
+        internal static bool ContemEvento(IEnumerable<string> eventos, string evento)
+        {
+            return eventos != null && eventos.Any(item => string.Equals((item ?? string.Empty).Trim(), evento, StringComparison.OrdinalIgnoreCase));
+        }
+
+        // Situação vazia (gravada sem situação pelo sistema de fora) = pendente.
+        internal static bool EstaNaFila(string situacao, DateTime? reservadoEmUtc, DateTime agoraUtc)
+        {
+            var valor = (situacao ?? string.Empty).Trim().ToLowerInvariant();
+            if (valor.Length == 0 || valor == Pendente)
+            {
+                return true;
+            }
+            return valor == Processando && (!reservadoEmUtc.HasValue || agoraUtc - reservadoEmUtc.Value > ReservaExpira);
+        }
+
+        // Corpo do token do Entra ID (client credentials). O segredo só
+        // passa por aqui; nunca vai para log, mensagem ou registro.
+        internal static string CorpoToken(string clientId, string segredo, string recurso)
+        {
+            var escopo = (recurso ?? string.Empty).Trim().TrimEnd('/') + "/.default";
+            var corpo = new StringBuilder();
+            corpo.Append("grant_type=client_credentials");
+            corpo.Append("&client_id=").Append(Uri.EscapeDataString((clientId ?? string.Empty).Trim()));
+            corpo.Append("&client_secret=").Append(Uri.EscapeDataString(segredo ?? string.Empty));
+            corpo.Append("&scope=").Append(Uri.EscapeDataString(escopo));
+            return corpo.ToString();
+        }
+
+        internal static string Truncar(string texto, int maximo)
+        {
+            var valor = texto ?? string.Empty;
+            return valor.Length <= maximo ? valor : valor.Substring(0, maximo - 1) + "…";
+        }
+
+        // Remove qualquer coisa com cara de token antes de gravar detalhe.
+        internal static string SemSegredos(string texto)
+        {
+            var valor = texto ?? string.Empty;
+            valor = Regex.Replace(valor, @"(""(access_token|client_secret|refresh_token)""\s*:\s*)""[^""]*""", "$1\"[removido]\"", RegexOptions.IgnoreCase);
+            valor = Regex.Replace(valor, @"eyJ[A-Za-z0-9_\-]{10,}\.[A-Za-z0-9_\-\.]+", "[token removido]");
+            return valor;
+        }
+
+        // ---------------- Cadastro de integrações ----------------
+
+        private static readonly Regex NomeValido = new Regex(@"^[A-Z0-9][A-Z0-9-]{2,39}$", RegexOptions.Compiled);
+        private static readonly Regex ChaveValida = new Regex(@"^[a-z0-9][a-z0-9-]{1,59}$", RegexOptions.Compiled);
+        private static readonly Regex ChaveSecreta = new Regex(@"(segredo|senha|password|secret|token|api[-_]?key|apikey|chave[-_]?api|cookie)", RegexOptions.IgnoreCase | RegexOptions.Compiled);
+        private static readonly string[] Eventos = { EventoInicio, EventoEtapa, EventoConcluido, EventoCancelado };
+        private static readonly string[] Metodos = { "PATCH", "POST", "PUT" };
+        private static readonly string[] TiposAutenticacao = { "entraId", "cabecalho", "nenhuma" };
+
+        // Nome da integração: MAIÚSCULAS, números e hífen (ex.: CRM-DYNAMICS).
+        internal static string ValidarNome(string nome)
+        {
+            return NomeValido.IsMatch((nome ?? string.Empty).Trim())
+                ? string.Empty
+                : "Nome inválido: use 3 a 40 letras MAIÚSCULAS, números e hífen (ex.: ERP-CIGAM).";
+        }
+
+        // Regras do conector conferidas também no servidor (a tela confere antes,
+        // mas quem grava é esta função). Vazio = sem conector (válido).
+        // Nunca devolve valores: só onde está o problema.
+        internal static IList<string> ValidarRegras(string json)
+        {
+            var problemas = new List<string>();
+            var texto = (json ?? string.Empty).Trim();
+            if (texto.Length == 0)
+            {
+                return problemas;
+            }
+            if (texto.Length > 100000)
+            {
+                problemas.Add("Regras grandes demais (máximo de 100.000 caracteres).");
+                return problemas;
+            }
+
+            Newtonsoft.Json.Linq.JObject raiz;
+            try
+            {
+                raiz = Newtonsoft.Json.Linq.JObject.Parse(texto);
+            }
+            catch (Newtonsoft.Json.JsonException)
+            {
+                problemas.Add("As regras não são um JSON válido.");
+                return problemas;
+            }
+
+            foreach (var propriedade in raiz.Descendants().OfType<Newtonsoft.Json.Linq.JProperty>())
+            {
+                // Chaves do corpo das saídas são nomes de campos do sistema de fora
+                // e podem conter "token" (ex.: dgt_tokenstatus): só os VALORES importam lá.
+                var dentroDoCorpo = propriedade.Ancestors().OfType<Newtonsoft.Json.Linq.JProperty>().Any(pai => pai.Name == "corpo" || pai.Name == "campos");
+                if (!dentroDoCorpo && ChaveSecreta.IsMatch(propriedade.Name))
+                {
+                    problemas.Add("O segredo não vai nas regras (chave \"" + propriedade.Name + "\"). Use Segredo da integração.");
+                }
+                var valor = propriedade.Value as Newtonsoft.Json.Linq.JValue;
+                if (valor != null && valor.Type == Newtonsoft.Json.Linq.JTokenType.String
+                    && Regex.IsMatch((string)valor ?? string.Empty, @"eyJ[A-Za-z0-9_\-]{10,}\."))
+                {
+                    problemas.Add("Há um token colado nas regras (" + propriedade.Path + "). Remova: credenciais ficam só em Segredo da integração.");
+                }
+            }
+
+            var autenticacao = raiz["autenticacao"] as Newtonsoft.Json.Linq.JObject;
+            if (autenticacao != null)
+            {
+                var tipo = ((string)autenticacao["tipo"] ?? "nenhuma").Trim();
+                if (!TiposAutenticacao.Contains(tipo))
+                {
+                    problemas.Add("autenticacao.tipo deve ser entraId, cabecalho ou nenhuma.");
+                }
+                if (tipo == "entraId")
+                {
+                    Guid ignorado;
+                    if (!Guid.TryParse((string)autenticacao["tenantId"] ?? string.Empty, out ignorado)) { problemas.Add("autenticacao.tenantId deve ser um GUID."); }
+                    if (!Guid.TryParse((string)autenticacao["clientId"] ?? string.Empty, out ignorado)) { problemas.Add("autenticacao.clientId deve ser um GUID."); }
+                    if (!((string)autenticacao["recurso"] ?? string.Empty).StartsWith("https://", StringComparison.OrdinalIgnoreCase)) { problemas.Add("autenticacao.recurso deve começar com https://."); }
+                }
+                if (tipo == "cabecalho" && !Regex.IsMatch((string)autenticacao["cabecalho"] ?? string.Empty, @"^[A-Za-z0-9-]{2,60}$"))
+                {
+                    problemas.Add("autenticacao.cabecalho deve ser o nome do cabeçalho (ex.: x-api-key).");
+                }
+            }
+
+            var link = ((string)raiz["linkPortal"] ?? string.Empty).Trim();
+            if (link.Length > 0 && !link.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
+            {
+                problemas.Add("linkPortal deve começar com https://.");
+            }
+
+            ConferirLista(raiz, "entradas", problemas, (item, rotulo) =>
+            {
+                if (((string)item["ambiente"] ?? string.Empty).Trim().Length == 0) { problemas.Add(rotulo + ": informe o ambiente."); }
+                var duplicado = ((string)item["duplicado"] ?? "ignorar").Trim();
+                if (duplicado != "ignorar" && duplicado != "criar") { problemas.Add(rotulo + ": duplicado deve ser ignorar ou criar."); }
+            });
+
+            ConferirLista(raiz, "saidas", problemas, (item, rotulo) =>
+            {
+                if (((string)item["ambiente"] ?? string.Empty).Trim().Length == 0) { problemas.Add(rotulo + ": informe o ambiente."); }
+                var eventos = item["eventos"] as Newtonsoft.Json.Linq.JArray;
+                if (eventos == null || eventos.Count == 0 || eventos.Any(e => !Eventos.Contains(((string)e ?? string.Empty).Trim())))
+                {
+                    problemas.Add(rotulo + ": eventos deve ter inicio, etapa, concluido e/ou cancelado.");
+                }
+                var metodo = ((string)item["metodo"] ?? "PATCH").Trim().ToUpperInvariant();
+                if (!Metodos.Contains(metodo)) { problemas.Add(rotulo + ": método deve ser PATCH, POST ou PUT."); }
+                var url = ((string)item["url"] ?? string.Empty).Trim();
+                if (!(url.StartsWith("https://", StringComparison.OrdinalIgnoreCase) || url.StartsWith("{url}", StringComparison.Ordinal)))
+                {
+                    problemas.Add(rotulo + ": url deve começar com https:// ou {url}.");
+                }
+                if (url.IndexOf('?') >= 0 || url.IndexOf('#') >= 0) { problemas.Add(rotulo + ": url não pode ter parâmetros (? ou #)."); }
+            });
+
+            return problemas.Distinct().ToList();
+        }
+
+        private static void ConferirLista(Newtonsoft.Json.Linq.JObject raiz, string nome, List<string> problemas, Action<Newtonsoft.Json.Linq.JObject, string> conferir)
+        {
+            var token = raiz[nome];
+            if (token == null) { return; }
+            var lista = token as Newtonsoft.Json.Linq.JArray;
+            if (lista == null)
+            {
+                problemas.Add(nome + " deve ser uma lista.");
+                return;
+            }
+            var vistas = new HashSet<string>(StringComparer.Ordinal);
+            for (var i = 0; i < lista.Count; i++)
+            {
+                var item = lista[i] as Newtonsoft.Json.Linq.JObject;
+                var rotulo = nome + "[" + (i + 1) + "]";
+                if (item == null) { problemas.Add(rotulo + " deve ser um objeto."); continue; }
+                var chave = ((string)item["chave"] ?? string.Empty).Trim();
+                if (!ChaveValida.IsMatch(chave)) { problemas.Add(rotulo + ": chave deve ter minúsculas, números e hífen (2 a 60)."); }
+                else if (!vistas.Add(chave)) { problemas.Add(rotulo + ": chave \"" + chave + "\" repetida."); }
+                conferir(item, rotulo);
+            }
+        }
+
+        // Resumo para a lista de integrações: quantas entradas e saídas.
+        internal static int[] Contar(string json)
+        {
+            try
+            {
+                var raiz = Newtonsoft.Json.Linq.JObject.Parse(string.IsNullOrWhiteSpace(json) ? "{}" : json);
+                return new[] { (raiz["entradas"] as Newtonsoft.Json.Linq.JArray)?.Count ?? 0, (raiz["saidas"] as Newtonsoft.Json.Linq.JArray)?.Count ?? 0 };
+            }
+            catch (Newtonsoft.Json.JsonException)
+            {
+                return new[] { 0, 0 };
+            }
+        }
+    }
+}

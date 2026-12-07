@@ -413,6 +413,8 @@ Fluxos de aprovação desenhados em BPMN na tela **Processos → Fluxos**, segui
 
 Permitem criar módulos novos (ex.: Licitações, Compras, Jurídico) **sem código novo**. Ver `docs/ambientes.md`.
 
+Registros de ambiente também podem chegar de outros sistemas e avisar outros sistemas, pelo **conector das Integrações** (`dgt_integracaoentrada`; falhas de envio em `dgt_erroautomacao`). Ver `docs/integracoes-conector.md`.
+
 | Tabela | Função | Aplicação no portal |
 |---|---|---|
 | `dgt_ambiente` | Cadastro do ambiente: nome, chave, ícone, ordem, prefixo do código, layout, perfis padrão, biblioteca de anexos e fluxo (`dgt_processo`). | Menu lateral e "+ Adicionar ambiente". Liberado em Usuários e acessos como os demais módulos. |
@@ -590,6 +592,8 @@ Projeto: `server/DGT.Treinamentos.Plugins` (assembly **DGT.Treinamentos.Plugins*
 | `AuditarTreinamentoPlugin` | Create/Update/Delete (Post, **assíncrono**) em 10 tabelas do treinamento | Grava o histórico completo do treinamento em `dgt_auditorianegocio`. |
 | `AtribuirPorAreaPlugin` | `dgt_treinamentoarea` e `dgt_usuarioarea` (Post, **assíncrono**) | Atribui o treinamento a todos os membros da área, inclusive a quem entrar depois. |
 | `AtribuirTrilhaPorAreaPlugin` | `dgt_trilhaarea`, `dgt_usuarioarea`, `dgt_trilhatreinamento`, `dgt_trilha` e `dgt_usuario` (Post, **assíncrono**) | Atribui todos os treinamentos da trilha aos membros das áreas vinculadas (ou a todos, se "Todas as áreas"), inclusive a quem entrar depois e a novos treinamentos incluídos na trilha. |
+| `ProcessarEntradaIntegracaoPlugin` | Custom API `dgt_ProcessarEntradaIntegracao` | Reserva os recebimentos do conector das Integrações para quem tem o ambiente liberado e registra o resultado. Ver `docs/integracoes-conector.md`. |
+| `IntegracaoSaidaPlugin` | `dgt_ambienteregistro`: Update (`dgt_etapaatual`, `dgt_situacao`) (Post, **assíncrono**) | Saídas do conector: avisa o sistema de fora quando o registro começa, muda de etapa, conclui ou é cancelado. |
 
 Todas as Custom APIs recebem `PayloadJson` (texto JSON) e devolvem `ResultadoJson`.
 
