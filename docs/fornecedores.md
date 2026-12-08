@@ -725,8 +725,9 @@ legal do fornecedor e por Suprimentos.
   ("Consta", "Não consta", "Sem QSA") — os nomes do QSA não são gravados. "Não
   consta" → alerta na aba Ficha (**"Representante não consta no QSA: exigir
   procuração"**) e o tipo **"Procuração / instrumento de poderes"** passa a ser
-  obrigatório para o fornecedor. Quem confere a procuração (Suprimentos ou Jurídico):
-  a decidir.
+  obrigatório para o fornecedor. **Decidido:** a procuração é conferida por
+  **Suprimentos** no **Conferir**, como os demais documentos (o portal exige o
+  documento; a análise dos poderes é de quem confere). Sem etapa extra do Jurídico.
 - **"Devolver a Suprimentos"** aparece em âmbar (não vermelho). A cor é do componente
   `pages/Orcamento/PainelFluxoOrcamento.tsx` (opção `tomDevolucao`, padrão vermelho nos
   outros módulos); o motor (`services/fluxo`) só diz que a ação é de devolução.
