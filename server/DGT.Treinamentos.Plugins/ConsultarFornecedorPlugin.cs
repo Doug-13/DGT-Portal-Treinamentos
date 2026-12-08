@@ -38,8 +38,11 @@ namespace DGT.Treinamentos.Plugins
     //
     //   Certidões (Infosimples) — em "consultas" de "consultar"/"lote":
     //     "cnd_federal" (Receita/PGFN), "fgts" (Caixa/CRF), "cndt" (TST),
-    //     "cnd_estadual", "cnd_municipal", "ceat" (CEAT do TRT da sede)
-    //     ou "certidoes" (todas).
+    //     "cnd_estadual", "cnd_municipal", "ceat" (CEAT do TRT da sede),
+    //     "cnj_improbidade" (improbidade administrativa, CNJ, só por CNPJ)
+    //     ou "certidoes" (todas). Fornecedor Suspenso ou inativo não é
+    //     consultado (nem no lote). No lote, uma certidão com 2 erros 611
+    //     ("dados incompletos", cobrado) seguidos não é tentada de novo.
     //     Cada certidão leva de segundos a ~1 min na fonte; a chamada tem
     //     ~105 s no total (limite do Dataverse). O portal pede UMA por vez;
     //     o que não couber no tempo volta como "pulada".
@@ -64,6 +67,15 @@ namespace DGT.Treinamentos.Plugins
     //       "A conferir" (sem tipo/datas; a analista confere no portal).
     //       Não repete um link já registrado. Devolve
     //       { encontrado, protocolo, fornecedorId, razaoSocial, pasta, registrados, ignorados }.
+    //   { "acao": "receberFichaAssinada", "protocolo": "FORN-2026-0001",
+    //     "envelopeId": "<uuid>", "assinadoEm": "2026-12-08T14:30:00Z",
+    //     "arquivo": { "nome": "Ficha_FORN-2026-0001.pdf", "url": "https://..." } }
+    //       Webhook do Clicksign (Power Automate, depois de salvar o PDF no
+    //       SharePoint): documento Vigente "Ficha cadastral assinada
+    //       (SUP-CPL-01)", declarações assinadas e histórico. Mesmo envelope
+    //       não duplica. Devolve { ok, fornecedorId, documentoId, duplicado }.
+    //   receberFicha sem "declaracoesAceitas" (a pergunta saiu do Forms):
+    //       declarações "Aguardando assinatura".
     //
     // ResultadoJson: ver cada ação (Responder*).
     //
@@ -87,6 +99,7 @@ namespace DGT.Treinamentos.Plugins
     //         "rotasEstaduais":  { "SC": "<rota>?inscricao_estadual={ie}" },
     //         "rotasMunicipais": { "SC/FLORIANOPOLIS": "<rota>" },
     //         "rotasTrt":        { "RS": "tribunal/trt4/ceat" },
+    //         "rotaCnjImprobidade": "cnj/improbidade",   (vazio = sem cobertura)
     //         "areaSuprimentos": "SUY",           (sigla da área da 1ª etapa da homologação)
     //         "linkPortal": "https://..." }       (link no e-mail "Ficha recebida"; opcional)
     //   rotasTrt (CEAT): TRT da sede do fornecedor, por UF ("RS") ou por
@@ -152,7 +165,10 @@ namespace DGT.Treinamentos.Plugins
             new Certidao("cndt", "CNDT", "Certidão Negativa de Débitos Trabalhistas (CNDT)", "tst/cndt"),
             new Certidao("cnd_estadual", "CND_ESTADUAL", "CND Estadual", null),
             new Certidao("cnd_municipal", "CND_MUNICIPAL", "CND Municipal", null),
-            new Certidao("ceat", "CEAT", "CEAT — ações trabalhistas (TRT da sede)", null)
+            new Certidao("ceat", "CEAT", "CEAT — ações trabalhistas (TRT da sede)", null),
+            // Improbidade administrativa (CNJ), só por CNPJ. Rota configurável
+            // ("rotaCnjImprobidade"); padrão cnj/improbidade.
+            new Certidao("cnj_improbidade", "CNJ_IMPROBIDADE", "Certidão de improbidade administrativa (CNJ)", null)
         };
 
         private static readonly Regex Cpf =
@@ -185,6 +201,8 @@ namespace DGT.Treinamentos.Plugins
         {
             ["RS"] = "tribunal/trt4/ceat"
         };
+        // Certidão de improbidade (CNJ): rota da Infosimples, consultada só por CNPJ.
+        private readonly string _rotaCnjImprobidade = "cnj/improbidade";
 
         public ConsultarFornecedorPlugin(string unsecureConfig, string secureConfig)
         {
@@ -226,6 +244,7 @@ namespace DGT.Treinamentos.Plugins
                     LerRotas(config["rotasEstaduais"] as JObject, _rotasEstaduais);
                     LerRotas(config["rotasMunicipais"] as JObject, _rotasMunicipais);
                     LerRotas(config["rotasTrt"] as JObject, _rotasTrt);
+                    if (config["rotaCnjImprobidade"] != null) { _rotaCnjImprobidade = Texto(config["rotaCnjImprobidade"], string.Empty).Trim(); }
                 }
                 catch (JsonException)
                 {
@@ -302,9 +321,13 @@ namespace DGT.Treinamentos.Plugins
                     resultado = ReceberDocumentos(sistema, payload, usuario);
                     break;
 
+                case "receberfichaassinada":
+                    resultado = ReceberFichaAssinada(sistema, payload, usuario);
+                    break;
+
                 default:
                     throw new InvalidPluginExecutionException(
-                        "acao deve ser \"previa\", \"consultar\", \"lote\", \"receberFicha\", \"localizarProtocolo\" ou \"receberDocumentos\".");
+                        "acao deve ser \"previa\", \"consultar\", \"lote\", \"receberFicha\", \"localizarProtocolo\", \"receberDocumentos\" ou \"receberFichaAssinada\".");
             }
 
             context.OutputParameters["ResultadoJson"] = resultado.ToString(Formatting.None);
@@ -361,10 +384,16 @@ namespace DGT.Treinamentos.Plugins
             return resultado;
         }
 
-        private JObject Consultar(IOrganizationService sistema, ITracingService tracing, Guid id, string[] consultas, string usuario, DateTime prazo, LimiteTransparencia limite)
+        private JObject Consultar(IOrganizationService sistema, ITracingService tracing, Guid id, string[] consultas, string usuario, DateTime prazo, LimiteTransparencia limite, bool emLote = false)
         {
             var fornecedor = sistema.Retrieve(TabelaFornecedor, id,
-                new ColumnSet("dgt_cnpj", "dgt_name", "dgt_nomefantasia", "dgt_uf", "dgt_cidade", "dgt_endereco", "dgt_inscricaoestadual", "dgt_inscricaomunicipal"));
+                new ColumnSet("dgt_cnpj", "dgt_name", "dgt_nomefantasia", "dgt_uf", "dgt_cidade", "dgt_endereco", "dgt_inscricaoestadual", "dgt_inscricaomunicipal", "dgt_status", "dgt_ativo"));
+
+            // Suspenso ou inativo não recebe consulta paga (Receita, sanções, certidões).
+            if (fornecedor.GetAttributeValue<bool?>("dgt_ativo") == false || fornecedor.GetAttributeValue<string>("dgt_status") == "Suspenso")
+            {
+                throw new InvalidPluginExecutionException("Fornecedor suspenso ou inativo: reative o cadastro antes de consultar.");
+            }
 
             var cnpj = NormalizarCnpj(fornecedor.GetAttributeValue<string>("dgt_cnpj"));
             if (!CnpjValido(cnpj))
@@ -431,7 +460,7 @@ namespace DGT.Treinamentos.Plugins
                         };
                         continue;
                     }
-                    certidoes[certidao.Codigo] = ExecutarCertidao(sistema, tracing, fornecedor, cnpj, certidao, usuario, prazo);
+                    certidoes[certidao.Codigo] = ExecutarCertidao(sistema, tracing, fornecedor, cnpj, certidao, usuario, prazo, emLote);
                 }
                 resultado["certidoes"] = certidoes;
                 atualizacao["dgt_ultimaconsultacertidoes"] = DateTime.UtcNow;
@@ -459,6 +488,7 @@ namespace DGT.Treinamentos.Plugins
                 TopCount = limite
             };
             consulta.Criteria.AddCondition("dgt_ativo", ConditionOperator.Equal, true);
+            consulta.Criteria.AddCondition("dgt_status", ConditionOperator.NotIn, "Suspenso", "Descredenciado", "Reprovado");
             var filtroData = new FilterExpression(LogicalOperator.Or);
             filtroData.AddCondition(campoData, ConditionOperator.Null);
             filtroData.AddCondition(campoData, ConditionOperator.LessThan, corte);
@@ -600,6 +630,28 @@ namespace DGT.Treinamentos.Plugins
             }
             resumo.AppendLine($"Atividade principal: {(string)dados["cnaePrincipal"]}");
             resumo.AppendLine($"Natureza jurídica: {(string)dados["naturezaJuridica"]} · Porte: {(string)dados["porte"]}");
+
+            // Poderes de quem assina: o representante legal da ficha (item 8) consta
+            // no QSA da Receita? Só o RESULTADO é gravado (dgt_representanteqsa);
+            // os nomes do QSA não são gravados nem vão para o resumo.
+            try
+            {
+                if (ColunaExiste(sistema, TabelaFornecedor, "dgt_representanteqsa"))
+                {
+                    var dec = FichaFornecedorClicksign.LerDeclaracoes(
+                        sistema.Retrieve(TabelaFornecedor, fornecedor.Id, new ColumnSet("dgt_declaracoes")).GetAttributeValue<string>("dgt_declaracoes"));
+                    var representante = dec["representante"]?.Type == JTokenType.String ? (string)dec["representante"] : string.Empty;
+                    var qsa = FichaFornecedorClicksign.RepresentanteNoQsa(representante, FichaFornecedorClicksign.NomesDoQsa(office));
+                    atualizacao["dgt_representanteqsa"] = qsa;
+                    if (qsa == FichaFornecedorClicksign.QsaConsta) { resumo.AppendLine("Representante legal da ficha: consta no QSA da Receita."); }
+                    else if (qsa == FichaFornecedorClicksign.QsaNaoConsta) { resumo.AppendLine("ATENÇÃO: o representante legal da ficha não consta no QSA da Receita: exigir procuração."); }
+                    else if (qsa == FichaFornecedorClicksign.QsaSemDados) { resumo.AppendLine("A Receita não devolveu o QSA: confira os poderes do representante pelo contrato social."); }
+                }
+            }
+            catch (Exception ex)
+            {
+                tracing.Trace("CNPJ: comparação com o QSA não concluída: {0}", ex.Message);
+            }
 
             var ativa = situacao.Equals("Ativa", StringComparison.OrdinalIgnoreCase);
             RegistrarConsulta(sistema, fornecedor.Id, "CNPJ", ativa ? "Ativa" : $"Situação: {situacao}", resumo.ToString(), "CNPJá (Receita Federal)", usuario);
@@ -892,7 +944,7 @@ namespace DGT.Treinamentos.Plugins
                 TopCount = limite
             };
             consulta.Criteria.AddCondition("dgt_ativo", ConditionOperator.Equal, true);
-            consulta.Criteria.AddCondition("dgt_status", ConditionOperator.NotIn, "Descredenciado", "Reprovado");
+            consulta.Criteria.AddCondition("dgt_status", ConditionOperator.NotIn, "Suspenso", "Descredenciado", "Reprovado");
             var filtroVencimento = new FilterExpression(LogicalOperator.Or);
             filtroVencimento.AddCondition("dgt_vencimentocertidoes", ConditionOperator.Null);
             filtroVencimento.AddCondition("dgt_vencimentocertidoes", ConditionOperator.LessEqual, corte);
@@ -941,13 +993,13 @@ namespace DGT.Treinamentos.Plugins
                     }
 
                     processados++;
-                    var r = Consultar(sistema, tracing, id, renovar, usuario, prazo, limiteTransparencia);
+                    var r = Consultar(sistema, tracing, id, renovar, usuario, prazo, limiteTransparencia, true);
                     foreach (var item in ((JObject)r["certidoes"]).Properties().Select(p => (JObject)p.Value))
                     {
                         if ((bool?)item["pulada"] == true) { haMais = true; }
                         else if ((bool?)item["regular"] == true) { regulares++; }
                         else if ((bool?)item["regular"] == false) { irregulares++; }
-                        else if ((bool?)item["ok"] != true && (bool?)item["semCobertura"] != true) { erros++; }
+                        else if ((bool?)item["ok"] != true && (bool?)item["semCobertura"] != true && (bool?)item["parado611"] != true) { erros++; }
                     }
                 }
                 catch (Exception ex)
@@ -967,9 +1019,26 @@ namespace DGT.Treinamentos.Plugins
             };
         }
 
-        private JObject ExecutarCertidao(IOrganizationService sistema, ITracingService tracing, Entity fornecedor, string cnpj, Certidao certidao, string usuario, DateTime prazo)
+        private JObject ExecutarCertidao(IOrganizationService sistema, ITracingService tracing, Entity fornecedor, string cnpj, Certidao certidao, string usuario, DateTime prazo, bool emLote = false)
         {
             const string Fonte = "Infosimples";
+
+            // 611 ("dados incompletos") é cobrado: depois de N seguidos nesta
+            // certidão, o lote não tenta mais (a consulta manual tenta sempre).
+            if (emLote)
+            {
+                var ultimas = new QueryExpression(TabelaConsulta) { ColumnSet = new ColumnSet("dgt_resultado", "dgt_resumo"), TopCount = FichaFornecedorClicksign.Max611Seguidos };
+                ultimas.Criteria.AddCondition("dgt_fornecedor", ConditionOperator.Equal, fornecedor.Id);
+                ultimas.Criteria.AddCondition("dgt_tipo", ConditionOperator.Equal, certidao.Tipo);
+                ultimas.AddOrder("createdon", OrderType.Descending);
+                var historico = sistema.RetrieveMultiple(ultimas).Entities
+                    .Select(e => new KeyValuePair<string, string>(e.GetAttributeValue<string>("dgt_resultado") ?? string.Empty, e.GetAttributeValue<string>("dgt_resumo") ?? string.Empty));
+                if (FichaFornecedorClicksign.Pular611(historico))
+                {
+                    tracing.Trace("{0}: {1} erros 611 seguidos; o lote não tenta de novo.", certidao.Tipo, FichaFornecedorClicksign.Max611Seguidos);
+                    return new JObject { ["ok"] = false, ["parado611"] = true, ["mensagem"] = $"{FichaFornecedorClicksign.Max611Seguidos} erros 611 (dados incompletos) seguidos: o lote não tenta de novo. Confira o cadastro e consulte pelo portal." };
+                }
+            }
 
             if (_chaveInfosimples.Length == 0)
             {
@@ -983,7 +1052,8 @@ namespace DGT.Treinamentos.Plugins
 
             if (string.IsNullOrWhiteSpace(rota))
             {
-                var onde = certidao.Codigo == "cnd_estadual" || certidao.Codigo == "ceat"
+                var onde = certidao.Codigo == "cnj_improbidade" ? "a certidão de improbidade (rotaCnjImprobidade vazia)"
+                    : certidao.Codigo == "cnd_estadual" || certidao.Codigo == "ceat"
                     ? (uf.Length > 0 ? (certidao.Codigo == "ceat" ? $"o TRT da UF {uf}" : $"a UF {uf}") : "fornecedor sem UF no cadastro")
                     : (cidade.Length > 0 ? $"{cidade}/{uf}" : "fornecedor sem cidade no cadastro");
                 var texto = $"Não há rota da Infosimples configurada para {onde}. Emita a certidão no site do órgão e registre em Documentos.";
@@ -1028,6 +1098,10 @@ namespace DGT.Treinamentos.Plugins
                 if (Regex.IsMatch(mensagem, "token|autentic", RegexOptions.IgnoreCase))
                 {
                     mensagem += " (verifique o token na Configuração segura do passo)";
+                }
+                else if (codigo == 611)
+                {
+                    mensagem = FichaFornecedorClicksign.Mensagem611;
                 }
                 else if (CertidoesInfosimples.Transitorio(codigo))
                 {
@@ -1300,6 +1374,7 @@ namespace DGT.Treinamentos.Plugins
         private string RotaDaCertidao(Certidao certidao, string uf, string cidade)
         {
             if (certidao.Rota != null) { return certidao.Rota; }
+            if (certidao.Codigo == "cnj_improbidade") { return _rotaCnjImprobidade; }
             string rota;
             if (certidao.Codigo == "ceat")
             {
@@ -1582,15 +1657,14 @@ namespace DGT.Treinamentos.Plugins
             Preencher(registro, "dgt_certificacoes", Campo(ficha, "certificacoes", 2000));
             Preencher(registro, "dgt_detalhamentopositivas", Campo(ficha, "detalhamentoPositivas", 4000));
 
-            // Item 8 — declarações (a assinatura formal vem pelo Clicksign).
-            var declaracoes = new JObject
-            {
-                ["aceitas"] = Aceite(ficha["declaracoesAceitas"]),
-                ["representante"] = Campo(ficha, "representanteNome", 200),
-                ["cargo"] = Campo(ficha, "representanteCargo", 120),
-                ["local"] = Campo(ficha, "local", 120),
-                ["data"] = DateTime.UtcNow.AddHours(-3).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)
-            };
+            // Item 8 — declarações. A assinatura vem pelo Clicksign (ação
+            // receberFichaAssinada): sem a pergunta de aceite no Forms, ficam
+            // "Aguardando assinatura"; respostas antigas com a pergunta seguem iguais.
+            var declaracoes = FichaFornecedorClicksign.Declaracoes(ficha,
+                Campo(ficha, "representanteNome", 200),
+                Campo(ficha, "representanteCargo", 120),
+                Campo(ficha, "local", 120),
+                DateTime.UtcNow.AddHours(-3));
             registro["dgt_declaracoes"] = declaracoes.ToString(Formatting.None);
 
             Guid id;
@@ -1763,6 +1837,157 @@ namespace DGT.Treinamentos.Plugins
             resposta["registrados"] = novos.Count;
             resposta["ignorados"] = recebidos.Count - novos.Count;
             return resposta;
+        }
+
+        // ------------------------------------------------------------
+        // Ficha assinada no Clicksign (fluxo do webhook, depois de salvar
+        // o PDF na pasta do fornecedor no SharePoint)
+        //   { "acao": "receberFichaAssinada", "protocolo": "FORN-2026-0001",
+        //     "envelopeId": "<uuid>", "assinadoEm": "2026-12-08T14:30:00Z",
+        //     "arquivo": { "nome": "Ficha_FORN-2026-0001.pdf", "url": "https://..." } }
+        // → documento Vigente "Ficha cadastral assinada (SUP-CPL-01)" (sem
+        // validade, não passa por "A conferir"), declarações marcadas como
+        // assinadas e histórico. O mesmo envelope (ou o mesmo arquivo) não
+        // duplica: responde ok com duplicado = true.
+        // ------------------------------------------------------------
+        private static JObject ReceberFichaAssinada(IOrganizationService sistema, JObject payload, string usuario)
+        {
+            var arquivo = payload["arquivo"] as JObject ?? new JObject();
+            var envelopeId = Texto(payload["envelopeId"], string.Empty).Trim();
+            var url = Texto(arquivo["url"], string.Empty).Trim();
+            DateTime assinadoEm;
+            var invalido = FichaFornecedorClicksign.ValidarAssinatura(Texto(payload["protocolo"], string.Empty), envelopeId,
+                Texto(payload["assinadoEm"], string.Empty), url, out assinadoEm);
+            if (invalido.Length > 0)
+            {
+                throw new InvalidPluginExecutionException("receberFichaAssinada: " + invalido);
+            }
+
+            var local = LocalizarProtocolo(sistema, Texto(payload["protocolo"], string.Empty));
+            if ((bool?)local["encontrado"] != true)
+            {
+                throw new InvalidPluginExecutionException(
+                    $"receberFichaAssinada: protocolo \"{(string)local["protocolo"]}\" não encontrado ({(string)local["motivo"]}). Confira o protocolo enviado ao Clicksign.");
+            }
+
+            var fornecedorId = Guid.Parse((string)local["fornecedorId"]);
+            var protocolo = (string)local["protocolo"];
+            var fornecedor = sistema.Retrieve(TabelaFornecedor, fornecedorId, new ColumnSet("dgt_declaracoes"));
+            var declaracoes = FichaFornecedorClicksign.LerDeclaracoes(fornecedor.GetAttributeValue<string>("dgt_declaracoes"));
+
+            if (FichaFornecedorClicksign.EnvelopeJaRecebido(declaracoes, envelopeId))
+            {
+                return new JObject
+                {
+                    ["ok"] = true,
+                    ["fornecedorId"] = fornecedorId.ToString(),
+                    ["documentoId"] = Texto(declaracoes["documentoId"], string.Empty),
+                    ["duplicado"] = true
+                };
+            }
+
+            // Mesmo PDF já registrado (envelope repetido com outro id): reaproveita o documento.
+            var porArquivo = new QueryExpression(TabelaDocumento) { ColumnSet = new ColumnSet(false), TopCount = 1 };
+            porArquivo.Criteria.AddCondition("dgt_fornecedor", ConditionOperator.Equal, fornecedorId);
+            porArquivo.Criteria.AddCondition("dgt_arquivourl", ConditionOperator.Equal, Limitar(url, 2000));
+            var existente = sistema.RetrieveMultiple(porArquivo).Entities.FirstOrDefault();
+
+            var brasilia = assinadoEm.AddHours(-3);
+            var duplicado = existente != null;
+            Guid documentoId;
+            if (duplicado)
+            {
+                documentoId = existente.Id;
+            }
+            else
+            {
+                var tipoId = TipoFichaAssinada(sistema);
+                var anteriores = new List<Entity>();
+                if (tipoId.HasValue)
+                {
+                    var consulta = new QueryExpression(TabelaDocumento) { ColumnSet = new ColumnSet(false) };
+                    consulta.Criteria.AddCondition("dgt_fornecedor", ConditionOperator.Equal, fornecedorId);
+                    consulta.Criteria.AddCondition("dgt_tipodocumento", ConditionOperator.Equal, tipoId.Value);
+                    consulta.Criteria.AddCondition("dgt_situacao", ConditionOperator.Equal, "Vigente");
+                    anteriores = sistema.RetrieveMultiple(consulta).Entities.ToList();
+                }
+
+                var nome = Mascarar(Texto(arquivo["nome"], $"Ficha {protocolo} assinada.pdf"));
+                var documento = new Entity(TabelaDocumento);
+                documento["dgt_name"] = Limitar(FichaFornecedorClicksign.TipoFichaAssinada, 200);
+                documento["dgt_fornecedor"] = new EntityReference(TabelaFornecedor, fornecedorId);
+                if (tipoId.HasValue) { documento["dgt_tipodocumento"] = new EntityReference(TabelaTipo, tipoId.Value); }
+                documento["dgt_dataemissao"] = DateTime.SpecifyKind(brasilia.Date, DateTimeKind.Unspecified);
+                documento["dgt_arquivourl"] = Limitar(url, 2000);
+                documento["dgt_arquivonome"] = Limitar(nome, 255);
+                documento["dgt_observacoes"] = Limitar(
+                    $"Ficha SUP-CPL-01 e declarações (item 8) assinadas no Clicksign em {brasilia:dd/MM/yyyy HH:mm} (protocolo {protocolo}, envelope {envelopeId}).", 4000);
+                documento["dgt_situacao"] = "Vigente";
+                documento["dgt_responsavelnome"] = FichaFornecedorClicksign.ResponsavelAutomatico;
+                documentoId = sistema.Create(documento);
+
+                foreach (var anterior in anteriores)
+                {
+                    sistema.Update(new Entity(TabelaDocumento, anterior.Id) { ["dgt_situacao"] = "Substituído" });
+                }
+            }
+
+            var marcadas = FichaFornecedorClicksign.MarcarAssinadas(declaracoes, envelopeId, assinadoEm, documentoId.ToString(), Limitar(url, 2000));
+            try
+            {
+                sistema.Update(new Entity(TabelaFornecedor, fornecedorId) { ["dgt_declaracoes"] = marcadas.ToString(Formatting.None) });
+            }
+            catch (Exception)
+            {
+                // Coluna ainda com 1000 caracteres (script não rodado de novo): sem o link,
+                // que continua no documento.
+                marcadas["documentoUrl"] = string.Empty;
+                sistema.Update(new Entity(TabelaFornecedor, fornecedorId) { ["dgt_declaracoes"] = marcadas.ToString(Formatting.None) });
+            }
+
+            if (!duplicado)
+            {
+                RegistrarHistorico(sistema, fornecedorId, "Ficha assinada no Clicksign",
+                    $"Protocolo {protocolo}: ficha e declarações (item 8) assinadas em {brasilia:dd/MM/yyyy HH:mm}. Documento \"{FichaFornecedorClicksign.TipoFichaAssinada}\" registrado.",
+                    usuario);
+            }
+
+            return new JObject
+            {
+                ["ok"] = true,
+                ["fornecedorId"] = fornecedorId.ToString(),
+                ["documentoId"] = documentoId.ToString(),
+                ["duplicado"] = duplicado
+            };
+        }
+
+        // Tipo do documento da ficha assinada: o que já existir (nome atual ou
+        // o da sugestão antiga); sem nenhum, cria (sem validade, Interno).
+        private static Guid? TipoFichaAssinada(IOrganizationService sistema)
+        {
+            try
+            {
+                var consulta = new QueryExpression(TabelaTipo) { ColumnSet = new ColumnSet(false), TopCount = 1 };
+                consulta.Criteria.AddCondition("dgt_name", ConditionOperator.In, FichaFornecedorClicksign.NomesTipoFichaAssinada.Cast<object>().ToArray());
+                var tipo = sistema.RetrieveMultiple(consulta).Entities.FirstOrDefault();
+                if (tipo != null) { return tipo.Id; }
+
+                var novo = new Entity(TabelaTipo);
+                novo["dgt_name"] = FichaFornecedorClicksign.TipoFichaAssinada;
+                novo["dgt_descricao"] = "Ficha consolidada com as declarações do item 8, assinada no Clicksign pelo representante legal e por Suprimentos. Registrada automaticamente.";
+                novo["dgt_obrigatorio"] = false;
+                novo["dgt_exigevalidade"] = false;
+                novo["dgt_visibilidade"] = "Interno";
+                novo["dgt_ordem"] = 100;
+                novo["dgt_ativo"] = true;
+                if (ColunaExiste(sistema, TabelaTipo, "dgt_aplicaa")) { novo["dgt_aplicaa"] = "Empresa"; }
+                return sistema.Create(novo);
+            }
+            catch (Exception)
+            {
+                // Sem o tipo o documento entra pelo nome, sem ligação.
+                return null;
+            }
         }
 
         // Homologação: a ficha que chega abre um ciclo novo na coluna
@@ -2022,13 +2247,7 @@ namespace DGT.Treinamentos.Plugins
             return v.Length == 0 ? string.Empty : "Não se aplica / Não sei";
         }
 
-        private static bool Aceite(JToken token)
-        {
-            if (token == null) { return false; }
-            if (token.Type == JTokenType.Boolean) { return (bool)token; }
-            var v = SemAcento(Texto(token, string.Empty)).ToUpperInvariant();
-            return v.StartsWith("SIM", StringComparison.Ordinal) || v.StartsWith("DECLARO", StringComparison.Ordinal) || v.StartsWith("ACEIT", StringComparison.Ordinal) || v == "TRUE";
-        }
+        private static bool Aceite(JToken token) => FichaFornecedorClicksign.Aceite(token);
 
         private static void RegistrarHistorico(IOrganizationService sistema, Guid fornecedorId, string acao, string descricao, string usuario)
         {

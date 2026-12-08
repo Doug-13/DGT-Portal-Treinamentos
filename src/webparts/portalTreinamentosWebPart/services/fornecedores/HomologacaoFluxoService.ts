@@ -73,6 +73,10 @@ import {
   validarConclusao
 } from './homologacao';
 
+import {
+  bloqueioEnvioJuridico
+} from './regrasCadastro';
+
 // ============================================================
 // FORNECEDORES — HOMOLOGAÇÃO NO MOTOR DE FLUXOS (processo SUP-HOM)
 //
@@ -562,6 +566,13 @@ export class HomologacaoFluxoService {
     const elemento = obterElementoAtual(antes.definicao, antes.instancia);
     const acao = elemento ? elemento.acoes.filter(item => item.chave === acaoChave)[0] : undefined;
     const resultadoFinal = acao ? resultadoPelaAcao(acao.resultado) : '';
+
+    // Cadastro inicial: Suprimentos só envia ao Jurídico com a ficha
+    // assinada no Clicksign (pré-requisito decidido com Suprimentos).
+    const bloqueio = bloqueioEnvioJuridico(fornecedor, ciclo, elemento ? elemento.id : '', acao ? acao.resultado : '');
+    if (bloqueio) {
+      return { ok: false, erros: [bloqueio], avisos: [] };
+    }
 
     // Decisão do Jurídico: confere ANTES de mexer no fluxo se o ciclo
     // pode ser concluído (risco, validade, ressalvas).

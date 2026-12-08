@@ -38,6 +38,14 @@ import {
 } from '../../services/fornecedores/homologacao';
 
 import {
+  ALERTA_PROCURACAO,
+  exigeProcuracao,
+  MOTIVO_SEM_ENVIO,
+  recebeEnvios,
+  situacaoDeclaracoes
+} from '../../services/fornecedores/regrasCadastro';
+
+import {
   formatarCnpj,
   normalizarCnpj
 } from '../../utils/cnpj';
@@ -584,8 +592,20 @@ const FichaFornecedorView: React.FC<{
       {administra && (
         <div style={{ display: 'flex', gap: '8px', justifyContent: 'flex-end', flexWrap: 'wrap', marginBottom: '10px' }}>
           <button type="button" style={botao('secundario')} onClick={() => setEditar('dados')}>Editar dados da ficha</button>
-          <button type="button" style={botao('principal')} onClick={() => setEditar('pedido')}>Solicitar documentos</button>
+          <button type="button" style={botao('principal', !recebeEnvios(f))} disabled={!recebeEnvios(f)}
+            title={recebeEnvios(f) ? undefined : MOTIVO_SEM_ENVIO}
+            onClick={() => setEditar('pedido')}>Solicitar documentos</button>
         </div>
+      )}
+      {administra && !recebeEnvios(f) && (
+        <Aviso tipo="info">Fornecedor {f.ativo === false ? 'inativo' : 'suspenso'}: não recebe pedido de documentos, consultas nem abertura de ciclo até ser reativado.</Aviso>
+      )}
+
+      {exigeProcuracao(f) && (
+        <Aviso tipo="alerta">
+          {ALERTA_PROCURACAO}. O representante legal informado na ficha não aparece como sócio ou administrador no QSA da Receita
+          (consulta CNPJ). A pendência &quot;Procuração / instrumento de poderes&quot; entra nos documentos do fornecedor.
+        </Aviso>
       )}
 
       {!f.fichaRecebidaEm && (
@@ -741,10 +761,22 @@ const FichaFornecedorView: React.FC<{
           ? <div style={ajuda}>Ainda não recebidas.</div>
           : (
             <>
-              <div style={{ marginBottom: '6px' }}>
-                {f.declaracoes.aceitas ? <Selo tom="ciano">✓ declarações aceitas no formulário</Selo> : <Selo tom="indigo">! declarações não aceitas</Selo>}
-                {' '}
-                <Selo tom={f.assinaturaStatus ? 'azul' : 'cinza'}>{f.assinaturaStatus || 'assinatura (Clicksign): aguardando integração'}</Selo>
+              <div style={{ marginBottom: '6px', display: 'flex', gap: '8px', flexWrap: 'wrap', alignItems: 'center' }}>
+                {(() => {
+                  const sd = situacaoDeclaracoes(f.declaracoes);
+                  const tom = sd.estado === 'assinadas' ? 'ciano' : sd.estado === 'formulario' ? 'azul' : 'indigo';
+                  return (
+                    <>
+                      <Selo tom={tom}>{sd.estado === 'assinadas' ? `✓ ${sd.texto}` : sd.estado === 'formulario' ? sd.texto : `! ${sd.texto}`}</Selo>
+                      {sd.estado === 'assinadas' && sd.documentoUrl && (
+                        <a href={sd.documentoUrl} target="_blank" rel="noopener noreferrer" style={{ color: COR.azul, fontSize: '13px' }}>abrir a ficha assinada</a>
+                      )}
+                      {sd.estado === 'aguardando' && (
+                        <span style={{ fontSize: '12.5px', color: COR.texto2 }}>o Clicksign envia a ficha ao representante e a Suprimentos; ao assinar, o documento entra sozinho</span>
+                      )}
+                    </>
+                  );
+                })()}
               </div>
               <Linha titulo="Representante legal">{[f.declaracoes.representante, f.declaracoes.cargo].filter(Boolean).join(' — ')}</Linha>
               <Linha titulo="Local / data">{[f.declaracoes.local, f.declaracoes.data ? dataBr(f.declaracoes.data) : ''].filter(Boolean).join(' — ')}</Linha>

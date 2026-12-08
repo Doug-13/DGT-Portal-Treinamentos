@@ -703,6 +703,96 @@ export class SharePointDocumentoService {
   // existir um arquivo com o mesmo nome, o SharePoint recusa).
   // ==========================================================
 
+  // ==========================================================
+  // Move um arquivo que está DENTRO da raiz deste serviço para as
+  // pastas informadas (criadas se faltarem), com o mesmo nome. Usado
+  // pelos Fornecedores: a versão anterior vai para "Docs antigos".
+  // Arquivo fora da raiz (link externo, outro site) não é movido:
+  // devolve undefined. Mesmo nome no destino: substitui (flags=1).
+  // ==========================================================
+
+  public async moverArquivoParaPasta(
+    arquivoUrl: string,
+    pastas: string[]
+  ): Promise<IUploadDocumentoResultado | undefined> {
+
+    let origem = (arquivoUrl || '').trim();
+
+    if (/^https?:\/\//i.test(origem)) {
+      const host = this.siteUrl.split('/sites/')[0].toLowerCase();
+      if (origem.toLowerCase().indexOf(host + '/') !== 0) {
+        return undefined;
+      }
+      try {
+        origem = decodeURIComponent(origem.substring(host.length).split('?')[0]);
+      } catch {
+        return undefined;
+      }
+    }
+
+    const root =
+      await this.obterRootFolder();
+
+    if (!origem || origem.toLowerCase().indexOf(`${root.toLowerCase()}/`) !== 0) {
+      return undefined;
+    }
+
+    let pastaAtual =
+      root;
+
+    for (const pasta of pastas) {
+
+      const segmento =
+        limparSegmento(pasta);
+
+      if (!segmento) {
+        continue;
+      }
+
+      pastaAtual =
+        `${pastaAtual}/${segmento}`;
+
+      await this.garantirPasta(
+        pastaAtual
+      );
+    }
+
+    const nome =
+      origem.substring(origem.lastIndexOf('/') + 1);
+
+    const destino =
+      `${pastaAtual}/${nome}`;
+
+    if (destino.toLowerCase() === origem.toLowerCase()) {
+      return undefined;
+    }
+
+    const response: SPHttpClientResponse =
+      await this.client.post(
+        `${this.siteUrl}/_api/web/GetFileByServerRelativePath(decodedurl='${escaparOData(origem)}')` +
+        `/MoveTo(newurl='${escaparOData(destino)}',flags=1)`,
+        SPHttpClient.configurations.v1,
+        {
+          headers: {
+            Accept: 'application/json;odata=nometadata'
+          }
+        }
+      );
+
+    if (!response.ok) {
+      throw new Error(
+        `Não foi possível mover o arquivo no SharePoint. ${response.status}. ${await response.text()}`
+      );
+    }
+
+    return {
+      arquivoUrl: `${this.siteUrl.split('/sites/')[0]}${encodeURI(destino)}`,
+      serverRelativeUrl: destino,
+      nomeArquivo: nome,
+      biblioteca: this.biblioteca
+    };
+  }
+
   public async enviarArquivoEmPasta(
     pastas: string[],
     nomeArquivo: string,

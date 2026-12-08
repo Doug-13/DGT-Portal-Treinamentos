@@ -20,7 +20,7 @@
     • TIPOS DE DOCUMENTO (configuração) — só com -IncluirTiposDocumento;
     • processo/fluxo SUP-HOM, áreas, usuários e dados de outros módulos;
     • arquivos no SharePoint (apague à mão as subpastas em
-      Suprimentos › 03. CONTRATOS › Contratos › Contratos Fornecedores);
+      Gestão de Fornecedores › Documentos Compartilhados › Fornecedores);
     • fila de e-mails dgt_implemail — só com -IncluirEmails, e apenas as
       linhas com remetente "fornecedores".
 
@@ -284,4 +284,4 @@ if ($falhas.Count -gt 0) {
 }
 
 Write-Host ''
-Write-Host 'Falta à mão: apagar as pastas dos fornecedores de teste no SharePoint (Suprimentos › 03. CONTRATOS › Contratos › Contratos Fornecedores).' -ForegroundColor Cyan
+Write-Host 'Falta à mão: apagar as pastas dos fornecedores de teste no SharePoint (site Gestão de Fornecedores › Documentos Compartilhados › Fornecedores).' -ForegroundColor Cyan

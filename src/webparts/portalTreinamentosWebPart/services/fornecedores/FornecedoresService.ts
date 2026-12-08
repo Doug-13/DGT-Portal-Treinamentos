@@ -103,6 +103,11 @@ import {
 } from '../../utils/modulosPortal';
 
 import {
+  MOTIVO_SEM_ENVIO,
+  recebeEnvios
+} from './regrasCadastro';
+
+import {
   REMETENTE_FORNECEDORES,
   TIPO_EMAIL_PEDIDO_DOCUMENTOS,
   assuntoPedidoDocumentos,
@@ -130,14 +135,21 @@ import {
 //   • Toda alteração gera uma linha em dgt_fornecedorhistorico.
 // ============================================================
 
-// Onde os documentos anexados ficam: site de Suprimentos, pasta
-// "Contratos Fornecedores" (já existente; o portal só cria, dentro dela,
-// a subpasta de cada fornecedor). Quem anexa precisa de Editar nessa
-// pasta — o envio usa a permissão da própria pessoa.
+// Onde os documentos anexados ficam: site próprio da Gestão de
+// Fornecedores (acesso restrito), biblioteca "Documentos Compartilhados".
+// Hierarquia (as pastas que faltarem são criadas, com a permissão de quem anexa):
+//   Fornecedores/
+//     <Razão social (código)>/        arquivos atuais do fornecedor
+//       Colaboradores/<Nome (código)>/  documentos do colaborador
+//                                       (+ Docs antigos/ do colaborador)
+//       Homologação/  ·  Contratos/
+//       Docs antigos/                 versões substituídas (o portal move)
 export const CONFIG_DOCUMENTOS_FORNECEDORES = {
-  siteUrl: 'https://dgtnh.sharepoint.com/sites/Suprimentos',
-  biblioteca: 'Documentos (Suprimentos)',
-  pasta: '/sites/Suprimentos/Shared Documents/General/03. CONTRATOS/Contratos/Contratos Fornecedores'
+  siteUrl: 'https://dgtnh.sharepoint.com/sites/DGT-GestaodeFornecedores',
+  biblioteca: 'Documentos Compartilhados',
+  pasta: '/sites/DGT-GestaodeFornecedores/Documentos Compartilhados',
+  subpasta: 'Fornecedores',
+  docsAntigos: 'Docs antigos'
 };
 
 const guid = (valor: unknown): string =>
@@ -223,7 +235,7 @@ const lerJson = <T>(valor: string): T | undefined => {
 const resultadoCertidoesValido = (valor: string): ResultadoCertidoes =>
   (['Regular', 'Com pendência', 'Verificar'].indexOf(valor) >= 0 ? valor : 'Não consultado') as ResultadoCertidoes;
 
-const CODIGOS_CERTIDAO: CodigoCertidao[] = ['cnd_federal', 'fgts', 'cndt', 'cnd_estadual', 'cnd_municipal', 'ceat'];
+const CODIGOS_CERTIDAO: CodigoCertidao[] = ['cnd_federal', 'fgts', 'cndt', 'cnd_estadual', 'cnd_municipal', 'ceat', 'cnj_improbidade'];
 
 const COLUNAS_CICLO =
   'dgt_fornecedorhomologacaoid,_dgt_fornecedor_value,dgt_numero,dgt_motivo,dgt_etapa,dgt_etapadesde,dgt_concluidoem,dgt_protocolo,' +
@@ -379,7 +391,8 @@ export class FornecedoresService {
 
     try {
       registros = await Promise.all([
-        this.dataverse.listarRegistros(TABELAS_FORN.fornecedor, `$select=${COLUNAS_FORNECEDOR}`),
+        this.dataverse.listarRegistros(TABELAS_FORN.fornecedor,
+          `$select=${COLUNAS_FORNECEDOR}${(await this.temColunaQsa()) ? ',dgt_representanteqsa' : ''}`),
         this.listarTipos(),
         this.dataverse.listarRegistros(TABELAS_FORN.documento,
           '$select=dgt_fornecedordocumentoid,dgt_name,_dgt_fornecedor_value,_dgt_tipodocumento_value,dgt_dataemissao,' +
@@ -440,6 +453,21 @@ export class FornecedoresService {
       }
     }
     return this.colunaAplicaA;
+  }
+
+  // dgt_representanteqsa (script de fornecedores atualizado)? Sem ela, a
+  // leitura segue sem o resultado do QSA.
+  private colunaQsa: boolean | undefined;
+  private async temColunaQsa(): Promise<boolean> {
+    if (this.colunaQsa === undefined) {
+      try {
+        await this.dataverse.listarRegistros(TABELAS_FORN.fornecedor, '$select=dgt_representanteqsa&$top=1');
+        this.colunaQsa = true;
+      } catch {
+        this.colunaQsa = false;
+      }
+    }
+    return this.colunaQsa;
   }
 
   private async temColunaTipoDocColaborador(): Promise<boolean> {
@@ -640,6 +668,8 @@ export class FornecedoresService {
       const vazia: IDeclaracoesFicha = { aceitas: false, representante: '', cargo: '', local: '', data: '' };
       const antes = { ...vazia, ...(decAntiga || {}) };
       const limpa: IDeclaracoesFicha = {
+        // mantém o que o plugin gravou (situação, assinatura no Clicksign)
+        ...antes,
         aceitas: !!decNova.aceitas,
         representante: limitar(decNova.representante, 200),
         cargo: limitar(decNova.cargo, 120),
@@ -791,6 +821,9 @@ export class FornecedoresService {
     observacao: string,
     usuarioNome: string
   ): Promise<void> {
+    if (!recebeEnvios(fornecedor)) {
+      throw new Error(MOTIVO_SEM_ENVIO);
+    }
     const para = destinatarioPedido(fornecedor);
     const lista = documentos.map(d => limitar(d, 200)).filter(Boolean);
     const validacao = validarPedidoDocumentos(fornecedor, lista);
@@ -883,6 +916,9 @@ export class FornecedoresService {
   ): Promise<string> {
     if (ciclos.some(c => !c.concluidoEm)) {
       throw new Error('Este fornecedor já tem um ciclo de homologação em aberto.');
+    }
+    if (!recebeEnvios(fornecedor)) {
+      throw new Error(MOTIVO_SEM_ENVIO);
     }
     if (!motivo.trim()) {
       throw new Error('Escolha o motivo do ciclo.');
@@ -1311,6 +1347,9 @@ export class FornecedoresService {
     for (const anterior of anteriores) {
       await this.dataverse.atualizarRegistro(TABELAS_FORN.colaboradorDocumento, anterior.id, { dgt_situacao: 'Substituído' });
     }
+    await this.moverParaDocsAntigos(anteriores,
+      [this.pastaFornecedor(fornecedor), 'Colaboradores', `${limitar(colaborador.nome, 80)} (${colaborador.id.substring(0, 8)})`],
+      TABELAS_FORN.colaboradorDocumento);
 
     await this.registrarHistorico(fornecedor.id, anteriores.length > 0 ? 'Colaborador: documento renovado' : 'Colaborador: documento registrado',
       `${colaborador.nome} — ${rotulo}: emissão ${dados.emissao}${dados.vencimento ? `, validade ${dados.vencimento}` : ', sem validade'}.`, usuarioNome);
@@ -1369,10 +1408,12 @@ export class FornecedoresService {
       dgt_responsavelnome: limitar(usuarioNome, 200)
     });
 
-    // A versão anterior do mesmo tipo fica no histórico como Substituída.
+    // A versão anterior do mesmo tipo fica no histórico como Substituída
+    // (e o arquivo vai para Docs antigos).
     for (const anterior of vigentesDoTipo) {
       await this.dataverse.atualizarRegistro(TABELAS_FORN.documento, anterior.id, { dgt_situacao: 'Substituído' });
     }
+    await this.moverParaDocsAntigos(vigentesDoTipo, [this.pastaFornecedor(fornecedor)], TABELAS_FORN.documento);
 
     await this.registrarHistorico(
       fornecedor.id,
@@ -1424,9 +1465,11 @@ export class FornecedoresService {
       dgt_responsavelnome: limitar(usuarioNome, 200)
     });
 
-    for (const anterior of vigentesDoTipo.filter(d => d.id !== recebido.id)) {
+    const substituidos = vigentesDoTipo.filter(d => d.id !== recebido.id);
+    for (const anterior of substituidos) {
       await this.dataverse.atualizarRegistro(TABELAS_FORN.documento, anterior.id, { dgt_situacao: 'Substituído' });
     }
+    await this.moverParaDocsAntigos(substituidos, [this.pastaFornecedor(fornecedor)], TABELAS_FORN.documento);
 
     await this.registrarHistorico(
       fornecedor.id,
@@ -1772,21 +1815,50 @@ export class FornecedoresService {
     return `${limitar(fornecedor.razaoSocial, 80)} (${fornecedor.id.substring(0, 8)})`;
   }
 
-  // Envia ao SharePoint de Suprimentos (permissão de quem anexa).
+  // Versões substituídas: o arquivo vai para "Docs antigos" (na pasta do
+  // fornecedor ou na do colaborador) e o registro passa a apontar para lá.
+  // Link externo (Infosimples, outro site) fica onde está. Falha ao mover
+  // não impede o registro do documento novo.
+  private async moverParaDocsAntigos(
+    antigos: Array<{ id: string; arquivoUrl: string }>,
+    pastas: string[],
+    tabela: string
+  ): Promise<void> {
+    if (!this.envio) {
+      return;
+    }
+    for (const a of antigos) {
+      if (!a.arquivoUrl) {
+        continue;
+      }
+      try {
+        const movido = await this.envio.moverArquivoParaPasta(a.arquivoUrl,
+          [CONFIG_DOCUMENTOS_FORNECEDORES.subpasta, ...pastas, CONFIG_DOCUMENTOS_FORNECEDORES.docsAntigos]);
+        if (movido) {
+          await this.dataverse.atualizarRegistro(tabela, a.id, { dgt_arquivourl: limitar(movido.arquivoUrl, 2000) });
+        }
+      } catch (erro) {
+        // eslint-disable-next-line no-console
+        console.warn('Fornecedores: arquivo antigo não movido para Docs antigos:', erro);
+      }
+    }
+  }
+
+  // Envia ao site Gestão de Fornecedores (permissão de quem anexa).
   private async enviarArquivo(pastas: string[], nomeSemExtensao: string, arquivo: File): Promise<{ url: string; nome: string }> {
     if (!this.envio) {
       throw new Error('O envio de arquivos não está disponível nesta página. Informe o link do arquivo.');
     }
     const extensao = /\.[^.]+$/.exec(arquivo.name);
     try {
-      const enviado = await this.envio.enviarArquivoEmPasta(pastas, `${nomeSemExtensao}${extensao ? extensao[0] : ''}`, arquivo);
+      const enviado = await this.envio.enviarArquivoEmPasta([CONFIG_DOCUMENTOS_FORNECEDORES.subpasta, ...pastas], `${nomeSemExtensao}${extensao ? extensao[0] : ''}`, arquivo);
       return { url: enviado.arquivoUrl, nome: enviado.nomeArquivo };
     } catch (erro) {
       const m = erro instanceof Error ? erro.message : String(erro);
       throw new Error(
         /\b(401|403|404)\b/.test(m)
-          ? 'Não foi possível gravar na pasta "Contratos Fornecedores" do site de Suprimentos ' +
-            '(sem permissão de edição ou pasta inexistente). Peça acesso a Suprimentos ou informe o link do arquivo.'
+          ? 'Não foi possível gravar no site Gestão de Fornecedores (pasta Fornecedores) — sem permissão de edição ' +
+            'ou biblioteca inexistente. Peça acesso ao site ou informe o link do arquivo.'
           : m);
     }
   }
@@ -1874,7 +1946,8 @@ export class FornecedoresService {
       ultimaConsultaCertidoes: texto(r, 'dgt_ultimaconsultacertidoes'),
       resultadoCertidoes: resultadoCertidoesValido(texto(r, 'dgt_resultadocertidoes')),
       vencimentoCertidoes: soData(texto(r, 'dgt_vencimentocertidoes')),
-      assinaturaStatus: texto(r, 'dgt_assinaturastatus')
+      assinaturaStatus: texto(r, 'dgt_assinaturastatus'),
+      representanteQsa: texto(r, 'dgt_representanteqsa')
     };
   }
 

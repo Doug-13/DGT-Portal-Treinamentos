@@ -56,6 +56,7 @@ import PendenciasHomologacaoView from './PendenciasHomologacaoView';
 import ContratosFornecedorView from './ContratosFornecedorView';
 import { IContextoFluxoHomologacao } from './HomologacaoFornecedorView';
 import TiposDocumentoView from './TiposDocumentoView';
+import RevisaoPeriodicaPainel, { fornecedoresEmRevisao } from './RevisaoPeriodicaPainel';
 import AcessosFornecedoresView from './AcessosFornecedoresView';
 
 // ============================================================
@@ -121,7 +122,8 @@ const VisaoGeral: React.FC<{
   administra: boolean;
   abrir: (id: string, secao?: Secao) => void;
   irParaTipos: () => void;
-}> = ({ itens, semTipos, administra, abrir, irParaTipos }) => {
+  abrirCicloPeriodico: (id: string) => void;
+}> = ({ itens, semTipos, administra, abrir, irParaTipos, abrirCicloPeriodico }) => {
 
   const ativos = itens.filter(i => i.fornecedor.ativo);
   const homologados = ativos.filter(i => i.fornecedor.status === 'Homologado').length;
@@ -156,6 +158,11 @@ const VisaoGeral: React.FC<{
         <Indicador titulo="Com pendência documental" valor={comPendencia.length} detalhe="faltando, vencido ou vencendo em até 30 dias" destaque />
         <Indicador titulo="Com sanção vigente" valor={comSancao.length} detalhe="CEIS, CNEP ou CEPIM na última consulta" destaque />
         <Indicador titulo="Documentos a conferir" valor={totalAConferir} detalhe="recebidos por e-mail, aguardando tipo e datas" destaque={totalAConferir > 0} />
+        {(() => {
+          const rev = fornecedoresEmRevisao(itens.map(i => i.fornecedor));
+          const venc = rev.filter(r => r.vencida).length;
+          return <Indicador titulo="Revisão da base" valor={rev.length} detalhe={`${venc} vencida(s) · ${rev.length - venc} em até 30 dias`} destaque={venc > 0} />;
+        })()}
       </div>
 
       <div style={{ fontSize: '15px', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '.02em', margin: '6px 0 10px' }}>O que precisa de atenção</div>
@@ -196,6 +203,13 @@ const VisaoGeral: React.FC<{
             </table>
           </div>
         )}
+
+      <RevisaoPeriodicaPainel
+        fornecedores={itens.map(i => i.fornecedor)}
+        administra={administra}
+        abrirCiclo={abrirCicloPeriodico}
+        ocultarVazio
+      />
     </div>
   );
 };
@@ -213,6 +227,7 @@ const FornecedoresPage: React.FC<IFornecedoresPageProps> = ({ dataverseService, 
   const [aba, setAba] = React.useState<AbaFornecedores>('visao');
   const [aberto, setAberto] = React.useState<string | undefined>(undefined);
   const [secaoInicial, setSecaoInicial] = React.useState<Secao | undefined>(undefined);
+  const [cicloPeriodico, setCicloPeriodico] = React.useState(false);
   const [qtdPendencias, setQtdPendencias] = React.useState<number | undefined>(undefined);
 
   // Motor de fluxos da homologação (precisa do usuário logado).
@@ -281,7 +296,8 @@ const FornecedoresPage: React.FC<IFornecedoresPageProps> = ({ dataverseService, 
     }));
   }, [dados]);
 
-  const abrirFornecedor = (id: string, secao?: Secao): void => {
+  const abrirFornecedor = (id: string, secao?: Secao, abrirCicloPeriodico: boolean = false): void => {
+    setCicloPeriodico(abrirCicloPeriodico);
     setSecaoInicial(secao);
     setAberto(id);
     setAba('lista');
@@ -336,7 +352,8 @@ const FornecedoresPage: React.FC<IFornecedoresPageProps> = ({ dataverseService, 
         <div style={{ opacity: carregando ? 0.6 : 1, transition: 'opacity .2s' }}>
 
           {aba === 'visao' && (
-            <VisaoGeral itens={comSituacao} semTipos={dados.tipos.length === 0} administra={administra} abrir={abrirFornecedor} irParaTipos={() => setAba('tipos')} />
+            <VisaoGeral itens={comSituacao} semTipos={dados.tipos.length === 0} administra={administra} abrir={abrirFornecedor} irParaTipos={() => setAba('tipos')}
+              abrirCicloPeriodico={id => abrirFornecedor(id, 'homologacao', true)} />
           )}
 
           {aba === 'lista' && !fornecedorAberto && (
@@ -360,6 +377,7 @@ const FornecedoresPage: React.FC<IFornecedoresPageProps> = ({ dataverseService, 
               nivelColaboradores={nivelColaboradores}
               usuarioNome={usuarioNome}
               secaoInicial={secaoInicial}
+              abrirCicloPeriodico={cicloPeriodico}
               motor={motor}
               voltar={() => setAberto(undefined)}
               aoAlterar={async aviso => { await carregar(); if (aviso) { avisar(aviso); } }}
@@ -384,6 +402,7 @@ const FornecedoresPage: React.FC<IFornecedoresPageProps> = ({ dataverseService, 
                   fornecedores={dados.fornecedores}
                   administra={administra}
                   abrir={id => abrirFornecedor(id, 'homologacao')}
+                  abrirCicloPeriodico={id => abrirFornecedor(id, 'homologacao', true)}
                   aoContar={setQtdPendencias}
                 />
               )

@@ -4170,6 +4170,58 @@ table.crono tr.proj .tg {
   margin: 2px 0 0;
   white-space: pre-wrap;
 }
+/* assistente: alterações propostas (Confirmar / Cancelar) */
+.iaprops {
+  margin: 8px 0 6px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  overflow: hidden;
+}
+.iaprh {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+  padding: 6px 10px;
+  font-size: 12.5px;
+  font-weight: 700;
+  background: color-mix(in srgb, var(--scrum) 10%, var(--surface));
+}
+.iaprh small {
+  font-weight: 500;
+  color: var(--muted);
+  flex: 1;
+}
+.iaprop {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+  padding: 8px 10px;
+  border-top: 1px solid var(--line);
+  font-size: 13px;
+}
+.iaprop p {
+  margin: 0;
+  flex: 1 1 220px;
+}
+.iaprop .iapb {
+  display: flex;
+  gap: 6px;
+}
+.iaprop .iapst {
+  font-size: 12.5px;
+  font-weight: 600;
+}
+.iaprop.s-feito .iapst {
+  color: var(--ok);
+}
+.iaprop.s-erro .iapst {
+  color: var(--alert);
+}
+.iaprop.s-cancelada {
+  opacity: 0.6;
+}
 .iamsg.err {
   border-color: var(--alert);
   color: var(--alert);

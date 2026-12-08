@@ -22,6 +22,8 @@ import {
   quemResponde
 } from './HomologacaoFornecedorView';
 
+import RevisaoPeriodicaPainel from './RevisaoPeriodicaPainel';
+
 import {
   Aviso,
   COR,
@@ -61,7 +63,9 @@ const PendenciasHomologacaoView: React.FC<{
   administra: boolean;
   abrir: (fornecedorId: string) => void;
   aoContar?: (quantidade: number) => void;
-}> = ({ servico, fluxo, contexto, fornecedores, administra, abrir, aoContar }) => {
+  // Revisão periódica: abre o fornecedor com o ciclo "Atualização periódica".
+  abrirCicloPeriodico?: (fornecedorId: string) => void;
+}> = ({ servico, fluxo, contexto, fornecedores, administra, abrir, aoContar, abrirCicloPeriodico }) => {
 
   const [pendencias, setPendencias] = React.useState<IPendenciaHomologacao[] | undefined>(undefined);
   const [disponibilidade, setDisponibilidade] = React.useState<IDisponibilidadeHomologacao | undefined>(undefined);
@@ -144,6 +148,12 @@ const PendenciasHomologacaoView: React.FC<{
           </table>
         </div>
       )}
+
+      <RevisaoPeriodicaPainel
+        fornecedores={fornecedores}
+        administra={administra}
+        abrirCiclo={id => (abrirCicloPeriodico ? abrirCicloPeriodico(id) : abrir(id))}
+      />
     </div>
   );
 };

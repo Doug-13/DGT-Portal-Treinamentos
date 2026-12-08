@@ -12,6 +12,10 @@ import {
 } from './AssistenteImplantacoes';
 
 import {
+  IPropostaAcao
+} from './acoesAssistente';
+
+import {
   ISessaoPainel,
   podeNoPainel
 } from './permissoesImplantacoes';
@@ -88,6 +92,27 @@ export const criarPonteApi = (
     consulta: string
   ): Promise<Resultado> => {
 
+    // Alteração proposta pela IA e CONFIRMADA na tela (Projetos › Editar).
+    if (caminho === 'api/assistente/executar') {
+
+      if (!podeNoPainel(sessao.perms, 'assistente')) {
+        return { status: 403, corpo: { erro: 'Seu perfil no portal não inclui o Assistente IA.' } };
+      }
+
+      const proposta = corpo.proposta as unknown as IPropostaAcao;
+
+      if (!proposta || typeof proposta !== 'object' || !proposta.tipo) {
+        return { status: 400, corpo: { erro: 'Proposta inválida.' } };
+      }
+
+      try {
+        const r = await assistente.executarProposta(proposta, podeNoPainel(sessao.perms, 'projetos', 'editar'));
+        return { status: r.ok ? 200 : 409, corpo: r.ok ? { ok: true, mensagem: r.mensagem } : { erro: r.mensagem } };
+      } catch (erro) {
+        return { status: 502, corpo: { erro: mensagemErro(erro) } };
+      }
+    }
+
     if (caminho === 'api/assistente') {
 
       if (!podeNoPainel(sessao.perms, 'assistente')) {
@@ -101,8 +126,8 @@ export const criarPonteApi = (
       }
 
       try {
-        const texto = await assistente.responder(corpo as unknown as IPedidoAssistente);
-        return { status: 200, corpo: { texto } };
+        const r = await assistente.responderCompleto(corpo as unknown as IPedidoAssistente);
+        return { status: 200, corpo: { texto: r.texto, propostas: r.propostas } };
       } catch (erro) {
 
         const detalhe = mensagemErro(erro);

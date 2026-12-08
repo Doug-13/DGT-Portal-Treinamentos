@@ -22,6 +22,10 @@ import {
   normalizarCnpj
 } from '../../utils/cnpj';
 
+import {
+  validadePadraoCadastro
+} from './regrasCadastro';
+
 // ============================================================
 // FORNECEDORES — HOMOLOGAÇÃO (item 9 da Ficha SUP-CPL-01)
 //
@@ -179,7 +183,9 @@ export const dadosConclusaoPeloFluxo = (
     classificacaoRisco: riscoValido(v[CAMPOS_FLUXO_HOMOLOGACAO.classificacaoRisco] || '') || ciclo.classificacaoRisco,
     resultadoHomologacao: resultado,
     ressalvas: parecer || (comentario || '').trim() || ciclo.ressalvas,
-    validadeCadastro: (v[CAMPOS_FLUXO_HOMOLOGACAO.validadeCadastro] || '').substring(0, 10) || ciclo.validadeCadastro,
+    // sem validade informada: padrão de 6 meses (VALIDADE_PADRAO_CADASTRO_MESES)
+    validadeCadastro: (v[CAMPOS_FLUXO_HOMOLOGACAO.validadeCadastro] || '').substring(0, 10) || ciclo.validadeCadastro ||
+      (resultado === 'Aprovado' || resultado === 'Aprovado com ressalvas' ? validadePadraoCadastro() : ''),
     verificacoes: { ...(ciclo.verificacoes || {}) },
     responsavelSuprimentos: ciclo.responsavelSuprimentos,
     responsavelCompliance: ciclo.responsavelCompliance,

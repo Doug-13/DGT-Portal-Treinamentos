@@ -1,4 +1,9 @@
 import {
+  ehTipoProcuracao,
+  exigeProcuracao
+} from './regrasCadastro';
+
+import {
   IDocumentoFornecedor,
   IFornecedor,
   ITipoDocumentoFornecedor
@@ -116,8 +121,10 @@ export const calcularSituacao = (
     .sort((a, b) => a.ordem - b.ordem || a.nome.localeCompare(b.nome, 'pt-BR'))
     .map(tipo => {
       const documento = vigentes[tipo.id];
+      // Procuração: obrigatória só quando o representante da ficha não consta no QSA.
+      const obrigatorio = tipo.obrigatorio || (exigeProcuracao(fornecedor) && ehTipoProcuracao(tipo));
       if (!documento) {
-        return { tipo, estado: tipo.obrigatorio ? 'Faltando' : 'OK' } as IItemSituacao;
+        return { tipo, estado: obrigatorio ? 'Faltando' : 'OK' } as IItemSituacao;
       }
       if (!tipo.exigeValidade && !documento.vencimento) {
         return { tipo, documento, estado: 'Sem validade' } as IItemSituacao;

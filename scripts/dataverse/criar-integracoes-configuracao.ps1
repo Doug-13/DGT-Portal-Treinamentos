@@ -374,6 +374,23 @@ else {
   } | Out-Null
 }
 
+# Registro CLICKSIGN (assinatura da ficha de fornecedores). Sem segredo:
+# o token é salvo depois pela tela Integrações (dgt_GerenciarIntegracao).
+Write-Host "`n3b) Registro CLICKSIGN" -ForegroundColor Cyan
+$existente = Invoke-Dv -Metodo 'GET' -Caminho "$($conjunto)?`$select=dgt_integracaoconfiguracaoid&`$filter=dgt_name eq 'CLICKSIGN'"
+if ($existente.value.Count -gt 0) {
+  Write-Host "  = registro CLICKSIGN já existe (mantido)"
+}
+else {
+  Write-Host "  + criando registro CLICKSIGN" -ForegroundColor Green
+  Invoke-Dv -Metodo 'POST' -Caminho $conjunto -Corpo @{
+    dgt_name      = 'CLICKSIGN'
+    dgt_descricao = 'Assinatura da ficha de fornecedores'
+    dgt_url       = 'https://app.clicksign.com/api/v3'
+    dgt_ambiente  = 'Produção'
+  } | Out-Null
+}
+
 # ------------------------------------------------------------
 # 4) Custom API dgt_GerenciarIntegracao
 # ------------------------------------------------------------

@@ -123,6 +123,10 @@ export interface IPainelFluxoOrcamentoProps {
   acoesOcultas?: string[];
   // Texto no lugar das ações ocultas (ex.: onde concluir a etapa).
   observacaoAcoesOcultas?: string;
+  // Cor dos botões de devolução (ex.: "Devolver a Suprimentos"). Padrão
+  // vermelho; Fornecedores usa âmbar para não parecer reprovação. Quem
+  // decide que a ação é devolução continua sendo o motor (ehAcaoDeDevolucao).
+  tomDevolucao?: 'perigo' | 'atencao';
 }
 
 // Ajuda do campo: ícone "?" ao lado do rótulo. O texto aparece ao passar
@@ -630,7 +634,9 @@ const PainelFluxoOrcamento: React.FC<IPainelFluxoOrcamentoProps> = (props) => {
                       type="button"
                       disabled={props.processando}
                       onClick={() => { executar(acao).catch(() => undefined); }}
-                      style={botao(devolucao ? 'perigo' : acao.principal ? 'principal' : 'secundario', props.processando)}
+                      style={devolucao && props.tomDevolucao === 'atencao'
+                        ? { ...botao('perigo', props.processando), background: '#B7791F' }
+                        : botao(devolucao ? 'perigo' : acao.principal ? 'principal' : 'secundario', props.processando)}
                       title={acao.exigeComentario ? 'Exige comentário' : undefined}
                     >
                       {props.processando ? 'Processando...' : acao.rotulo}

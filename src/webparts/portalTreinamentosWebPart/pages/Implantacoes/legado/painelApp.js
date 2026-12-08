@@ -1394,7 +1394,7 @@ export function iniciarPainelLegado(window, document, fetch) {
   function ppPrep(n, L0) {
     // a carteira troca de projeto (S.itens e cfg) dentro da mesma tarefa: a chave inclui os dois
     if (!L0 && PPC && PPC.n === n && PPC.rf === revForce && PPC.itens === S.itens && PPC.cfg === cfg && PPC.len === S.itens.length) return PPC;
-    const L = (L0 || ofG(3)).filter((i) => naRev(i, n));
+    const L = semResumo(L0 || ofG(3)).filter((i) => naRev(i, n));
     const { w, W } = wfun(L);
     const arr = L.map((i) => {
       const d = revDates(i, n);
@@ -1419,7 +1419,7 @@ export function iniciarPainelLegado(window, document, fetch) {
     return s / W;
   }
   function physReal(list) {
-    const L = ofG(3, list);
+    const L = execItens(list);
     const { w, W } = wfun(L);
     if (!W) return 0;
     return L.reduce((s, i) => s + (w(i) * pctFromDates(i)) / 100, 0) / W;
@@ -2333,8 +2333,36 @@ export function iniciarPainelLegado(window, document, fetch) {
       and: L.some((i) => isProgSt(stG(g, i.status))),
     };
   }
+  /* atividade-resumo: tem o mesmo nome do grupo em que está e o grupo tem outras atividades
+     (wbs mostra essa atividade como a própria linha do grupo, sem linha filha nem datas
+     editáveis). Ela não entra nas contas (%, status, atraso, realizado, curva): o grupo segue
+     as atividades filhas. Cache por ciclo de tela (como o PPC). */
+  let RESC = null;
+  function resumoIds() {
+    if (RESC && RESC.itens === S.itens && RESC.len === S.itens.length) return RESC.ids;
+    const ids = new Set();
+    const vis = (L) =>
+      (L || []).forEach((n) => {
+        if (n.bloco) {
+          if (n.head && (n.pts || []).length) ids.add(n.head.id);
+          vis(n.pts);
+        } else if (n.kids) vis(n.kids);
+      });
+    try {
+      wbs().top.forEach((U) => vis(U));
+    } catch (e) {}
+    RESC = { itens: S.itens, len: S.itens.length, ids };
+    queueMicrotask(() => (RESC = null));
+    return ids;
+  }
+  const semResumo = (L) => {
+    const R = resumoIds();
+    return R.size ? (L || []).filter((i) => !R.has(i.id)) : L || [];
+  };
+  // atividades de execução que entram nas contas (sem as atividades-resumo)
+  const execItens = (list) => semResumo(ofG(3, list));
   function metWF() {
-    const L = ofG(3);
+    const L = execItens();
     const { P } = wfun(L);
     const t = dt(corte()).getTime();
     const real = physReal(),
@@ -2359,7 +2387,7 @@ export function iniciarPainelLegado(window, document, fetch) {
     };
   }
   function fasesWF() {
-    const L = ofG(3);
+    const L = execItens();
     const m = new Map();
     L.forEach((i) => {
       const k = +i.faseNum || 0;
@@ -5258,6 +5286,25 @@ export function iniciarPainelLegado(window, document, fetch) {
       Math.max(8, Math.min(window.innerWidth - 440, b.left - 100)) + window.scrollX + "px";
     m.style.top = b.bottom + 4 + window.scrollY + "px";
     m.hidden = false;
+    menuNaTela(m, b);
+  }
+  /* menu flutuante sempre dentro da tela: abre para cima quando falta espaço embaixo e,
+     se ainda for maior que o espaço, rola por dentro (pontos do fim da lista) */
+  function menuNaTela(m, b) {
+    m.style.maxHeight = "";
+    m.style.overflowY = "";
+    const vh = window.innerHeight;
+    const baixo = vh - b.bottom - 12,
+      cima = b.top - 12;
+    const alto = m.scrollHeight;
+    if (alto <= baixo) return;
+    const usarCima = cima > baixo;
+    const lim = Math.max(160, usarCima ? cima : baixo);
+    if (alto > lim) {
+      m.style.maxHeight = lim + "px";
+      m.style.overflowY = "auto";
+    }
+    if (usarCima) m.style.top = Math.max(8, b.top - 4 - Math.min(alto, lim)) + window.scrollY + "px";
   }
   function openImplMenu(btn) {
     const id = btn.dataset.icell;
@@ -5279,6 +5326,7 @@ export function iniciarPainelLegado(window, document, fetch) {
       Math.max(8, Math.min(window.innerWidth - 260, b.left)) + window.scrollX + "px";
     m.style.top = b.bottom + 4 + window.scrollY + "px";
     m.hidden = false;
+    menuNaTela(m, b);
   }
   function toolbar(g, extra) {
     return `<span class="acts"><button class="btn primary" data-add="${g}">Adicionar ${g === 3 ? "atividade" : "item"}</button>${extra || ""}<span class="expw"><button class="btn" data-expmenu aria-haspopup="true">Exportar cronograma <svg viewBox="0 0 12 12" width="10" height="10" aria-hidden="true"><path d="M2.5 4.5 6 8l3.5-3.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg></button><span class="expm" hidden><button data-exp="pdf">PDF</button><button data-exp="csv">CSV</button><button data-exp="ss">Smartsheet (.xlsx)</button></span></span></span>`;
@@ -5929,6 +5977,7 @@ export function iniciarPainelLegado(window, document, fetch) {
     return { num, code, byFase, tree, top };
   }
   function rollPct(ch) {
+    ch = semResumo(ch);
     const { w, W } = wfun(ch);
     return W
       ? ch.reduce((s, i) => s + (w(i) * pctFromDates(i)) / 100, 0) / W
@@ -5965,6 +6014,7 @@ export function iniciarPainelLegado(window, document, fetch) {
     r: ["Alto", "var(--alert)"],
   };
   function riskAuto(ch) {
+    ch = semResumo(ch);
     const c = corte();
     const t = dt(c).getTime();
     if (!ch.length) return ["g", "sem atividades"];
@@ -5999,6 +6049,8 @@ export function iniciarPainelLegado(window, document, fetch) {
     return `<td class="rkc"><button class="rk ${m && RISK[m] ? "man" : ""}" data-rk="${key}" title="${esc(tip)}" aria-label="${esc(tip)}"><i style="background:${RISK[lv][1]}"></i></button></td>`;
   }
   function sumRow(cls, num, nome, ch, W, btn, key, ea) {
+    // datas, realizado e atraso do grupo seguem as atividades filhas (sem a atividade-resumo)
+    ch = semResumo(ch);
     const c = corte();
     const ri = ch.map(rI).filter(Boolean).sort()[0],
       rf = ch.map(rF).filter(Boolean).sort().pop();
@@ -9260,6 +9312,7 @@ export function iniciarPainelLegado(window, document, fetch) {
         m.style.left = Math.min(window.innerWidth - 170, b.left) + window.scrollX + "px";
         m.style.top = b.bottom + 4 + window.scrollY + "px";
         m.hidden = false;
+        menuNaTela(m, b);
         return;
       }
       const rs = e.target.closest("[data-rkset]");
@@ -12766,7 +12819,7 @@ export function iniciarPainelLegado(window, document, fetch) {
         <div id="agPts" class="agpts">${ptsHTML()}</div>
         <div class="agptsf"><p class="hint" id="agRes"></p><label class="agqtd">Pontos previstos<input type="number" name="qtd" min="0" step="1" value="${esc(a.qtd || "")}" placeholder="0"></label></div>
       </div>
-      <div class="agdist" hidden><span class="sl">Distribuição dos pontos</span><label class="chkl"><input type="radio" name="dist" value="dist" checked> Distribuir entre os dias</label><label class="chkl"><input type="radio" name="dist" value="rep"> Repetir os mesmos pontos em todos</label><label class="agpd">Pontos por dia<input type="number" name="porDia" min="1" step="1" placeholder="auto"></label></div>
+      <div class="agdist" hidden><span class="sl">Distribuição das atividades</span><label class="chkl"><input type="radio" name="dist" value="dist" checked> Distribuir entre os dias</label><label class="chkl"><input type="radio" name="dist" value="rep"> Repetir as mesmas atividades em todos</label><label class="agpd">Atividades por dia<input type="number" name="porDia" min="1" step="1" placeholder="auto"></label></div>
       <details class="agadv" ${a.hIni || a.obs || st0 === "planejada" ? "open" : ""}><summary>Horário, situação e observação</summary><div class="fgrid">
         <label>Início<input type="time" name="hIni" value="${esc(a.hIni || "")}"></label><label>Término<input type="time" name="hFim" value="${esc(a.hFim || "")}"></label>
         ${stSel ? `<label>Situação<select name="status">${opt("programada", "Programada (confirmada)", st0 !== "planejada")}${opt("planejada", "Planejada (rascunho)", st0 === "planejada")}</select></label>` : `<label>Situação<input value="${esc(AG_ST[st0][0])}" disabled></label>`}
@@ -12845,17 +12898,30 @@ export function iniciarPainelLegado(window, document, fetch) {
       let sobra = [];
       if (v.pts.length && (v.dist === "rep" || S.length <= 1)) S.forEach((s) => (s.pontos = v.pts));
       else if (v.pts.length) {
-        // sem "pontos por dia", espalha por igual (os primeiros dias levam a sobra da divisão)
-        const base = Math.floor(v.pts.length / S.length),
-          resto = v.pts.length % S.length;
-        let k = 0;
+        // distribui por ATIVIDADE (não por ponto): cada atividade marcada é uma unidade, na ordem
+        // da rota dos pontos e, dentro do ponto, na ordem do cronograma. Ex.: 1 ponto com Ajuste e
+        // Ativação em 2 dias = Ajuste no 1º dia e Ativação no 2º. Sem "atividades por dia",
+        // espalha por igual (os primeiros dias levam a sobra da divisão).
         const ord = porRota(v.pts);
+        const un = ord.flatMap((x) => ((x.ativ || []).length ? x.ativ : [null]).map((t) => ({ x, t })));
+        const agrupa = (L) => {
+          const M = new Map();
+          L.forEach(({ x, t }) => {
+            const kk = x.pid + "|" + x.pn;
+            if (!M.has(kk)) M.set(kk, Object.assign({}, x, { ativ: [] }));
+            if (t) M.get(kk).ativ.push(t);
+          });
+          return [...M.values()];
+        };
+        const base = Math.floor(un.length / S.length),
+          resto = un.length % S.length;
+        let k = 0;
         S.forEach((s, j) => {
           const pd = v.porDia || base + (j < resto ? 1 : 0);
-          s.pontos = ord.slice(k, k + pd);
+          s.pontos = agrupa(un.slice(k, k + pd));
           k += pd;
         });
-        sobra = ord.slice(k);
+        sobra = un.slice(k);
       }
       let R = v.pts.length ? S.filter((s) => s.pontos.length) : S,
         vaz = v.pts.length ? S.filter((s) => !s.pontos.length) : [];
@@ -12893,7 +12959,7 @@ export function iniciarPainelLegado(window, document, fetch) {
       f.querySelector(".agquando").classList.toggle("per", Q.per);
       const fe = f.querySelector(".agesc");
       if (fe) fe.hidden = Q.per; // virar período vale para este dia (os novos dias entram na mesma programação)
-      f.querySelector(".agdist").hidden = !(v.pts.length > 1 && v.diasOn.length * (v.junto ? 1 : v.eqs.length) > 1);
+      f.querySelector(".agdist").hidden = !(v.pts.reduce((n, x) => n + Math.max(1, (x.ativ || []).length), 0) > 1 && v.diasOn.length * (v.junto ? 1 : v.eqs.length) > 1);
       f.querySelector(".agptsw").hidden = Q.man;
       f.querySelector(".aglocw").hidden = !Q.man;
       f.querySelector(".agproj1").classList.toggle("man", Q.man);
@@ -12913,9 +12979,9 @@ export function iniciarPainelLegado(window, document, fetch) {
       const fora = Q.per ? v.dias.filter((x) => Q.excl.has(x)) : [];
       const lin = R.map(({ s, r }) => {
         const pr = r.erros.concat(r.alertas);
-        return `<tr class="${r.erros.length ? "err" : r.alertas.filter((x) => !/^Livres/.test(x)).length ? "warn" : ""}"><td>${Q.per ? `<input type="checkbox" data-agx="${s.data}" checked aria-label="Incluir ${fmtD(s.data)}">` : ""}</td><td class="nw">${DSEM[dt(s.data).getDay()]} ${fmtD(s.data)}</td><td>${esc(s.equipe)}</td><td>${s.pontos.length ? esc(s.pontos.map((x) => x.nome).join(", ")) : v.man && v.locais.length ? esc(v.locais.map((l, k) => l.nome || "Ponto " + (k + 1)).join(", ")) : v.qtd ? p1s(v.qtd, "ponto previsto", "pontos previstos") : "—"}</td><td>${pr.length ? pr.map(esc).join("<br>") : `<span class="okt">livre</span>`}</td></tr>`;
+        return `<tr class="${r.erros.length ? "err" : r.alertas.filter((x) => !/^Livres/.test(x)).length ? "warn" : ""}"><td>${Q.per ? `<input type="checkbox" data-agx="${s.data}" checked aria-label="Incluir ${fmtD(s.data)}">` : ""}</td><td class="nw">${DSEM[dt(s.data).getDay()]} ${fmtD(s.data)}</td><td>${esc(s.equipe)}</td><td>${s.pontos.length ? esc(s.pontos.map((x) => x.nome + ((x.ativ || []).length ? " (" + x.ativ.map((t) => t.titulo).join(", ") + ")" : "")).join("; ")) : v.man && v.locais.length ? esc(v.locais.map((l, k) => l.nome || "Ponto " + (k + 1)).join(", ")) : v.qtd ? p1s(v.qtd, "ponto previsto", "pontos previstos") : "—"}</td><td>${pr.length ? pr.map(esc).join("<br>") : `<span class="okt">livre</span>`}</td></tr>`;
       })
-        .concat(vazios.map((s) => `<tr class="mut"><td>${Q.per ? `<input type="checkbox" data-agx="${s.data}" checked aria-label="Incluir ${fmtD(s.data)}">` : ""}</td><td class="nw">${DSEM[dt(s.data).getDay()]} ${fmtD(s.data)}</td><td>${esc(s.equipe)}</td><td colspan="2">sem pontos neste dia (não será criada)</td></tr>`))
+        .concat(vazios.map((s) => `<tr class="mut"><td>${Q.per ? `<input type="checkbox" data-agx="${s.data}" checked aria-label="Incluir ${fmtD(s.data)}">` : ""}</td><td class="nw">${DSEM[dt(s.data).getDay()]} ${fmtD(s.data)}</td><td>${esc(s.equipe)}</td><td colspan="2">sem atividades neste dia (não será criada)</td></tr>`))
         .concat([...new Set(fora)].map((x) => `<tr class="mut"><td><input type="checkbox" data-agx="${x}" aria-label="Incluir ${fmtD(x)}"></td><td class="nw">${DSEM[dt(x).getDay()]} ${fmtD(x)}</td><td colspan="3">dia retirado</td></tr>`))
         .sort((x, y) => (x.match(/\d\d\/\d\d\/\d{4}/) || [""])[0].split("/").reverse().join("").localeCompare((y.match(/\d\d\/\d\d\/\d{4}/) || [""])[0].split("/").reverse().join("")));
       $("#agPrev").innerHTML = lin.join("") || `<tr><td colspan="5" class="mut">${v.eqs.length ? "Escolha o dia." : "Escolha o técnico."}</td></tr>`;
@@ -13003,7 +13069,7 @@ export function iniciarPainelLegado(window, document, fetch) {
       if (ed) return Q.per ? salvarPeriodo(v) : salvarEdicao(v);
       const { S, sobra } = montar(v);
       if (!S.length) return toast(v.diasOn.length ? "Nenhum dia recebeu pontos." : "Nenhum dia no período: confira as datas e os dias incluídos.");
-      if (sobra.length) return toast(`${p1s(sobra.length, "ponto ficou", "pontos ficaram")} sem dia: aumente “Pontos por dia” ou o período.`);
+      if (sobra.length) return toast(`${p1s(sobra.length, "atividade ficou", "atividades ficaram")} sem dia: aumente “Atividades por dia” ou o período.`);
       const C = S.map((s) => cand(s, v));
       if (!(await agConferir(C, new Set()))) return;
       const quem = await agQuem();
@@ -13055,7 +13121,7 @@ export function iniciarPainelLegado(window, document, fetch) {
     async function salvarPeriodo(v) {
       const { S, sobra } = montar(v);
       if (!S.length) return toast(v.diasOn.length ? "Nenhum dia recebeu pontos." : "Nenhum dia no período: confira as datas e os dias incluídos.");
-      if (sobra.length) return toast(`${p1s(sobra.length, "ponto ficou", "pontos ficaram")} sem dia: aumente “Pontos por dia” ou o período.`);
+      if (sobra.length) return toast(`${p1s(sobra.length, "atividade ficou", "atividades ficaram")} sem dia: aumente “Atividades por dia” ou o período.`);
       const C = S.map((x) => cand(x, v));
       if (!(await agConferir(C, new Set([a.id])))) return;
       const quem = await agQuem();
@@ -14139,7 +14205,7 @@ export function iniciarPainelLegado(window, document, fetch) {
         .map((m, k) =>
           m.role === "user"
             ? `<div class="iamsg iau"><b>Pergunta</b><p>${esc(m.texto)}</p></div>`
-            : `<div class="iamsg iaa ${m.erro ? "err" : ""}"><div class="iamd">${m.erro ? esc(m.texto) : md2html(m.texto)}</div>${m.erro ? "" : `<button class="btn ghost" data-iacopiar="${k}">Copiar texto</button>`}</div>`,
+            : `<div class="iamsg iaa ${m.erro ? "err" : ""}"><div class="iamd">${m.erro ? esc(m.texto) : md2html(m.texto)}</div>${iaPropostasHTML(m, k)}${m.erro ? "" : `<button class="btn ghost" data-iacopiar="${k}">Copiar texto</button>`}</div>`,
         )
         .join("") +
       (IA.busy ? `<div class="iamsg iaa"><span class="spin"></span> Consultando os dados do painel…</div>` : "");
@@ -14148,6 +14214,54 @@ export function iniciarPainelLegado(window, document, fetch) {
     const b = document.querySelector("[data-iaenviar]");
     if (b) b.disabled = IA.busy;
     c.scrollTop = c.scrollHeight;
+  }
+  /* alterações propostas pela IA: cartão por ação, com Confirmar / Cancelar (a IA nunca grava) */
+  function iaPropostasHTML(m, k) {
+    const P = m.propostas || [];
+    if (!P.length) return "";
+    const pend = P.filter((x) => x.estado === "pendente").length;
+    const rot = { feito: "✓ Gravado", cancelada: "Cancelada", erro: "Não pode ser feita", gravando: "Gravando…" };
+    return `<div class="iaprops"><div class="iaprh">Alterações propostas <small>só gravam se você confirmar</small>${pend > 1 ? `<button type="button" class="btn ghost" data-iaconftodas="${k}">Confirmar todas (${pend})</button>` : ""}</div>${P.map(
+      (x, i) =>
+        `<div class="iaprop s-${x.estado}"><p>${esc(x.descricao || x.tipo)}</p>${
+          x.estado === "pendente"
+            ? `<span class="iapb"><button type="button" class="btn primary" data-iaconf="${k}|${i}">Confirmar</button><button type="button" class="btn ghost" data-iacanc="${k}|${i}">Cancelar</button></span>`
+            : `<span class="iapst">${x.estado === "gravando" ? '<span class="spin"></span> ' : ""}${rot[x.estado] || ""}${x.msg && x.estado === "erro" ? `: ${esc(x.msg)}` : ""}</span>`
+        }</div>`,
+    ).join("")}</div>`;
+  }
+  // o que foi confirmado/cancelado volta para a IA na próxima pergunta
+  function iaResumoPropostas(m) {
+    const P = (m.propostas || []).filter((x) => x.estado === "feito" || x.estado === "cancelada" || x.estado === "erro");
+    if (!P.length) return "";
+    const nome = { feito: "gravada", cancelada: "cancelada pela pessoa", erro: "não feita" };
+    return "\n\n[Alterações: " + P.map((x) => `${x.descricao} (${nome[x.estado]}${x.estado === "erro" && x.msg ? ": " + x.msg : ""})`).join("; ") + "]";
+  }
+  async function iaConfirmar(k, i) {
+    const m = IA.conversa[k];
+    const x = m && m.propostas && m.propostas[i];
+    if (!x || x.estado !== "pendente") return;
+    x.estado = "gravando";
+    iaAtualizar();
+    try {
+      const proposta = Object.assign({}, x);
+      delete proposta.estado;
+      delete proposta.msg;
+      const r = await fetch("api/assistente/executar", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ proposta }),
+      });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(j.erro || "O servidor respondeu " + r.status);
+      x.estado = "feito";
+      x.msg = "";
+      cartAt = 0; // carteira recalculada na próxima abertura
+    } catch (e) {
+      x.estado = "erro";
+      x.msg = (e && e.message) || String(e);
+    }
+    iaAtualizar();
   }
   /* panorama da carteira calculado pelo painel (situação, físico, SPI, prazos) para o assistente */
   function iaCarteira() {
@@ -14166,7 +14280,7 @@ export function iniciarPainelLegado(window, document, fetch) {
   async function iaEnviar(texto) {
     texto = String(texto || "").trim();
     if (!texto || IA.busy) return;
-    const historico = IA.conversa.filter((m) => !m.erro).map((m) => ({ role: m.role, texto: m.texto }));
+    const historico = IA.conversa.filter((m) => !m.erro).map((m) => ({ role: m.role, texto: m.texto + iaResumoPropostas(m) }));
     IA.conversa.push({ role: "user", texto });
     IA.busy = true;
     IA.rascunho = "";
@@ -14182,7 +14296,12 @@ export function iniciarPainelLegado(window, document, fetch) {
       });
       const j = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(j.erro || "O servidor respondeu " + r.status);
-      IA.conversa.push({ role: "assistant", texto: j.texto });
+      // alterações propostas pela IA: só gravam ao confirmar (cartões abaixo da resposta)
+      IA.conversa.push({
+        role: "assistant",
+        texto: j.texto,
+        propostas: (Array.isArray(j.propostas) ? j.propostas : []).map((x) => Object.assign({}, x, { estado: x.erro ? "erro" : "pendente", msg: x.erro || "" })),
+      });
     } catch (e) {
       const msg = (e && e.message) || String(e);
       IA.conversa.push({ role: "assistant", texto: msg, erro: true });
@@ -14328,6 +14447,21 @@ export function iniciarPainelLegado(window, document, fetch) {
     else if (e.target.closest("[data-ianova]")) {
       IA.conversa = [];
       iaAtualizar();
+    } else if ((b = e.target.closest("[data-iaconf]"))) {
+      const [k, i] = b.dataset.iaconf.split("|").map(Number);
+      iaConfirmar(k, i);
+    } else if ((b = e.target.closest("[data-iacanc]"))) {
+      const [k, i] = b.dataset.iacanc.split("|").map(Number);
+      const x = IA.conversa[k] && IA.conversa[k].propostas && IA.conversa[k].propostas[i];
+      if (x && x.estado === "pendente") x.estado = "cancelada";
+      iaAtualizar();
+    } else if ((b = e.target.closest("[data-iaconftodas]"))) {
+      // uma por vez, na ordem (ações da carteira usam a lista atual)
+      (async () => {
+        const k = +b.dataset.iaconftodas;
+        const P = (IA.conversa[k] && IA.conversa[k].propostas) || [];
+        for (let i = 0; i < P.length; i++) if (P[i].estado === "pendente") await iaConfirmar(k, i);
+      })();
     } else if ((b = e.target.closest("[data-iacopiar]"))) {
       const m = IA.conversa[+b.dataset.iacopiar];
       // texto limpo (sem as marcações **, #, `) para colar em e-mail, Teams etc.

@@ -40,6 +40,11 @@ import {
 } from '../../services/fornecedores/homologacao';
 
 import {
+  foiReativado,
+  MOTIVO_ATUALIZACAO_PERIODICA
+} from '../../services/fornecedores/regrasCadastro';
+
+import {
   formatarCnpj
 } from '../../utils/cnpj';
 
@@ -577,11 +582,18 @@ const DetalheFornecedorView: React.FC<{
   nivelColaboradores: NivelColaboradores;
   usuarioNome: string;
   secaoInicial?: Secao;
+  // Atalho da revisão periódica: abre a aba Homologação com o "Abrir ciclo"
+  // já em "Atualização periódica".
+  abrirCicloPeriodico?: boolean;
   // Motor de fluxos da homologação (SUP-HOM).
   motor?: IContextoFluxoHomologacao;
   voltar: () => void;
   aoAlterar: (aviso?: string) => Promise<void>;
-}> = ({ servico, fornecedor, tipos, tiposColaborador, administra, nivelColaboradores, usuarioNome, secaoInicial, motor, voltar, aoAlterar }) => {
+}> = ({ servico, fornecedor, tipos, tiposColaborador, administra, nivelColaboradores, usuarioNome, secaoInicial, abrirCicloPeriodico, motor, voltar, aoAlterar }) => {
+
+  // Reativado (saiu de Suspenso/inativo): só SUGERE o ciclo de atualização periódica.
+  const [sugerirCiclo, setSugerirCiclo] = React.useState(false);
+  const [abrirCiclo, setAbrirCiclo] = React.useState(!!abrirCicloPeriodico);
 
   const verColaboradoresPermitido = podeVerColaboradores(nivelColaboradores);
 
@@ -740,6 +752,23 @@ const DetalheFornecedorView: React.FC<{
         {fornecedor.resultadoCertidoes === 'Com pendência' && <Selo tom="indigo">! certidão irregular</Selo>}
         {verColaboradoresPermitido && <button type="button" style={botao('secundario')} onClick={() => setVerColaboradores(true)}>Colaboradores</button>}
       </div>
+
+      {sugerirCiclo && (
+        <Aviso
+          tipo="info"
+          acao={(
+            <span style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+              <button type="button" style={botao('principal')}
+                onClick={() => { setSugerirCiclo(false); setAbrirCiclo(true); setSecao('homologacao'); }}>
+                Abrir ciclo de atualização periódica
+              </button>
+              <button type="button" style={botao('discreto')} onClick={() => setSugerirCiclo(false)}>Agora não</button>
+            </span>
+          )}
+        >
+          Fornecedor reativado. Abrir um ciclo de homologação &quot;Atualização periódica&quot; para revisar documentos e consultas?
+        </Aviso>
+      )}
 
       <div role="tablist" aria-label="Seções do fornecedor" style={{ display: 'flex', gap: '2px', borderBottom: `1px solid ${COR.cinzaClaro}`, marginBottom: '14px', overflowX: 'auto' }}>
         {SECOES.map(s => {
@@ -989,6 +1018,8 @@ const DetalheFornecedorView: React.FC<{
               usuarioNome={usuarioNome}
               aoAlterar={async aviso => { setHistorico(undefined); await aoAlterar(aviso); }}
               irParaDocumentos={() => setSecao('documentos')}
+              motivoAbrir={abrirCiclo ? MOTIVO_ATUALIZACAO_PERIODICA : undefined}
+              aoUsarMotivoAbrir={() => setAbrirCiclo(false)}
             />
           )
           : <div style={{ padding: '20px', color: COR.texto2 }}>Carregando…</div>
@@ -1022,6 +1053,7 @@ const DetalheFornecedorView: React.FC<{
           fechar={() => setEditando(false)}
           salvar={async (novo, motivo) => {
             await servico.atualizarFornecedor(novo, fornecedor, motivo, usuarioNome);
+            if (administra && foiReativado(fornecedor, novo)) { setSugerirCiclo(true); }
             setEditando(false);
             setHistorico(undefined);
             await aoAlterar('Cadastro atualizado.');
