@@ -145,7 +145,10 @@ const procurarSegredos = (valor: unknown, caminho: string, dentroDeMapa: boolean
 };
 
 const marcadorSaidaValido = (marcador: string): boolean =>
-  MARCADORES_SAIDA.indexOf(marcador) >= 0 || /^campo:[A-Za-z][A-Za-z0-9]*$/.test(marcador);
+  MARCADORES_SAIDA.indexOf(marcador) >= 0 || /^campo:[A-Za-z][A-Za-z0-9]*(\.[A-Za-z][A-Za-z0-9]*)?$/.test(marcador);
+
+// Chave de ambiente preenchida e sem o texto de exemplo (<...>).
+const ambienteValido = (valor: unknown): boolean => !!texto(valor) && !/[<>]/.test(texto(valor));
 
 // Valida o JSON do conector (tela Integrações). Vazio = sem conector.
 export const validarConfiguracaoConector = (
@@ -215,8 +218,8 @@ export const validarConfiguracaoConector = (
     } else {
       chavesEntrada.push(rota.chave);
     }
-    if (!texto(rota.ambiente)) {
-      erros.push(`${onde}.ambiente: informe a chave do ambiente de destino.`);
+    if (!ambienteValido(rota.ambiente)) {
+      erros.push(`${onde}.ambiente: escolha o ambiente de destino (o texto <...> é só do exemplo).`);
     }
     const avancar = rota.acao === 'avancar';
     if (rota.acao && ['criar', 'avancar'].indexOf(rota.acao) < 0) {
@@ -260,8 +263,8 @@ export const validarConfiguracaoConector = (
     } else {
       chavesSaida.push(saida.chave);
     }
-    if (!texto(saida.ambiente)) {
-      erros.push(`${onde}.ambiente: informe a chave do ambiente cujos registros disparam a saída.`);
+    if (!ambienteValido(saida.ambiente)) {
+      erros.push(`${onde}.ambiente: escolha o ambiente cujos registros disparam a saída (o texto <...> é só do exemplo).`);
     }
     if (!Array.isArray(saida.eventos) || saida.eventos.length === 0 || saida.eventos.some(evento => EVENTOS_SAIDA.indexOf(evento) < 0)) {
       erros.push(`${onde}.eventos: escolha entre ${EVENTOS_SAIDA.join(', ')}.`);

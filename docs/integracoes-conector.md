@@ -119,7 +119,7 @@ Valores recebidos: data e hora viram `AAAA-MM-DD`; `true/false` viram `sim/nao`;
 | `url` | `https://...` ou `{url}` (endereço salvo na integração). Sem `?`. Se um `{campo:x}` da URL estiver vazio, a saída **não** dispara — é como o portal sabe que o registro não veio daquele sistema. |
 | `corpo` | Campo do sistema de fora → marcador. |
 
-Marcadores: `{pastaAnexos}` (pasta de anexos do registro no SharePoint, precisa de `linkPortal`), `{codigo}`, `{titulo}`, `{situacao}` (Em andamento / Concluído / Cancelado), `{situacaoChave}`,
+Marcadores: `{campo:x.y}` (propriedade de um campo JSON, ex.: `{campo:arquivoDiagnosticoTecnico.url}` = link do arquivo), `{pastaAnexos}` (pasta de anexos do registro no SharePoint, precisa de `linkPortal`), `{codigo}`, `{titulo}`, `{situacao}` (Em andamento / Concluído / Cancelado), `{situacaoChave}`,
 `{etapaAtual}`, `{evento}`, `{agora}` (UTC ISO), `{link}` (precisa de `linkPortal`), `{registroId}`,
 `{url}`, `{ambiente}` e `{campo:<chave>}` (metadado do registro).
 

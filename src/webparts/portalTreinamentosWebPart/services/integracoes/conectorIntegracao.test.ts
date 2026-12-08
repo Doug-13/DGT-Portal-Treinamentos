@@ -168,3 +168,19 @@ describe('conector das integrações — entrada avançar', () => {
     expect(r.erros).toEqual([]);
   });
 });
+
+describe('conector das integrações — marcadores e ambiente', () => {
+
+  it('aceita {campo:x.y} e recusa o ambiente de exemplo', () => {
+    const ok = validarConfiguracaoConector(JSON.stringify({
+      autenticacao: { tipo: 'nenhuma' },
+      saidas: [{ chave: 'arquivo', ambiente: 'proposta-tecnica', eventos: ['etapa'], metodo: 'PATCH', url: '{url}', corpo: { link: '{campo:arquivoDiagnosticoTecnico.url}' } }]
+    }));
+    expect(ok.erros).toEqual([]);
+    const exemplo = validarConfiguracaoConector(JSON.stringify({
+      autenticacao: { tipo: 'nenhuma' },
+      saidas: [{ chave: 'arquivo', ambiente: '<chave do ambiente Proposta Técnica>', eventos: ['etapa'], metodo: 'PATCH', url: '{url}' }]
+    }));
+    expect(exemplo.erros.some(erro => /exemplo/.test(erro))).toBe(true);
+  });
+});

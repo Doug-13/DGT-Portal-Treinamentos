@@ -161,8 +161,7 @@ namespace DGT.Treinamentos.Plugins
                 string valor;
                 if (nome.StartsWith("campo:", StringComparison.Ordinal))
                 {
-                    var chave = nome.Substring(6).Trim();
-                    valor = campos != null && campos.TryGetValue(chave, out var lido) ? lido ?? string.Empty : string.Empty;
+                    valor = ValorDoCampo(campos, nome.Substring(6).Trim());
                 }
                 else
                 {
@@ -178,12 +177,39 @@ namespace DGT.Treinamentos.Plugins
             });
         }
 
+        // {campo:x} = valor do campo; {campo:x.y} = propriedade "y" do JSON
+        // guardado no campo (ex.: {campo:arquivoDiagnosticoTecnico.url} no
+        // campo de arquivo, ou {campo:executivoVendas.email} no de usuário).
+        internal static string ValorDoCampo(IDictionary<string, string> campos, string caminho)
+        {
+            var partes = (caminho ?? string.Empty).Split(new[] { '.' }, 2);
+            string valor;
+            if (campos == null || !campos.TryGetValue(partes[0], out valor) || valor == null)
+            {
+                return string.Empty;
+            }
+            if (partes.Length == 1)
+            {
+                return valor;
+            }
+            try
+            {
+                var token = Newtonsoft.Json.Linq.JToken.Parse(valor);
+                var item = token is Newtonsoft.Json.Linq.JArray ? (token as Newtonsoft.Json.Linq.JArray).FirstOrDefault() : token;
+                var sub = item is Newtonsoft.Json.Linq.JObject ? (item as Newtonsoft.Json.Linq.JObject)[partes[1]] : null;
+                return sub == null ? string.Empty : sub.Type == Newtonsoft.Json.Linq.JTokenType.String ? (string)sub : sub.ToString(Newtonsoft.Json.Formatting.None);
+            }
+            catch (Newtonsoft.Json.JsonException)
+            {
+                return string.Empty;
+            }
+        }
+
         // A URL só é chamada se todos os {campo:x} dela estiverem preenchidos
         // (registro que não veio daquele sistema não dispara a saída).
         internal static bool UrlCompleta(string modeloUrl, IDictionary<string, string> campos)
         {
-            return CamposUsados(modeloUrl).All(chave =>
-                campos != null && campos.TryGetValue(chave, out var valor) && !string.IsNullOrWhiteSpace(valor));
+            return CamposUsados(modeloUrl).All(chave => !string.IsNullOrWhiteSpace(ValorDoCampo(campos, chave)));
         }
 
         // Endereço final aceito: https completo, sem parâmetros.
@@ -336,7 +362,7 @@ namespace DGT.Treinamentos.Plugins
 
             ConferirLista(raiz, "entradas", problemas, (item, rotulo) =>
             {
-                if (((string)item["ambiente"] ?? string.Empty).Trim().Length == 0) { problemas.Add(rotulo + ": informe o ambiente."); }
+                if (!AmbienteValido((string)item["ambiente"])) { problemas.Add(rotulo + ": escolha o ambiente (o texto <...> é só do exemplo)."); }
                 var acao = ((string)item["acao"] ?? AcaoCriar).Trim();
                 if (acao != AcaoCriar && acao != AcaoAvancar) { problemas.Add(rotulo + ": acao deve ser criar ou avancar."); }
                 if (acao == AcaoAvancar)
@@ -351,7 +377,7 @@ namespace DGT.Treinamentos.Plugins
 
             ConferirLista(raiz, "saidas", problemas, (item, rotulo) =>
             {
-                if (((string)item["ambiente"] ?? string.Empty).Trim().Length == 0) { problemas.Add(rotulo + ": informe o ambiente."); }
+                if (!AmbienteValido((string)item["ambiente"])) { problemas.Add(rotulo + ": escolha o ambiente (o texto <...> é só do exemplo)."); }
                 var eventos = item["eventos"] as Newtonsoft.Json.Linq.JArray;
                 if (eventos == null || eventos.Count == 0 || eventos.Any(e => !Eventos.Contains(((string)e ?? string.Empty).Trim())))
                 {
@@ -368,6 +394,13 @@ namespace DGT.Treinamentos.Plugins
             });
 
             return problemas.Distinct().ToList();
+        }
+
+        // Chave de ambiente preenchida e sem o texto de exemplo (<...>).
+        private static bool AmbienteValido(string ambiente)
+        {
+            var valor = (ambiente ?? string.Empty).Trim();
+            return valor.Length > 0 && valor.IndexOf('<') < 0 && valor.IndexOf('>') < 0;
         }
 
         private static void ConferirLista(Newtonsoft.Json.Linq.JObject raiz, string nome, List<string> problemas, Action<Newtonsoft.Json.Linq.JObject, string> conferir)

@@ -135,5 +135,15 @@ namespace DGT.Treinamentos.Plugins.Tests
             Assert.Empty(IntegracaoConector.ValidarRegras(regras));
             Assert.NotEmpty(IntegracaoConector.ValidarRegras(regras.Replace("liberadoCrm", "")));
         }
+
+        [Fact]
+        public void CampoComPropriedade()
+        {
+            var campos = new Dictionary<string, string> { ["arquivo"] = "{\"nome\":\"a.html\",\"url\":\"https://x/a.html\"}", ["id"] = "abc" };
+            Assert.Equal("https://x/a.html", IntegracaoConector.Substituir("{campo:arquivo.url}", null, campos, false));
+            Assert.Equal("abc", IntegracaoConector.Substituir("{campo:id}", null, campos, false));
+            Assert.Equal(string.Empty, IntegracaoConector.Substituir("{campo:id.url}", null, campos, false));
+            Assert.NotEmpty(IntegracaoConector.ValidarRegras("{\"saidas\":[{\"chave\":\"aa\",\"ambiente\":\"<chave>\",\"eventos\":[\"etapa\"],\"url\":\"{url}\"}]}"));
+        }
     }
 }
