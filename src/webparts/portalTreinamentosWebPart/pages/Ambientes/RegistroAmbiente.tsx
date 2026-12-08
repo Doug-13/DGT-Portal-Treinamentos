@@ -135,6 +135,12 @@ export interface IRegistroAmbienteProps {
   // para abri-la (registro de ambiente ou documento).
   onResolverReferencias?: (ids: string[]) => Promise<IReferenciaResolvida[]>;
   onAbrirReferencia?: (referencia: IReferenciaResolvida) => void;
+  // Campos do tipo Arquivo: onde salvar no SharePoint (pasta dos
+  // anexos do registro), mesmo sem o quadro de anexos ligado.
+  destinoArquivos?: {
+    servico: AnexosAmbienteService;
+    pasta: string;
+  };
   // Anexos do registro (ambiente com "Permitir anexar arquivos").
   anexos?: {
     servico: AnexosAmbienteService;
@@ -757,6 +763,7 @@ const RegistroAmbiente: React.FC<IRegistroAmbienteProps> = (props) => {
                 modoCompacto={true}
                 ocultarHistorico={true}
                 dataverseService={props.dataverseService}
+                destinoArquivos={props.destinoArquivos}
               />
               </div>
             </div>
@@ -790,6 +797,7 @@ const RegistroAmbiente: React.FC<IRegistroAmbienteProps> = (props) => {
           diagramaAberto={layout.registro.mostrarDiagrama}
           ocultarHistorico={!layout.registro.mostrarHistorico}
           dataverseService={props.dataverseService}
+          destinoArquivos={props.destinoArquivos}
         />
       )}
 

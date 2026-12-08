@@ -38,6 +38,10 @@ import {
 } from './valoresTabela';
 
 import {
+  formatarValorArquivo
+} from './valorArquivo';
+
+import {
   formatarValorUsuario,
   validarValorUsuario
 } from './valorUsuario';
@@ -413,6 +417,10 @@ export const formatarValorCampo = (
 
   if (tipo === 'usuario') {
     return formatarValorUsuario(valor);
+  }
+
+  if (tipo === 'arquivo') {
+    return formatarValorArquivo(valor);
   }
 
   if (ehTipoDocumento(tipo)) {

@@ -914,6 +914,14 @@ const AmbientePage: React.FC<IAmbientePageProps> = (props) => {
       podeAgir={podeAgir}
       onResolverReferencias={resolverReferencias}
       onAbrirReferencia={abrirReferencia}
+      destinoArquivos={
+        servicoAnexos && props.siteUrl
+          ? {
+            servico: servicoAnexos,
+            pasta: pastaDoRegistro(ambiente.bibliotecaAnexos || bibliotecaPadrao(props.siteUrl), ambiente.chave, registro.codigo)
+          }
+          : undefined
+      }
       anexos={
         servicoAnexos && ambiente.permiteAnexos && props.siteUrl
           ? {
