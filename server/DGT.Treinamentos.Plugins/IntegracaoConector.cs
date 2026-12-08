@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text;
@@ -134,6 +134,91 @@ namespace DGT.Treinamentos.Plugins
                 .Split(new[] { '/' }, StringSplitOptions.RemoveEmptyEntries)
                 .Select(Uri.EscapeDataString);
             return "https://" + uri.Host + "/" + string.Join("/", segmentos);
+        }
+
+        // {parecerEtapa:<nome da etapa>} = comentário (com os campos preenchidos) da ação mais
+        // recente executada naquela etapa, lido do histórico do fluxo. Serve para levar o parecer
+        // mesmo depois que o fluxo volta (ex.: "Solicitar ajustes" na Avaliação da DEIP limpa o
+        // campo do parecer, mas o histórico guarda o texto).
+        internal const string PrefixoParecerEtapa = "parecerEtapa:";
+        internal const int TamanhoMaximoParecer = 950;
+
+        internal static IList<string> EtapasDeParecerUsadas(IEnumerable<string> modelos)
+        {
+            var lista = new List<string>();
+            foreach (var modelo in modelos)
+            {
+                foreach (Match achado in Marcador.Matches(modelo ?? string.Empty))
+                {
+                    var nome = achado.Groups[1].Value.Trim();
+                    if (nome.StartsWith(PrefixoParecerEtapa, StringComparison.Ordinal) && !lista.Contains(nome))
+                    {
+                        lista.Add(nome);
+                    }
+                }
+            }
+            return lista;
+        }
+
+        internal static string ParecerDaEtapa(string fluxoEstadoJson, string etapa)
+        {
+            if (string.IsNullOrWhiteSpace(fluxoEstadoJson) || string.IsNullOrWhiteSpace(etapa))
+            {
+                return string.Empty;
+            }
+            Newtonsoft.Json.Linq.JArray historico;
+            try
+            {
+                historico = Newtonsoft.Json.Linq.JObject.Parse(fluxoEstadoJson)["historico"] as Newtonsoft.Json.Linq.JArray;
+            }
+            catch (Newtonsoft.Json.JsonException)
+            {
+                return string.Empty;
+            }
+            if (historico == null)
+            {
+                return string.Empty;
+            }
+            var alvo = SemAcento(etapa);
+            Newtonsoft.Json.Linq.JObject escolhido = null;
+            var dataEscolhida = string.Empty;
+            foreach (var item in historico.OfType<Newtonsoft.Json.Linq.JObject>())
+            {
+                if ((bool?)item["sistema"] == true || SemAcento((string)item["elementoNome"]) != alvo)
+                {
+                    continue;
+                }
+                var data = (string)item["data"] ?? string.Empty;
+                if (escolhido == null || string.CompareOrdinal(data, dataEscolhida) > 0)
+                {
+                    escolhido = item;
+                    dataEscolhida = data;
+                }
+            }
+            if (escolhido == null)
+            {
+                return string.Empty;
+            }
+            var texto = ((string)escolhido["comentario"] ?? string.Empty).Trim();
+            if (texto.Length == 0)
+            {
+                texto = ((string)escolhido["acaoRotulo"] ?? string.Empty).Trim();
+            }
+            return texto.Length > TamanhoMaximoParecer ? texto.Substring(0, TamanhoMaximoParecer - 1) + "…" : texto;
+        }
+
+        private static string SemAcento(string texto)
+        {
+            var decomposto = (texto ?? string.Empty).Normalize(System.Text.NormalizationForm.FormD);
+            var limpo = new System.Text.StringBuilder();
+            foreach (var c in decomposto)
+            {
+                if (System.Globalization.CharUnicodeInfo.GetUnicodeCategory(c) != System.Globalization.UnicodeCategory.NonSpacingMark)
+                {
+                    limpo.Append(c);
+                }
+            }
+            return Regex.Replace(limpo.ToString(), "\\s+", " ").Trim().ToLowerInvariant();
         }
 
         // Chaves {campo:x} usadas num modelo.

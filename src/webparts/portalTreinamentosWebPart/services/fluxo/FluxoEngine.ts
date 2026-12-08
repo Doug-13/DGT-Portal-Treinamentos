@@ -1591,7 +1591,7 @@ export const executarAcao = (
     acaoRotulo: execucao.comoAdministrador
       ? `${acao.rotulo} (como administrador)`
       : execucao.pelaIntegracao
-        ? `${acao.rotulo} (integração ${execucao.pelaIntegracao.integracao})`
+        ? `Recebido de ${execucao.pelaIntegracao.integracao}`
         : acao.rotulo,
     resultado: acao.resultado,
     comentario:

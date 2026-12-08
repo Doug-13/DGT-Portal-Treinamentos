@@ -427,8 +427,8 @@ window.DGT.Portal.Oportunidade = (function () {
         if (msg && /falha/i.test(situacao || "")) { fc.ui.setFormNotification("Portal DGT: " + msg, "ERROR", "dgt_portal"); return; }
         var parecer = deipDevolvida(fc);
         if (parecer) {
-            fc.ui.setFormNotification("DEIP: documento retornou para ajustes (Arquitetura de Soluções, Proposta Técnica " + (codigo || "") + "). Parecer: " + parecer +
-                " — Corrija a DEIP (aba DEIPs) e salve: ela volta sozinha para a Arquitetura.", "ERROR", "dgt_portal_ajuste");
+            fc.ui.setFormNotification("DEIP DEVOLVIDA PARA AJUSTES pela Arquitetura de Soluções (Proposta Técnica " + (codigo || "") + "). O que ajustar: " + parecer +
+                " — Abra a DEIP na aba DEIPs, faça os ajustes e salve: ela volta sozinha para a Arquitetura.", "ERROR", "dgt_portal_ajuste");
             return;
         }
         if (codigo) {

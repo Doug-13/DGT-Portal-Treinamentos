@@ -126,7 +126,7 @@ describe('FluxoEngine', () => {
     expect(depois.elementoAtualId).not.toBe('elaboracao');
     expect(depois.valores.deip).toBe('DEIP 7');
     expect(depois.historico[0].pelaIntegracao).toBe('e-1');
-    expect(depois.historico[0].acaoRotulo).toContain('integração CRM-DYNAMICS');
+    expect(depois.historico[0].acaoRotulo).toBe('Recebido de CRM-DYNAMICS');
   });
 
   it('exige comentário para solicitar ajustes e volta para Elaboração', () => {
