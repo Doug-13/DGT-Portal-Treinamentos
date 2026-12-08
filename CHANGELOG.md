@@ -8,6 +8,7 @@ começando por "- Novo:", "- Melhoria:" ou "- Correção:". No próximo
 
 ## [Não publicado]
 
+- Novo: Integrações › entrada do tipo "avançar" — um sistema de fora conclui a etapa de espera ("Aguardando …") de um registro que já existe, achado por um campo (ex.: idOportunidadeCrm), gravando os dados recebidos; o servidor confere o recebimento antes de aceitar. Novo marcador {pastaAnexos} nas saídas (link da pasta de anexos do registro). Usado pela Proposta Técnica: o CRM avança as esperas "Aguardando CRM" ao enviar a DEIP e ao concluir a Apresentação de Soluções.
 ## [1.4.36] - 2026-12-07
 
 - Melhoria: ajustes e correções internas.

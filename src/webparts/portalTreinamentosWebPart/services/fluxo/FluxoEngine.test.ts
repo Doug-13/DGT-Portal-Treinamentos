@@ -104,6 +104,31 @@ describe('FluxoEngine', () => {
     expect(instancia.elementoAtualId).toBe('elaboracao');
   });
 
+  it('integração conclui a etapa sem ser responsável e grava os valores recebidos', () => {
+
+    const instancia = iniciar();
+
+    const resultado =
+      executarAcao(
+        definicao,
+        instancia,
+        {
+          acaoChave: 'enviarRevisaoTecnica',
+          comentario: 'Aviso do CRM',
+          valores: {},
+          ator: { id: 'integracao', nome: 'Integração CRM-DYNAMICS', papeisTeste: [] },
+          pelaIntegracao: { integracao: 'CRM-DYNAMICS', entradaId: 'e-1', valores: { deip: 'DEIP 7' } }
+        }
+      );
+
+    expect(resultado.erros).toEqual([]);
+    const depois = resultado.instancia as IFluxoInstancia;
+    expect(depois.elementoAtualId).not.toBe('elaboracao');
+    expect(depois.valores.deip).toBe('DEIP 7');
+    expect(depois.historico[0].pelaIntegracao).toBe('e-1');
+    expect(depois.historico[0].acaoRotulo).toContain('integração CRM-DYNAMICS');
+  });
+
   it('exige comentário para solicitar ajustes e volta para Elaboração', () => {
 
     let instancia = iniciar();

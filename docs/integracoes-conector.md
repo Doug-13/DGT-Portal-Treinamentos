@@ -87,6 +87,26 @@ acesso a ela; gravar direto em `dgt_ambienteregistro` obrigaria o sistema de for
 | `campos` | De/para `chaveRecebida → chaveNoPortal`. `{ "*": "*" }` leva todas as chaves iguais aos metadados do fluxo; `"chave": ""` não leva. |
 | `duplicado` | `ignorar` (padrão): mesmo `dgt_idexterno` com registro em andamento ou concluído não cria outro. `criar`: sempre cria. |
 
+**Entrada do tipo "avançar"** (`"acao": "avancar"`): em vez de abrir um registro, conclui a **etapa de espera**
+de um registro que já existe — é como o sistema de fora "aperta o botão" de uma etapa *Aguardando …*.
+
+```json
+{ "chave": "deip-enviada", "acao": "avancar", "ambiente": "proposta-tecnica",
+  "buscarPor": "idOportunidadeCrm", "etapa": "aguardaDeip", "botao": "liberadoCrm",
+  "campos": { "deip": "deip", "deipSituacao": "deipSituacao", "tiposProjetoDeip": "tiposProjetoDeip", "escopo": "escopo" } }
+```
+
+| Campo | Regra |
+|---|---|
+| `buscarPor` | Campo do registro que guarda o id de origem (o `dgt_idexterno` do recebimento). |
+| `etapa` | **Id** da etapa de espera no fluxo (Processos › editor). Registro em outra etapa → recebimento **ignorado**, com o motivo. |
+| `botao` | Chave do botão da etapa de espera (ex.: `liberadoCrm`). O histórico mostra *"… (integração CRM-DYNAMICS)"*. |
+| `campos` | Valores gravados no registro (mesmo de campos que não são da etapa). |
+
+Quem processa não precisa ser responsável pela etapa; no servidor, `ValidarAcaoAdministrativaRegistroPlugin` só aceita o avanço
+se o recebimento citado estiver reservado e o id de origem dele estiver nos valores do registro. O botão da etapa de espera
+continua disponível para o responsável (ex.: Gestor) liberar à mão, se o aviso não chegar.
+
 Valores recebidos: data e hora viram `AAAA-MM-DD`; `true/false` viram `sim/nao`; listas viram texto separado por vírgula.
 
 **Saídas**
@@ -99,7 +119,7 @@ Valores recebidos: data e hora viram `AAAA-MM-DD`; `true/false` viram `sim/nao`;
 | `url` | `https://...` ou `{url}` (endereço salvo na integração). Sem `?`. Se um `{campo:x}` da URL estiver vazio, a saída **não** dispara — é como o portal sabe que o registro não veio daquele sistema. |
 | `corpo` | Campo do sistema de fora → marcador. |
 
-Marcadores: `{codigo}`, `{titulo}`, `{situacao}` (Em andamento / Concluído / Cancelado), `{situacaoChave}`,
+Marcadores: `{campo:x.y}` (propriedade de um campo JSON, ex.: `{campo:arquivoDiagnosticoTecnico.url}` = link do arquivo), `{pastaAnexos}` (pasta de anexos do registro no SharePoint, precisa de `linkPortal`), `{codigo}`, `{titulo}`, `{situacao}` (Em andamento / Concluído / Cancelado), `{situacaoChave}`,
 `{etapaAtual}`, `{evento}`, `{agora}` (UTC ISO), `{link}` (precisa de `linkPortal`), `{registroId}`,
 `{url}`, `{ambiente}` e `{campo:<chave>}` (metadado do registro).
 

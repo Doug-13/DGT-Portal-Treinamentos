@@ -45,6 +45,15 @@ import CampoComponenteFluxo from '../../components/fluxo/CampoComponenteFluxo';
 import CampoAvaliacaoFluxo from '../../components/fluxo/CampoAvaliacaoFluxo';
 import TabelaCampoFluxo from '../../components/fluxo/TabelaCampoFluxo';
 import CampoUsuarioFluxo from '../../components/fluxo/CampoUsuarioFluxo';
+import CampoArquivoFluxo from '../../components/fluxo/CampoArquivoFluxo';
+
+import {
+  AnexosAmbienteService
+} from '../../services/ambientes/AnexosAmbienteService';
+
+import {
+  lerValorArquivo
+} from '../../services/fluxo/valorArquivo';
 
 import {
   COR,
@@ -98,6 +107,12 @@ export interface IPainelFluxoOrcamentoProps {
   onCancelarEdicaoAdmin?: () => void;
   // Campos do tipo Componente (dados do Dataverse).
   dataverseService?: DataverseService;
+  // Campos do tipo Arquivo: onde salvar no SharePoint (pasta dos
+  // anexos do registro). Sem ele, o campo só mostra o arquivo.
+  destinoArquivos?: {
+    servico: AnexosAmbienteService;
+    pasta: string;
+  };
   // Módulo com telas próprias (Arquitetura de Soluções): valores dos
   // campos lidos das telas do módulo — entram na validação e na
   // exibição, mas são preenchidos lá, não no painel.
@@ -109,6 +124,87 @@ export interface IPainelFluxoOrcamentoProps {
   // Texto no lugar das ações ocultas (ex.: onde concluir a etapa).
   observacaoAcoesOcultas?: string;
 }
+
+// Ajuda do campo: ícone "?" ao lado do rótulo. O texto aparece ao passar
+// o mouse, ao focar com o teclado ou ao tocar (celular); fica oculto o
+// resto do tempo, para não poluir o formulário.
+const AjudaCampo: React.FC<{ texto: string; id: string }> = ({ texto, id }) => {
+  const [aberta, setAberta] = React.useState(false);
+  return (
+    <span style={{ position: 'relative', display: 'inline-flex', marginLeft: '6px', verticalAlign: 'middle' }}>
+      <button
+        type="button"
+        aria-label="Ajuda do campo"
+        aria-describedby={aberta ? id : undefined}
+        aria-expanded={aberta}
+        onClick={evento => { evento.preventDefault(); evento.stopPropagation(); setAberta(valor => !valor); }}
+        onMouseEnter={() => setAberta(true)}
+        onMouseLeave={() => setAberta(false)}
+        onFocus={() => setAberta(true)}
+        onBlur={() => setAberta(false)}
+        style={{
+          width: '16px',
+          height: '16px',
+          padding: 0,
+          border: `1px solid ${COR.texto2}`,
+          borderRadius: '50%',
+          background: '#FFFFFF',
+          color: COR.texto2,
+          fontSize: '10.5px',
+          fontWeight: 700,
+          lineHeight: '14px',
+          cursor: 'help'
+        }}
+      >
+        ?
+      </button>
+      {aberta && (
+        <span
+          id={id}
+          role="tooltip"
+          style={{
+            position: 'absolute',
+            top: '22px',
+            left: '-8px',
+            zIndex: 50,
+            width: '260px',
+            padding: '8px 10px',
+            borderRadius: '8px',
+            background: '#202A44',
+            color: '#FFFFFF',
+            fontSize: '12px',
+            fontWeight: 400,
+            lineHeight: 1.45,
+            textTransform: 'none',
+            letterSpacing: 'normal',
+            boxShadow: '0 6px 18px rgba(15,23,42,0.25)',
+            whiteSpace: 'normal'
+          }}
+        >
+          {texto}
+        </span>
+      )}
+    </span>
+  );
+};
+
+// Valor de um campo só de leitura. Links longos viram "Abrir link".
+const ValorLeitura: React.FC<{ texto: string }> = ({ texto }) => {
+  if (!texto) {
+    return <span style={{ color: COR.texto2 }}>—</span>;
+  }
+  if (/^https?:\/\/\S+$/i.test(texto.trim())) {
+    return (
+      <a href={texto.trim()} target="_blank" rel="noopener noreferrer" title={texto.trim()} style={{ color: '#0B5CAB', fontWeight: 600 }}>
+        Abrir link ↗
+      </a>
+    );
+  }
+  return <span style={{ overflowWrap: 'anywhere' }}>{texto}</span>;
+};
+
+// Tipos que sempre ocupam a linha inteira e têm desenho próprio.
+const TIPOS_LARGOS = ['tabela', 'textoLongo', 'avaliacao', 'componente'];
 
 const PainelFluxoOrcamento: React.FC<IPainelFluxoOrcamentoProps> = (props) => {
 
@@ -179,13 +275,15 @@ const PainelFluxoOrcamento: React.FC<IPainelFluxoOrcamentoProps> = (props) => {
     [props.usuarios]
   );
 
+  // Herdado do documento pai como somente leitura (subprocesso).
+  const campoSomenteLeitura = (item: IFluxoCampo): boolean =>
+    !!item.somenteLeitura ||
+    (!props.podeAgir && !props.modoEdicaoAdmin) ||
+    (instancia.camposSomenteLeitura || []).indexOf(item.chave) >= 0;
+
   const renderCampo = (item: IFluxoCampo): React.ReactNode => {
     const valor = valoresConsolidados[item.chave] || '';
-    // Herdado do documento pai como somente leitura (subprocesso).
-    const somenteLeitura =
-      item.somenteLeitura ||
-      (!props.podeAgir && !props.modoEdicaoAdmin) ||
-      (instancia.camposSomenteLeitura || []).indexOf(item.chave) >= 0;
+    const somenteLeitura = campoSomenteLeitura(item);
     const alterar = (novo: string): void => setValores(atual => ({ ...atual, [item.chave]: novo }));
 
     if (item.tipo === 'componente') {
@@ -228,6 +326,19 @@ const PainelFluxoOrcamento: React.FC<IPainelFluxoOrcamentoProps> = (props) => {
           desabilitado={props.processando}
           usuarios={usuariosBusca}
           dataverseService={props.dataverseService}
+          onAlterar={alterar}
+        />
+      );
+    }
+
+    if (item.tipo === 'arquivo') {
+      return (
+        <CampoArquivoFluxo
+          id={`orcamento-campo-${item.chave}`}
+          rotulo={item.rotulo}
+          valor={valor}
+          desabilitado={somenteLeitura || props.processando}
+          destino={props.destinoArquivos}
           onAlterar={alterar}
         />
       );
@@ -366,20 +477,76 @@ const PainelFluxoOrcamento: React.FC<IPainelFluxoOrcamentoProps> = (props) => {
             </div>
           )}
 
-          {camposExibidos.length > 0 && (
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(260px, 1fr))', gap: '12px', marginBottom: '10px' }}>
-              {/* Regra de exibição: campo condicional só com a condição atendida. */}
-              {camposExibidos.filter(item => campoVisivel(item, valoresConsolidados)).map(item => (
-                <label key={item.chave} style={{ display: 'block', gridColumn: item.tipo === 'tabela' || item.tipo === 'textoLongo' || item.tipo === 'avaliacao' || item.tipo === 'componente' ? '1 / -1' : undefined }}>
-                  <span style={{ display: 'block', fontSize: '12.5px', fontWeight: 700, color: COR.azul, marginBottom: '4px' }}>
-                    {item.rotulo}{item.obrigatorio || item.obrigatorioQuando ? ' *' : ''}
-                  </span>
-                  {renderCampo(item)}
-                  {item.ajuda && <span style={{ display: 'block', fontSize: '11.5px', color: COR.texto2, marginTop: '3px' }}>{item.ajuda}</span>}
-                </label>
-              ))}
-            </div>
-          )}
+          {(() => {
+            // Regra de exibição: campo condicional só com a condição atendida.
+            const visiveis = camposExibidos.filter(item => campoVisivel(item, valoresConsolidados));
+
+            // Dados só de leitura (ex.: recebidos do CRM) ficam juntos num
+            // quadro compacto; os campos a preencher vêm depois, em destaque.
+            const leitura = visiveis.filter(item => campoSomenteLeitura(item) && TIPOS_LARGOS.indexOf(item.tipo) < 0);
+            const preencher = visiveis.filter(item => leitura.indexOf(item) < 0);
+            const temAlgoParaPreencher = preencher.some(item => !campoSomenteLeitura(item));
+
+            const rotuloLeitura: React.CSSProperties = {
+              display: 'block',
+              fontSize: '11.5px',
+              fontWeight: 600,
+              color: COR.texto2,
+              marginBottom: '2px'
+            };
+
+            const tituloSecao = (texto: string): React.ReactNode => (
+              <div style={{ fontSize: '11.5px', fontWeight: 700, color: COR.texto2, textTransform: 'uppercase', letterSpacing: '.5px', marginBottom: '8px' }}>
+                {texto}
+              </div>
+            );
+
+            return (
+              <>
+                {leitura.length > 0 && (
+                  <section style={{ border: `1px solid ${COR.borda}`, borderRadius: '10px', background: '#F8FAFC', padding: '12px 14px', marginBottom: '14px' }}>
+                    {temAlgoParaPreencher && tituloSecao('Dados do registro')}
+                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(190px, 1fr))', gap: '12px 18px' }}>
+                      {leitura.map(item => (
+                        <div key={item.chave} style={{ minWidth: 0 }}>
+                          <div style={rotuloLeitura}>
+                            {item.rotulo}
+                            {item.ajuda && <AjudaCampo texto={item.ajuda} id={`ajuda-${item.chave}`} />}
+                          </div>
+                          <div style={{ fontSize: '13.5px', color: COR.azul, fontWeight: 500 }}>
+                            {(() => {
+                              // Arquivo: link para abrir no SharePoint.
+                              const arquivo = item.tipo === 'arquivo' ? lerValorArquivo(valoresConsolidados[item.chave]) : undefined;
+                              return arquivo
+                                ? <a href={arquivo.url} target="_blank" rel="noopener noreferrer" style={{ color: '#0B5CAB', fontWeight: 600, overflowWrap: 'anywhere' }}>📄 {arquivo.nome}</a>
+                                : <ValorLeitura texto={formatarValorCampo(item.tipo, valoresConsolidados[item.chave] || '')} />;
+                            })()}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </section>
+                )}
+
+                {preencher.length > 0 && (
+                  <section style={{ marginBottom: '10px' }}>
+                    {leitura.length > 0 && temAlgoParaPreencher && tituloSecao('Preencher nesta etapa')}
+                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(260px, 1fr))', gap: '12px' }}>
+                      {preencher.map(item => (
+                        <label key={item.chave} style={{ display: 'block', gridColumn: TIPOS_LARGOS.indexOf(item.tipo) >= 0 ? '1 / -1' : undefined }}>
+                          <span style={{ display: 'flex', alignItems: 'center', fontSize: '12.5px', fontWeight: 700, color: COR.azul, marginBottom: '4px' }}>
+                            {item.rotulo}{item.obrigatorio || item.obrigatorioQuando ? ' *' : ''}
+                            {item.ajuda && <AjudaCampo texto={item.ajuda} id={`ajuda-${item.chave}`} />}
+                          </span>
+                          {renderCampo(item)}
+                        </label>
+                      ))}
+                    </div>
+                  </section>
+                )}
+              </>
+            );
+          })()}
 
           {props.modoEdicaoAdmin && props.onSalvarAdmin ? (
             <div data-edicao-admin="sim">

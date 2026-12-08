@@ -244,7 +244,10 @@ export type TipoCampoFluxo =
   | 'documentos'
   // Área cadastrada no portal (dgt_area). Valor gravado como JSON
   // {id, nome, sigla} — ver services/fluxo/valorArea.ts.
-  | 'area';
+  | 'area'
+  // Arquivo enviado ao SharePoint (pasta dos anexos do registro). Valor
+  // gravado como JSON {nome, caminho, url} — ver services/fluxo/valorArquivo.ts.
+  | 'arquivo';
 
 // Tipos permitidos numa coluna de tabela: os mesmos dos metadados,
 // exceto tabela dentro de tabela. Em 'documento(s)', as opções da
@@ -700,6 +703,11 @@ export interface IFluxoHistorico {
   // Ação executada pelo Administrador do Sistema no lugar do
   // responsável da etapa ("Executar ação como administrador").
   comoAdministrador?: boolean;
+
+  // Ação executada por uma integração (ex.: o CRM concluindo uma etapa
+  // "Aguardando CRM"): id do recebimento (dgt_integracaoentrada) que a
+  // autorizou. Conferido no servidor (ValidarAcaoAdministrativaRegistroPlugin).
+  pelaIntegracao?: string;
 }
 
 export interface IFluxoTarefa {

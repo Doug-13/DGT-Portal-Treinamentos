@@ -38,6 +38,10 @@ import {
 } from './valoresTabela';
 
 import {
+  formatarValorArquivo
+} from './valorArquivo';
+
+import {
   formatarValorUsuario,
   validarValorUsuario
 } from './valorUsuario';
@@ -98,6 +102,12 @@ export interface IExecucaoAcao {
   // por quem chama e, no servidor, pelo plugin
   // ValidarAcaoAdministrativaRegistroPlugin.
   comoAdministrador?: boolean;
+  // Integração concluindo a etapa (conector das Integrações): dispensa a
+  // conferência de responsável, grava os valores recebidos (mesmo de
+  // campos que não são desta etapa) e marca o evento do histórico com o
+  // recebimento que autorizou — conferido no servidor pelo plugin
+  // ValidarAcaoAdministrativaRegistroPlugin.
+  pelaIntegracao?: { integracao: string; entradaId: string; valores: Record<string, string> };
 }
 
 export interface IResultadoExecucao {
@@ -413,6 +423,10 @@ export const formatarValorCampo = (
 
   if (tipo === 'usuario') {
     return formatarValorUsuario(valor);
+  }
+
+  if (tipo === 'arquivo') {
+    return formatarValorArquivo(valor);
   }
 
   if (ehTipoDocumento(tipo)) {
@@ -1442,6 +1456,7 @@ export const executarAcao = (
 
   if (
     !execucao.comoAdministrador &&
+    !execucao.pelaIntegracao &&
     !atorPodeExecutar(
       elemento,
       execucao.ator
@@ -1491,6 +1506,7 @@ export const executarAcao = (
 
   const valoresConsolidados: Record<string, string> = {
     ...instanciaOriginal.valores,
+    ...(execucao.pelaIntegracao ? execucao.pelaIntegracao.valores : {}),
     ...valoresEtapa
   };
 
@@ -1572,7 +1588,11 @@ export const executarAcao = (
     elementoId: elemento.id,
     elementoNome: elemento.nome,
     acaoChave: acao.chave,
-    acaoRotulo: execucao.comoAdministrador ? `${acao.rotulo} (como administrador)` : acao.rotulo,
+    acaoRotulo: execucao.comoAdministrador
+      ? `${acao.rotulo} (como administrador)`
+      : execucao.pelaIntegracao
+        ? `${acao.rotulo} (integração ${execucao.pelaIntegracao.integracao})`
+        : acao.rotulo,
     resultado: acao.resultado,
     comentario:
       comentarioHistorico.length > 0
@@ -1582,7 +1602,8 @@ export const executarAcao = (
     executadoPorNome: execucao.ator.nome,
     sistema: false,
     revisao: instancia.revisao,
-    ...(execucao.comoAdministrador ? { comoAdministrador: true } : {})
+    ...(execucao.comoAdministrador ? { comoAdministrador: true } : {}),
+    ...(execucao.pelaIntegracao ? { pelaIntegracao: execucao.pelaIntegracao.entradaId } : {})
   };
 
   instancia.historico.unshift(

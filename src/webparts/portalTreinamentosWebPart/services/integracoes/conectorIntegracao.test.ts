@@ -128,12 +128,59 @@ describe('conector das integrações — editor visual', () => {
     const edicao = paraEdicao(undefined);
     edicao.tipo = 'nenhuma';
     edicao.entradas.push({
-      chave: 'pedido', ambiente: 'amb', area: '', titulo: '', descricao: '', campoEmail: '', padrao: '',
+      acao: 'criar', buscarPor: '', etapa: '', botao: '', chave: 'pedido', ambiente: 'amb', area: '', titulo: '', descricao: '', campoEmail: '', padrao: '',
       camposUsuario: 'responsavel, aprovador', copiarTudo: false, pares: [{ de: 'numero', para: 'numeroPedido' }, { de: '', para: 'x' }], duplicado: 'criar'
     });
     const regras = deEdicao(edicao);
     expect(regras.entradas && regras.entradas[0].campos).toEqual({ numero: 'numeroPedido' });
     expect(regras.entradas && regras.entradas[0].camposUsuario).toEqual(['responsavel', 'aprovador']);
     expect(regras.autenticacao).toEqual({ tipo: 'nenhuma' });
+  });
+});
+
+describe('conector das integrações — entrada avançar', () => {
+
+  it('valida a entrada do tipo avancar', () => {
+    const ok = validarConfiguracaoConector(JSON.stringify({
+      entradas: [{ chave: 'deip-enviada', acao: 'avancar', ambiente: 'proposta-tecnica', buscarPor: 'idOportunidadeCrm', etapa: 'aguardaDeip', botao: 'liberadoCrm', campos: { deip: 'deip' } }]
+    }));
+    expect(ok.erros).toEqual([]);
+    expect(ok.avisos.some(aviso => /area/.test(aviso))).toBe(false);
+    const sem = validarConfiguracaoConector(JSON.stringify({ entradas: [{ chave: 'deip-enviada', acao: 'avancar', ambiente: 'x' }] }));
+    expect(sem.erros.length).toBe(3);
+  });
+
+  it('editor visual mantém a entrada avancar', () => {
+    const regras = { entradas: [{ chave: 'deip-enviada', acao: 'avancar' as const, ambiente: 'proposta-tecnica', buscarPor: 'idOportunidadeCrm', etapa: 'aguardaDeip', botao: 'liberadoCrm', campos: { deip: 'deip' } }] };
+    const volta = deEdicao(paraEdicao(regras));
+    const entrada = (volta.entradas || [])[0];
+    expect(entrada.acao).toBe('avancar');
+    expect(entrada.etapa).toBe('aguardaDeip');
+    expect(entrada.botao).toBe('liberadoCrm');
+    expect(entrada.campos).toEqual({ deip: 'deip' });
+  });
+
+  it('aceita o marcador {pastaAnexos} nas saídas', () => {
+    const r = validarConfiguracaoConector(JSON.stringify({
+      autenticacao: { tipo: 'nenhuma' },
+      saidas: [{ chave: 'arquivo', ambiente: 'x', eventos: ['etapa'], metodo: 'PATCH', url: '{url}', corpo: { pasta: '{pastaAnexos}' } }]
+    }));
+    expect(r.erros).toEqual([]);
+  });
+});
+
+describe('conector das integrações — marcadores e ambiente', () => {
+
+  it('aceita {campo:x.y} e recusa o ambiente de exemplo', () => {
+    const ok = validarConfiguracaoConector(JSON.stringify({
+      autenticacao: { tipo: 'nenhuma' },
+      saidas: [{ chave: 'arquivo', ambiente: 'proposta-tecnica', eventos: ['etapa'], metodo: 'PATCH', url: '{url}', corpo: { link: '{campo:arquivoDiagnosticoTecnico.url}' } }]
+    }));
+    expect(ok.erros).toEqual([]);
+    const exemplo = validarConfiguracaoConector(JSON.stringify({
+      autenticacao: { tipo: 'nenhuma' },
+      saidas: [{ chave: 'arquivo', ambiente: '<chave do ambiente Proposta Técnica>', eventos: ['etapa'], metodo: 'PATCH', url: '{url}' }]
+    }));
+    expect(exemplo.erros.some(erro => /exemplo/.test(erro))).toBe(true);
   });
 });

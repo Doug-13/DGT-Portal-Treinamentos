@@ -140,7 +140,8 @@ namespace DGT.Treinamentos.Plugins
                 }
 
                 // Mesmo identificador já virou registro (em andamento ou concluído).
-                if (idExterno.Length > 0 && !string.Equals((string)rota["duplicado"], "criar", StringComparison.OrdinalIgnoreCase))
+                var avancar = string.Equals(((string)rota["acao"] ?? string.Empty).Trim(), IntegracaoConector.AcaoAvancar, StringComparison.OrdinalIgnoreCase);
+                if (!avancar && idExterno.Length > 0 && !string.Equals((string)rota["duplicado"], "criar", StringComparison.OrdinalIgnoreCase))
                 {
                     var anterior = RegistroAnterior(sistema, entrada.Id, integracao, chaveRota, idExterno);
                     if (anterior != null)
@@ -294,9 +295,9 @@ namespace DGT.Treinamentos.Plugins
             }
 
             var situacao = ((string)payload["situacao"] ?? string.Empty).Trim();
-            if (situacao != IntegracaoConector.Processado && situacao != IntegracaoConector.Erro)
+            if (situacao != IntegracaoConector.Processado && situacao != IntegracaoConector.Erro && situacao != IntegracaoConector.Ignorado)
             {
-                throw new InvalidPluginExecutionException("situacao deve ser processado ou erro.");
+                throw new InvalidPluginExecutionException("situacao deve ser processado, erro ou ignorado.");
             }
 
             var entrada = sistema.Retrieve(IntegracaoConector.TabelaEntrada, entradaId, new ColumnSet("dgt_situacao"));

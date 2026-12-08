@@ -118,5 +118,32 @@ namespace DGT.Treinamentos.Plugins.Tests
             Assert.NotEmpty(IntegracaoConector.ValidarRegras("{\"entradas\":[{\"chave\":\"aa\",\"ambiente\":\"x\"},{\"chave\":\"aa\",\"ambiente\":\"x\"}]}"));
             Assert.NotEmpty(IntegracaoConector.ValidarRegras("{\"autenticacao\":{\"tipo\":\"entraId\",\"tenantId\":\"x\"}}"));
         }
+
+        [Fact]
+        public void PastaDeAnexos()
+        {
+            Assert.Equal("https://dgt.sharepoint.com/sites/portal/Shared%20Documents/Anexos%20de%20Ambientes/proposta-tecnica/PT-2026-0004",
+                IntegracaoConector.MontarPastaAnexos("https://dgt.sharepoint.com/sites/portal/SitePages/Portal.aspx", "", "proposta-tecnica", "PT-2026-0004"));
+            Assert.Equal(string.Empty, IntegracaoConector.MontarPastaAnexos("", "", "a", "b"));
+            Assert.Equal("a b c", IntegracaoConector.SegmentoSeguro("a\\b|c"));
+        }
+
+        [Fact]
+        public void EntradaAvancar()
+        {
+            const string regras = "{\"entradas\":[{\"chave\":\"deip-enviada\",\"acao\":\"avancar\",\"ambiente\":\"proposta-tecnica\",\"buscarPor\":\"idOportunidadeCrm\",\"etapa\":\"aguardaDeip\",\"botao\":\"liberadoCrm\"}]}";
+            Assert.Empty(IntegracaoConector.ValidarRegras(regras));
+            Assert.NotEmpty(IntegracaoConector.ValidarRegras(regras.Replace("liberadoCrm", "")));
+        }
+
+        [Fact]
+        public void CampoComPropriedade()
+        {
+            var campos = new Dictionary<string, string> { ["arquivo"] = "{\"nome\":\"a.html\",\"url\":\"https://x/a.html\"}", ["id"] = "abc" };
+            Assert.Equal("https://x/a.html", IntegracaoConector.Substituir("{campo:arquivo.url}", null, campos, false));
+            Assert.Equal("abc", IntegracaoConector.Substituir("{campo:id}", null, campos, false));
+            Assert.Equal(string.Empty, IntegracaoConector.Substituir("{campo:id.url}", null, campos, false));
+            Assert.NotEmpty(IntegracaoConector.ValidarRegras("{\"saidas\":[{\"chave\":\"aa\",\"ambiente\":\"<chave>\",\"eventos\":[\"etapa\"],\"url\":\"{url}\"}]}"));
+        }
     }
 }

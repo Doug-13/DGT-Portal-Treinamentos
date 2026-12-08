@@ -43,6 +43,13 @@ namespace DGT.Treinamentos.Plugins
 
         internal const int MaximoTentativas = 5;
 
+        // Tipos de entrada: abrir registro (padrão) ou avançar a etapa de espera.
+        internal const string AcaoCriar = "criar";
+        internal const string AcaoAvancar = "avancar";
+
+        // Mesma pasta de AnexosAmbienteService.ts (pastaDoRegistro).
+        internal const string PastaRaizAnexos = "Anexos de Ambientes";
+
         private static readonly Regex Marcador = new Regex(@"\{([^{}]+)\}", RegexOptions.Compiled);
 
         // Evento de uma alteração do registro (pré → pós). Vazio = nada a enviar.
@@ -90,6 +97,45 @@ namespace DGT.Treinamentos.Plugins
                 + "&registro=" + Uri.EscapeDataString((registroId ?? string.Empty).Trim('{', '}').ToLowerInvariant());
         }
 
+        // Mesmo critério de segmentoSeguro (AnexosAmbienteService.ts).
+        internal static string SegmentoSeguro(string texto)
+        {
+            var valor = Regex.Replace(texto ?? string.Empty, @"[""*:<>?/\\|#%~&{}]", " ");
+            valor = Regex.Replace(valor, "\\s+", " ");
+            valor = Regex.Replace(valor, "^[.\\s]+|[.\\s]+$", string.Empty);
+            return valor.Length > 120 ? valor.Substring(0, 120) : valor;
+        }
+
+        // Link da pasta de anexos do registro no SharePoint ({pastaAnexos}).
+        // Site = linkPortal até "/SitePages"; biblioteca = a do ambiente ou
+        // "<site>/Shared Documents" (padrão do portal). Vazio sem linkPortal.
+        internal static string MontarPastaAnexos(string linkPortal, string biblioteca, string ambienteChave, string codigoRegistro)
+        {
+            Uri uri;
+            if (!Uri.TryCreate((linkPortal ?? string.Empty).Trim(), UriKind.Absolute, out uri) || uri.Scheme != Uri.UriSchemeHttps
+                || string.IsNullOrWhiteSpace(codigoRegistro))
+            {
+                return string.Empty;
+            }
+            var caminho = uri.AbsolutePath;
+            var corte = caminho.IndexOf("/SitePages/", StringComparison.OrdinalIgnoreCase);
+            var site = (corte >= 0 ? caminho.Substring(0, corte) : caminho.Substring(0, Math.Max(0, caminho.LastIndexOf('/')))).TrimEnd('/');
+            var bib = (biblioteca ?? string.Empty).Trim();
+            if (bib.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
+            {
+                Uri bibUri;
+                bib = Uri.TryCreate(bib, UriKind.Absolute, out bibUri) ? Uri.UnescapeDataString(bibUri.AbsolutePath) : string.Empty;
+            }
+            if (bib.Length == 0)
+            {
+                bib = Uri.UnescapeDataString(site) + "/Shared Documents";
+            }
+            var segmentos = (bib.TrimEnd('/') + "/" + PastaRaizAnexos + "/" + SegmentoSeguro(ambienteChave) + "/" + SegmentoSeguro(codigoRegistro))
+                .Split(new[] { '/' }, StringSplitOptions.RemoveEmptyEntries)
+                .Select(Uri.EscapeDataString);
+            return "https://" + uri.Host + "/" + string.Join("/", segmentos);
+        }
+
         // Chaves {campo:x} usadas num modelo.
         internal static IList<string> CamposUsados(string modelo)
         {
@@ -115,8 +161,7 @@ namespace DGT.Treinamentos.Plugins
                 string valor;
                 if (nome.StartsWith("campo:", StringComparison.Ordinal))
                 {
-                    var chave = nome.Substring(6).Trim();
-                    valor = campos != null && campos.TryGetValue(chave, out var lido) ? lido ?? string.Empty : string.Empty;
+                    valor = ValorDoCampo(campos, nome.Substring(6).Trim());
                 }
                 else
                 {
@@ -132,12 +177,39 @@ namespace DGT.Treinamentos.Plugins
             });
         }
 
+        // {campo:x} = valor do campo; {campo:x.y} = propriedade "y" do JSON
+        // guardado no campo (ex.: {campo:arquivoDiagnosticoTecnico.url} no
+        // campo de arquivo, ou {campo:executivoVendas.email} no de usuário).
+        internal static string ValorDoCampo(IDictionary<string, string> campos, string caminho)
+        {
+            var partes = (caminho ?? string.Empty).Split(new[] { '.' }, 2);
+            string valor;
+            if (campos == null || !campos.TryGetValue(partes[0], out valor) || valor == null)
+            {
+                return string.Empty;
+            }
+            if (partes.Length == 1)
+            {
+                return valor;
+            }
+            try
+            {
+                var token = Newtonsoft.Json.Linq.JToken.Parse(valor);
+                var item = token is Newtonsoft.Json.Linq.JArray ? (token as Newtonsoft.Json.Linq.JArray).FirstOrDefault() : token;
+                var sub = item is Newtonsoft.Json.Linq.JObject ? (item as Newtonsoft.Json.Linq.JObject)[partes[1]] : null;
+                return sub == null ? string.Empty : sub.Type == Newtonsoft.Json.Linq.JTokenType.String ? (string)sub : sub.ToString(Newtonsoft.Json.Formatting.None);
+            }
+            catch (Newtonsoft.Json.JsonException)
+            {
+                return string.Empty;
+            }
+        }
+
         // A URL só é chamada se todos os {campo:x} dela estiverem preenchidos
         // (registro que não veio daquele sistema não dispara a saída).
         internal static bool UrlCompleta(string modeloUrl, IDictionary<string, string> campos)
         {
-            return CamposUsados(modeloUrl).All(chave =>
-                campos != null && campos.TryGetValue(chave, out var valor) && !string.IsNullOrWhiteSpace(valor));
+            return CamposUsados(modeloUrl).All(chave => !string.IsNullOrWhiteSpace(ValorDoCampo(campos, chave)));
         }
 
         // Endereço final aceito: https completo, sem parâmetros.
@@ -290,14 +362,22 @@ namespace DGT.Treinamentos.Plugins
 
             ConferirLista(raiz, "entradas", problemas, (item, rotulo) =>
             {
-                if (((string)item["ambiente"] ?? string.Empty).Trim().Length == 0) { problemas.Add(rotulo + ": informe o ambiente."); }
+                if (!AmbienteValido((string)item["ambiente"])) { problemas.Add(rotulo + ": escolha o ambiente (o texto <...> é só do exemplo)."); }
+                var acao = ((string)item["acao"] ?? AcaoCriar).Trim();
+                if (acao != AcaoCriar && acao != AcaoAvancar) { problemas.Add(rotulo + ": acao deve ser criar ou avancar."); }
+                if (acao == AcaoAvancar)
+                {
+                    if (!Regex.IsMatch((string)item["buscarPor"] ?? string.Empty, "^[a-z][A-Za-z0-9]{0,49}$")) { problemas.Add(rotulo + ": buscarPor deve ser a chave de um campo (ex.: idOportunidadeCrm)."); }
+                    if (!Regex.IsMatch((string)item["etapa"] ?? string.Empty, "^[A-Za-z_][A-Za-z0-9_-]{0,79}$")) { problemas.Add(rotulo + ": etapa deve ser o id da etapa de espera no fluxo."); }
+                    if (!Regex.IsMatch((string)item["botao"] ?? string.Empty, "^[a-z][A-Za-z0-9]{0,39}$")) { problemas.Add(rotulo + ": botao deve ser a chave do botão da etapa de espera."); }
+                }
                 var duplicado = ((string)item["duplicado"] ?? "ignorar").Trim();
                 if (duplicado != "ignorar" && duplicado != "criar") { problemas.Add(rotulo + ": duplicado deve ser ignorar ou criar."); }
             });
 
             ConferirLista(raiz, "saidas", problemas, (item, rotulo) =>
             {
-                if (((string)item["ambiente"] ?? string.Empty).Trim().Length == 0) { problemas.Add(rotulo + ": informe o ambiente."); }
+                if (!AmbienteValido((string)item["ambiente"])) { problemas.Add(rotulo + ": escolha o ambiente (o texto <...> é só do exemplo)."); }
                 var eventos = item["eventos"] as Newtonsoft.Json.Linq.JArray;
                 if (eventos == null || eventos.Count == 0 || eventos.Any(e => !Eventos.Contains(((string)e ?? string.Empty).Trim())))
                 {
@@ -314,6 +394,13 @@ namespace DGT.Treinamentos.Plugins
             });
 
             return problemas.Distinct().ToList();
+        }
+
+        // Chave de ambiente preenchida e sem o texto de exemplo (<...>).
+        private static bool AmbienteValido(string ambiente)
+        {
+            var valor = (ambiente ?? string.Empty).Trim();
+            return valor.Length > 0 && valor.IndexOf('<') < 0 && valor.IndexOf('>') < 0;
         }
 
         private static void ConferirLista(Newtonsoft.Json.Linq.JObject raiz, string nome, List<string> problemas, Action<Newtonsoft.Json.Linq.JObject, string> conferir)

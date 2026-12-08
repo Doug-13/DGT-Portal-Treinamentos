@@ -157,7 +157,9 @@ const TIPOS: Array<{ valor: TipoCampoFluxo; rotulo: string }> = [
   { valor: 'usuario', rotulo: 'Usuário (busca na plataforma)' },
   { valor: 'documento', rotulo: 'Documento referenciado' },
   { valor: 'documentos', rotulo: 'Documentos referenciados (vários)' },
-  { valor: 'area', rotulo: 'Área (cadastradas no portal)' }
+  { valor: 'area', rotulo: 'Área (cadastradas no portal)' },
+  // Arquivo salvo no SharePoint, na pasta dos anexos do registro.
+  { valor: 'arquivo', rotulo: 'Arquivo (anexo salvo no SharePoint)' }
 ];
 
 // Colunas da tabela: os mesmos tipos dos metadados (exceto Tabela).

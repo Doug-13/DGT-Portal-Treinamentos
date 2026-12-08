@@ -78,7 +78,12 @@ namespace DGT.Treinamentos.Plugins
             {
                 return;
             }
-            var ambienteChave = (sistema.Retrieve(IntegracaoConector.TabelaAmbiente, ambienteRef.Id, new ColumnSet("dgt_chave")).GetAttributeValue<string>("dgt_chave") ?? string.Empty).Trim();
+            var colunasAmbiente = IaComum.Existe(sistema, IntegracaoConector.TabelaAmbiente, "dgt_bibliotecaanexos")
+                ? new ColumnSet("dgt_chave", "dgt_bibliotecaanexos")
+                : new ColumnSet("dgt_chave");
+            var ambiente = sistema.Retrieve(IntegracaoConector.TabelaAmbiente, ambienteRef.Id, colunasAmbiente);
+            var ambienteChave = (ambiente.GetAttributeValue<string>("dgt_chave") ?? string.Empty).Trim();
+            var bibliotecaAnexos = (ambiente.GetAttributeValue<string>("dgt_bibliotecaanexos") ?? string.Empty).Trim();
 
             var campos = LerCampos(pos.GetAttributeValue<string>("dgt_valoresjson"));
             var situacao = pos.GetAttributeValue<string>("dgt_situacao") ?? string.Empty;
@@ -125,7 +130,8 @@ namespace DGT.Treinamentos.Plugins
                     ["link"] = IntegracaoConector.MontarLink((string)regras["linkPortal"], ambienteChave, context.PrimaryEntityId.ToString()),
                     ["registroId"] = context.PrimaryEntityId.ToString(),
                     ["url"] = (integracao.GetAttributeValue<string>("dgt_url") ?? string.Empty).Trim().TrimEnd('/'),
-                    ["ambiente"] = ambienteChave
+                    ["ambiente"] = ambienteChave,
+                    ["pastaAnexos"] = IntegracaoConector.MontarPastaAnexos((string)regras["linkPortal"], bibliotecaAnexos, ambienteChave, pos.GetAttributeValue<string>("dgt_codigo"))
                 };
 
                 foreach (var saida in saidas)

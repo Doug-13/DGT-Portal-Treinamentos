@@ -23,7 +23,10 @@ import {
 } from '../fluxo/subprocesso/regrasSubprocesso';
 
 import {
+  ID_ATOR_INTEGRACAO,
+  IDadosBomFilho,
   IDependenciasSubprocessoAmbiente,
+  PREFIXO_FILHO_BOM,
   avaliarFilhosAmbiente,
   executarSubprocessosAmbiente
 } from './subprocessoAmbiente';
@@ -292,5 +295,71 @@ describe('Subprocesso com aguardar — retorno ao mesmo subprocesso', () => {
     expect(antigo.aguardando).toBe(false);
     expect((antigo as { assumidoPor?: string }).assumidoPor).toBe('p2');
     expect(outroElemento.aguardando).toBe(true);
+  });
+});
+
+// ============================================================
+// Proposta Técnica → B.O.M. (módulo da Arquitetura, processo ARQ-SOL)
+// ============================================================
+
+describe('Subprocesso → B.O.M. da Arquitetura de Soluções', () => {
+
+  const configBom = (): IConfigSubprocesso => config({
+    fluxoId: 'p-arq', fluxoNome: 'ARQ-SOL — B.O.M.', origem: 'unico', campoTabela: undefined, filtroLinhas: undefined,
+    campoReferencias: 'rnc', titulo: 'B.O.M. — {pai.codigo}', autor: 'executor',
+    mapeamentos: [{ origem: 'pai:codigo', destino: 'numeroCrm' }]
+  });
+
+  const depsBom = (): { deps: IDependenciasSubprocessoAmbiente; boms: IDadosBomFilho[] } => {
+    const boms: IDadosBomFilho[] = [];
+    const base = dependencias(true).deps;
+    return {
+      boms,
+      deps: {
+        ...base,
+        ehFluxoBom: async fluxoId => fluxoId === 'p-arq',
+        criarBom: async dados => { boms.push(dados); return { id: 'bom-1', codigo: 'BOM-0042', titulo: dados.titulo }; }
+      }
+    };
+  };
+
+  it('cria o B.O.M. (não um registro de ambiente) e guarda a referência "bom:<id>"', async () => {
+    const def = definicao(configBom());
+    const instancia = ateSubprocesso(def);
+    const { deps, boms } = depsBom();
+    const r = await executarSubprocessosAmbiente(def, instancia, registroPai, deps);
+    expect(r.erros).toEqual([]);
+    expect(boms.length).toBe(1);
+    expect(boms[0].titulo).toBe('B.O.M. — AUD-2026-0001');
+    expect(boms[0].valores.numeroCrm).toBe('AUD-2026-0001');
+    expect(boms[0].responsavel.id).toBe('u-douglas');
+    expect(r.criados[0].documentoId).toBe(`${PREFIXO_FILHO_BOM}bom-1`);
+    expect(instancia.valores.rnc).toContain('bom:bom-1');
+    // Nova passagem não recria.
+    await executarSubprocessosAmbiente(def, instancia, registroPai, deps);
+    expect(boms.length).toBe(1);
+  });
+
+  it('etapa concluída pela integração: o responsável do B.O.M. é quem abriu o registro pai', async () => {
+    const def = definicao(configBom());
+    const inicio = iniciarInstancia(def, { revisaoId: 'reg-aud', documentoId: 'reg-aud', revisao: 'AUD-2026-0001', ator, simulado: false }).instancia as IFluxoInstancia;
+    const r = executarAcao(def, inicio, {
+      acaoChave: 'concluir', comentario: '', valores: { checklist: CHECKLIST },
+      ator: { id: ID_ATOR_INTEGRACAO, nome: 'Integração CRM', papeisTeste: [] },
+      pelaIntegracao: { integracao: 'CRM', entradaId: 'e-1', valores: {} }
+    });
+    expect(r.erros).toEqual([]);
+    const { deps, boms } = depsBom();
+    const pai = { ...registroPai, solicitanteId: 'u-ana', solicitanteNome: 'Ana Arquiteta' };
+    await executarSubprocessosAmbiente(def, r.instancia as IFluxoInstancia, pai, deps);
+    expect(boms[0].responsavel).toEqual({ id: 'u-ana', nome: 'Ana Arquiteta' });
+  });
+
+  it('sem ambiente e sem ser o processo do B.O.M.: erro claro', async () => {
+    const def = definicao(configBom());
+    const instancia = ateSubprocesso(def);
+    const { deps } = depsBom();
+    const r = await executarSubprocessosAmbiente(def, instancia, registroPai, { ...deps, ehFluxoBom: async () => false });
+    expect(r.erros.join(' ')).toContain('não é de um ambiente ativo');
   });
 });
