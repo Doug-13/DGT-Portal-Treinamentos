@@ -23,6 +23,7 @@ Travas por etapa: CRM › Configurações › **Metas de etapa** (colunas "Porta
 - `scripts-crm/`
   - `DGT_CRM_Fase23_IntegracaoPortal.ps1`, `DGT_CRM_Fase24_EtapasPortal.ps1` — colunas Portal, Metas de etapa, formulário (base).
   - `DGT_CRM_Fase24i_SecoesPortal.ps1` — seções Diagnóstico / DEIP / B.O.M. (somente leitura) + script atual. Substitui as fases 24b–24h.
+  - `DGT_CRM_Fase24j_TravaDeipDiagnostico.ps1` — DEIP só pode ser criada depois do Diagnóstico técnico concluído no Portal (`deip_trava.js` nos formulários da DEIP).
   - `DGT_CRM_GerarSolucaoPortal_1_3_1.ps1` — gera `DGTCRMIntegracaoPortal_1_3_1_0.zip` (fluxos "Enviar oportunidade ao Portal" e "Etapas do Portal na oportunidade") com os nomes de campo do ambiente.
   - `DGT_CRM_DiagnosticoEtapas.ps1` — diagnóstico (somente leitura) de uma oportunidade.
 - `scripts-portal/` — regras da integração CRM-DYNAMICS, campos da DEIP, plugins e diagnósticos do Portal.

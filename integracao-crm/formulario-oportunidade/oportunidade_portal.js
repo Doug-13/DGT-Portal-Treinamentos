@@ -471,6 +471,9 @@ window.DGT.Portal.Oportunidade = (function () {
         carregarRegras();
         mostrarSituacao(fc);
         travarCampos(fc);
+        if (norm(val(fc, "dgt_portaletapa")) === "diagnostico tecnico") {
+            fc.ui.setFormNotification("Diagnóstico técnico em elaboração pela Arquitetura no Portal DGT: a DEIP só pode ser criada depois que ele for concluído (você recebe uma tarefa).", "INFO", "dgt_portal_deip");
+        }
         etapaAnterior = etapaAtiva(fc);
 
         var botao = fc.getAttribute("dgt_enviarproposta");
