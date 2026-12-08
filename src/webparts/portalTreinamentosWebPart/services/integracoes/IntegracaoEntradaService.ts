@@ -69,6 +69,10 @@ const aspas = (valor: string): string => valor.replace(/'/g, "''");
 
 // Evita repetir a consulta a cada troca de página.
 const INTERVALO_MS = 3 * 60 * 1000;
+
+// Ações de entrada que ESTE portal sabe executar. O servidor só entrega a
+// cada portal as entradas que ele entende (portal antigo não recebe "avancar").
+export const RECURSOS_ENTRADA = ['criar', 'avancar'];
 let ultimaExecucao = 0;
 let emExecucao = false;
 
@@ -111,7 +115,11 @@ export class IntegracaoEntradaService {
           if (!ambiente) {
             throw new Error(`O ambiente "${entrada.rota.ambiente}" não está liberado para quem processou.`);
           }
-          const criado = entrada.rota.acao === 'avancar'
+          const acao = String(entrada.rota.acao || 'criar');
+          if (RECURSOS_ENTRADA.indexOf(acao) < 0) {
+            throw new Error(`Entrada "${entrada.rota.chave}" com ação "${acao}", que este portal não conhece: atualize o portal.`);
+          }
+          const criado = acao === 'avancar'
             ? await this.avancarUma(entrada, ambiente, contexto)
             : await this.processarUma(entrada, ambiente, contexto);
           if (criado.ignorado) {
@@ -134,7 +142,7 @@ export class IntegracaoEntradaService {
   }
 
   private async reservar(ambientes: string[]): Promise<IEntradaReservada[]> {
-    const resposta = await this.dataverse.executarCustomApiJson(API_PROCESSAR_ENTRADA, { acao: 'reservar', ambientes, limite: 10 });
+    const resposta = await this.dataverse.executarCustomApiJson(API_PROCESSAR_ENTRADA, { acao: 'reservar', ambientes, limite: 10, recursos: RECURSOS_ENTRADA });
     const itens = Array.isArray(resposta.itens) ? resposta.itens as Array<Record<string, unknown>> : [];
     return itens.map(item => {
       let dados: Record<string, unknown> = {};
