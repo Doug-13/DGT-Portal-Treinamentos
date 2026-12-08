@@ -98,6 +98,17 @@ try {
     Write-Host ''
     Write-Host "== Gerando versão ($Tipo)" -ForegroundColor White
 
+    # Última versão já gerada (em qualquer branch): pacotes em Downloads
+    # e o registro gravado a cada versão. A numeração nunca volta.
+    $Registro = Join-Path $env:LOCALAPPDATA 'DGT\portal-ultima-versao.txt'
+    $conhecidas = @()
+    if (Test-Path $Registro) { $conhecidas += (Get-Content $Registro -Raw).Trim() }
+    Get-ChildItem $Destino -Filter 'DGT-Portal-Treinamentos_v*.sppkg' -ErrorAction SilentlyContinue | ForEach-Object {
+        if ($_.BaseName -match '_v(\d+\.\d+\.\d+)$') { $conhecidas += $Matches[1] }
+    }
+    $maior = $conhecidas | Where-Object { $_ -match '^\d+\.\d+\.\d+$' } | Sort-Object { [version]$_ } -Descending | Select-Object -First 1
+    if ($maior) { $env:DGT_VERSAO_MINIMA = $maior; Write-Host "   Última versão já gerada: $maior" -ForegroundColor Gray }
+
     node scripts/versao.js $Tipo
     if ($LASTEXITCODE -ne 0) { throw 'Erro ao gerar o número da versão.' }
 
@@ -143,6 +154,10 @@ if (-not (Test-Path $Origem)) {
 
 $Arquivo = Join-Path $Destino "DGT-Portal-Treinamentos_v$versao.sppkg"
 Copy-Item $Origem $Arquivo -Force -ErrorAction Stop
+
+# Registro da última versão gerada (fora do Git: vale para todos os branches).
+New-Item -ItemType Directory -Path (Split-Path $Registro) -Force | Out-Null
+Set-Content -Path $Registro -Value $versao -Encoding ASCII
 
 # ------------------------------------------------------------
 # 6. Git (opcional)
