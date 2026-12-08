@@ -1,0 +1,765 @@
+{
+  "formato": "dgt-portal/pacote-processo@1",
+  "processo": {
+    "codigo": "AMB-PROPOSTA-TECNICA",
+    "nome": "Proposta Técnica",
+    "area": "ARQ",
+    "descricao": "Acompanha a oportunidade do CRM: diagnóstico técnico, avaliação da DEIP e B.O.M. As etapas \"Aguardando CRM\" são avançadas pelo CRM Dynamics."
+  },
+  "metadados": [
+    {
+      "chave": "numeroCrm",
+      "rotulo": "Nº da oportunidade no CRM",
+      "tipo": "texto",
+      "ajuda": "Número da oportunidade no CRM (ex.: OPO-2026-0001). Preenchido pelo CRM (Dynamics) (atualizado a cada envio)."
+    },
+    {
+      "chave": "idOportunidadeCrm",
+      "rotulo": "Identificador da oportunidade no CRM",
+      "tipo": "texto",
+      "ajuda": "Uso interno da integração: é por ele que o Portal devolve a situação ao CRM. Não alterar."
+    },
+    {
+      "chave": "linkCrm",
+      "rotulo": "Link da oportunidade no CRM",
+      "tipo": "texto",
+      "ajuda": "Abre a oportunidade no Dynamics (só para quem tem acesso ao CRM)."
+    },
+    {
+      "chave": "oportunidade",
+      "rotulo": "Oportunidade",
+      "tipo": "texto",
+      "ajuda": "Preenchido pelo CRM (Dynamics) (atualizado a cada envio)."
+    },
+    {
+      "chave": "origemCrm",
+      "rotulo": "Origem da oportunidade",
+      "tipo": "texto",
+      "ajuda": "Origem registrada no CRM (ex.: Prospecção, Edital publicado, Adesão à ata, Aditivo contratual)."
+    },
+    {
+      "chave": "canal",
+      "rotulo": "Canal",
+      "tipo": "lista",
+      "opcoes": [
+        "Público",
+        "Privado"
+      ],
+      "ajuda": "Público para órgãos públicos. Preenchido pelo CRM (Dynamics) (atualizado a cada envio)."
+    },
+    {
+      "chave": "modalidade",
+      "rotulo": "Modalidade",
+      "tipo": "lista",
+      "opcoes": [
+        "Edital / licitação",
+        "Adesão a ata",
+        "Dispensa de Licitação",
+        "Inexigibilidade",
+        "MIP",
+        "Proposta Técnica",
+        "POC / demonstração",
+        "Aditivo de contrato",
+        "Proposta Comercial"
+      ],
+      "ajuda": "Convertida da Origem do CRM: Edital → Edital / licitação; Adesão à ata → Adesão a ata; Aditivo → Aditivo de contrato; demais → Proposta Técnica."
+    },
+    {
+      "chave": "valorEstimado",
+      "rotulo": "Valor estimado (R$)",
+      "tipo": "numero",
+      "ajuda": "Preenchido pelo CRM (Dynamics) (atualizado a cada envio)."
+    },
+    {
+      "chave": "dataPrevistaFechamento",
+      "rotulo": "Data prevista de fechamento",
+      "tipo": "data",
+      "ajuda": "Preenchido pelo CRM (Dynamics) (atualizado a cada envio)."
+    },
+    {
+      "chave": "temperatura",
+      "rotulo": "Temperatura",
+      "tipo": "lista",
+      "opcoes": [
+        "Muito quente",
+        "Quente",
+        "Morna",
+        "Fria"
+      ],
+      "ajuda": "Preenchido pelo CRM (Dynamics) (atualizado a cada envio)."
+    },
+    {
+      "chave": "dataEntrada",
+      "rotulo": "Data de entrada",
+      "tipo": "data",
+      "ajuda": "Dia em que o CRM abriu a Proposta Técnica."
+    },
+    {
+      "chave": "prazoEntrega",
+      "rotulo": "Prazo de entrega",
+      "tipo": "data",
+      "ajuda": "Prazo da etapa Diagnóstico técnico no CRM."
+    },
+    {
+      "chave": "executivoVendas",
+      "rotulo": "Executivo de vendas",
+      "tipo": "usuario",
+      "ajuda": "Dono da oportunidade no CRM, localizado no Portal pelo e-mail corporativo."
+    },
+    {
+      "chave": "executivoEmail",
+      "rotulo": "E-mail do executivo de vendas",
+      "tipo": "texto",
+      "ajuda": "E-mail corporativo do executivo (usado quando ele ainda não está cadastrado no Portal)."
+    },
+    {
+      "chave": "cliente",
+      "rotulo": "Cliente",
+      "tipo": "texto",
+      "ajuda": "Nome da Conta (órgão) no CRM."
+    },
+    {
+      "chave": "municipio",
+      "rotulo": "Município",
+      "tipo": "texto",
+      "ajuda": "Preenchido pelo CRM (Dynamics) (atualizado a cada envio)."
+    },
+    {
+      "chave": "uf",
+      "rotulo": "UF",
+      "tipo": "lista",
+      "opcoes": [
+        "RS",
+        "SC",
+        "PR",
+        "SP",
+        "Outro"
+      ],
+      "ajuda": "Preenchido pelo CRM (Dynamics) (atualizado a cada envio)."
+    },
+    {
+      "chave": "codigoIbge",
+      "rotulo": "Código IBGE do município",
+      "tipo": "texto",
+      "ajuda": "Preenchido pelo CRM (Dynamics) (atualizado a cada envio)."
+    },
+    {
+      "chave": "regiao",
+      "rotulo": "Região comercial",
+      "tipo": "texto",
+      "ajuda": "Preenchido pelo CRM (Dynamics) (atualizado a cada envio)."
+    },
+    {
+      "chave": "areaAtuacao",
+      "rotulo": "Área de atuação / secretaria",
+      "tipo": "texto",
+      "ajuda": "Preenchido pelo CRM (Dynamics) (atualizado a cada envio)."
+    },
+    {
+      "chave": "contatoNome",
+      "rotulo": "Contato no órgão",
+      "tipo": "texto",
+      "ajuda": "Contato principal da oportunidade (dado institucional)."
+    },
+    {
+      "chave": "contatoCargo",
+      "rotulo": "Cargo do contato",
+      "tipo": "texto",
+      "ajuda": "Preenchido pelo CRM (Dynamics) (atualizado a cada envio)."
+    },
+    {
+      "chave": "contatoEmail",
+      "rotulo": "E-mail institucional do contato",
+      "tipo": "texto",
+      "ajuda": "Preenchido pelo CRM (Dynamics) (atualizado a cada envio)."
+    },
+    {
+      "chave": "contatoTelefone",
+      "rotulo": "Telefone institucional do contato",
+      "tipo": "texto",
+      "ajuda": "Preenchido pelo CRM (Dynamics) (atualizado a cada envio)."
+    },
+    {
+      "chave": "deip",
+      "rotulo": "DEIP",
+      "tipo": "texto",
+      "ajuda": "Nome da DEIP principal da oportunidade."
+    },
+    {
+      "chave": "deipSituacao",
+      "rotulo": "Situação da DEIP",
+      "tipo": "texto",
+      "ajuda": "Situação da DEIP no CRM no momento do envio (ex.: Aprovada)."
+    },
+    {
+      "chave": "tiposProjetoDeip",
+      "rotulo": "Tipos de projeto (DEIP)",
+      "tipo": "texto",
+      "ajuda": "Tipos de projeto marcados na DEIP, separados por vírgula."
+    },
+    {
+      "chave": "escopo",
+      "rotulo": "Descrição do escopo",
+      "tipo": "textoLongo",
+      "ajuda": "Escopo da DEIP; sem DEIP, a descrição da oportunidade."
+    },
+    {
+      "chave": "diagnosticoIa",
+      "rotulo": "Resumo do diagnóstico (IA)",
+      "tipo": "textoLongo",
+      "ajuda": "Resumo executivo da última Análise por IA da Conta, quando houver."
+    },
+    {
+      "chave": "bomArquitetura",
+      "rotulo": "B.O.M. na Arquitetura de Soluções",
+      "tipo": "documentos",
+      "ajuda": "Registro criado pelo subprocesso Criar BOM."
+    },
+    {
+      "chave": "diagnosticoTecnico",
+      "rotulo": "Diagnóstico técnico",
+      "tipo": "textoLongo",
+      "ajuda": "Diagnóstico da Arquitetura de Soluções. Anexe o arquivo do diagnóstico no quadro Anexos."
+    },
+    {
+      "chave": "parecerDeip",
+      "rotulo": "Parecer da Arquitetura sobre a DEIP",
+      "tipo": "textoLongo",
+      "ajuda": "Volta para a oportunidade no CRM. Em Solicitar ajustes, diga o que precisa mudar na DEIP."
+    },
+    {
+      "chave": "liberacaoManual",
+      "rotulo": "Motivo da liberação manual",
+      "tipo": "textoLongo",
+      "ajuda": "Só quando o Gestor libera uma espera sem o aviso do CRM."
+    }
+  ],
+  "fluxo": {
+    "elementos": [
+      {
+        "id": "inicio",
+        "tipo": "inicio",
+        "nome": "Oportunidade criada no CRM"
+      },
+      {
+        "id": "diagnostico",
+        "tipo": "tarefaHumana",
+        "nome": "Diagnóstico técnico",
+        "prazoDiasUteis": 5,
+        "instrucoes": "Leia os dados da oportunidade, faça o diagnóstico técnico, registre o resumo e anexe o arquivo. Ao concluir, o link e a situação vão para a oportunidade no CRM.",
+        "responsaveis": [
+          {
+            "tipo": "area",
+            "area": "ARQ",
+            "descricao": "Arquitetura de Soluções"
+          }
+        ],
+        "statusDocumento": "Elaboração",
+        "anexoArquivo": "obrigatorio",
+        "acoes": [
+          {
+            "chave": "concluirDiagnostico",
+            "rotulo": "Concluir diagnóstico",
+            "resultado": "concluido",
+            "principal": true
+          }
+        ],
+        "campos": [
+          {
+            "chave": "numeroCrm",
+            "somenteLeitura": true
+          },
+          {
+            "chave": "oportunidade",
+            "somenteLeitura": true
+          },
+          {
+            "chave": "cliente",
+            "somenteLeitura": true
+          },
+          {
+            "chave": "municipio",
+            "somenteLeitura": true
+          },
+          {
+            "chave": "uf",
+            "somenteLeitura": true
+          },
+          {
+            "chave": "executivoVendas",
+            "somenteLeitura": true
+          },
+          {
+            "chave": "valorEstimado",
+            "somenteLeitura": true
+          },
+          {
+            "chave": "dataPrevistaFechamento",
+            "somenteLeitura": true
+          },
+          {
+            "chave": "temperatura",
+            "somenteLeitura": true
+          },
+          {
+            "chave": "contatoNome",
+            "somenteLeitura": true
+          },
+          {
+            "chave": "contatoCargo",
+            "somenteLeitura": true
+          },
+          {
+            "chave": "contatoEmail",
+            "somenteLeitura": true
+          },
+          {
+            "chave": "contatoTelefone",
+            "somenteLeitura": true
+          },
+          {
+            "chave": "diagnosticoIa",
+            "somenteLeitura": true
+          },
+          {
+            "chave": "linkCrm",
+            "somenteLeitura": true
+          },
+          {
+            "chave": "diagnosticoTecnico",
+            "obrigatorio": true
+          }
+        ]
+      },
+      {
+        "id": "aguardaDeip",
+        "tipo": "tarefaHumana",
+        "nome": "Aguardando CRM: DEIP",
+        "descricao": "Espera o CRM enviar a DEIP (sinal deip-enviada) — na primeira vez e depois de ajustes pedidos pela Arquitetura.",
+        "instrucoes": "Esta etapa é concluída pelo CRM Dynamics. Use \"Liberar sem o CRM\" apenas se o aviso do CRM não chegar, informando o motivo.",
+        "responsaveis": [
+          {
+            "tipo": "area",
+            "area": "ARQ",
+            "somenteGestores": true,
+            "descricao": "Gestor da Arquitetura (só se o CRM não avançar sozinho)"
+          }
+        ],
+        "acoes": [
+          {
+            "chave": "liberadoCrm",
+            "rotulo": "Liberar sem o CRM",
+            "resultado": "liberado",
+            "principal": true,
+            "exigeComentario": true,
+            "mensagemConfirmacao": "Normalmente o CRM avança esta etapa sozinho. Liberar mesmo assim?"
+          }
+        ],
+        "campos": [
+          {
+            "chave": "parecerDeip",
+            "somenteLeitura": true
+          },
+          {
+            "chave": "diagnosticoTecnico",
+            "somenteLeitura": true
+          },
+          {
+            "chave": "numeroCrm",
+            "somenteLeitura": true
+          },
+          {
+            "chave": "oportunidade",
+            "somenteLeitura": true
+          },
+          {
+            "chave": "cliente",
+            "somenteLeitura": true
+          },
+          {
+            "chave": "municipio",
+            "somenteLeitura": true
+          },
+          {
+            "chave": "uf",
+            "somenteLeitura": true
+          },
+          {
+            "chave": "executivoVendas",
+            "somenteLeitura": true
+          },
+          {
+            "chave": "valorEstimado",
+            "somenteLeitura": true
+          },
+          {
+            "chave": "dataPrevistaFechamento",
+            "somenteLeitura": true
+          },
+          {
+            "chave": "temperatura",
+            "somenteLeitura": true
+          },
+          {
+            "chave": "contatoNome",
+            "somenteLeitura": true
+          },
+          {
+            "chave": "contatoCargo",
+            "somenteLeitura": true
+          },
+          {
+            "chave": "contatoEmail",
+            "somenteLeitura": true
+          },
+          {
+            "chave": "contatoTelefone",
+            "somenteLeitura": true
+          },
+          {
+            "chave": "diagnosticoIa",
+            "somenteLeitura": true
+          },
+          {
+            "chave": "linkCrm",
+            "somenteLeitura": true
+          },
+          {
+            "chave": "liberacaoManual"
+          }
+        ]
+      },
+      {
+        "id": "avaliacaoDeip",
+        "tipo": "tarefaHumana",
+        "nome": "Avaliação da DEIP",
+        "prazoDiasUteis": 3,
+        "instrucoes": "Avalie a DEIP enviada pelo CRM. Aprovar libera a oportunidade no CRM; Solicitar ajustes devolve ao executivo com o seu parecer.",
+        "responsaveis": [
+          {
+            "tipo": "area",
+            "area": "ARQ",
+            "descricao": "Arquitetura de Soluções"
+          }
+        ],
+        "statusDocumento": "Revisão",
+        "anexoArquivo": "opcional",
+        "acoes": [
+          {
+            "chave": "aprovarDeip",
+            "rotulo": "Aprovar DEIP",
+            "resultado": "aprovado",
+            "principal": true
+          },
+          {
+            "chave": "solicitarAjustes",
+            "rotulo": "Solicitar ajustes",
+            "resultado": "ajustes",
+            "exigeComentario": true
+          }
+        ],
+        "campos": [
+          {
+            "chave": "deip",
+            "somenteLeitura": true
+          },
+          {
+            "chave": "deipSituacao",
+            "somenteLeitura": true
+          },
+          {
+            "chave": "tiposProjetoDeip",
+            "somenteLeitura": true
+          },
+          {
+            "chave": "escopo",
+            "somenteLeitura": true
+          },
+          {
+            "chave": "diagnosticoTecnico",
+            "somenteLeitura": true
+          },
+          {
+            "chave": "numeroCrm",
+            "somenteLeitura": true
+          },
+          {
+            "chave": "oportunidade",
+            "somenteLeitura": true
+          },
+          {
+            "chave": "cliente",
+            "somenteLeitura": true
+          },
+          {
+            "chave": "municipio",
+            "somenteLeitura": true
+          },
+          {
+            "chave": "uf",
+            "somenteLeitura": true
+          },
+          {
+            "chave": "executivoVendas",
+            "somenteLeitura": true
+          },
+          {
+            "chave": "valorEstimado",
+            "somenteLeitura": true
+          },
+          {
+            "chave": "dataPrevistaFechamento",
+            "somenteLeitura": true
+          },
+          {
+            "chave": "temperatura",
+            "somenteLeitura": true
+          },
+          {
+            "chave": "contatoNome",
+            "somenteLeitura": true
+          },
+          {
+            "chave": "contatoCargo",
+            "somenteLeitura": true
+          },
+          {
+            "chave": "contatoEmail",
+            "somenteLeitura": true
+          },
+          {
+            "chave": "contatoTelefone",
+            "somenteLeitura": true
+          },
+          {
+            "chave": "diagnosticoIa",
+            "somenteLeitura": true
+          },
+          {
+            "chave": "linkCrm",
+            "somenteLeitura": true
+          },
+          {
+            "chave": "parecerDeip",
+            "obrigatorio": true
+          }
+        ]
+      },
+      {
+        "id": "aguardaApresentacao",
+        "tipo": "tarefaHumana",
+        "nome": "Aguardando CRM: Apresentação de Soluções",
+        "descricao": "Espera o CRM (sinal apresentacao-concluida). O CRM avança esta etapa sozinho.",
+        "instrucoes": "Esta etapa é concluída pelo CRM Dynamics. Use \"Liberar sem o CRM\" apenas se o aviso do CRM não chegar, informando o motivo.",
+        "responsaveis": [
+          {
+            "tipo": "area",
+            "area": "ARQ",
+            "somenteGestores": true,
+            "descricao": "Gestor da Arquitetura (só se o CRM não avançar sozinho)"
+          }
+        ],
+        "acoes": [
+          {
+            "chave": "liberadoCrm",
+            "rotulo": "Liberar sem o CRM",
+            "resultado": "liberado",
+            "principal": true,
+            "exigeComentario": true,
+            "mensagemConfirmacao": "Normalmente o CRM avança esta etapa sozinho. Liberar mesmo assim?"
+          }
+        ],
+        "campos": [
+          {
+            "chave": "diagnosticoTecnico",
+            "somenteLeitura": true
+          },
+          {
+            "chave": "parecerDeip",
+            "somenteLeitura": true
+          },
+          {
+            "chave": "deip",
+            "somenteLeitura": true
+          },
+          {
+            "chave": "deipSituacao",
+            "somenteLeitura": true
+          },
+          {
+            "chave": "tiposProjetoDeip",
+            "somenteLeitura": true
+          },
+          {
+            "chave": "escopo",
+            "somenteLeitura": true
+          },
+          {
+            "chave": "numeroCrm",
+            "somenteLeitura": true
+          },
+          {
+            "chave": "oportunidade",
+            "somenteLeitura": true
+          },
+          {
+            "chave": "cliente",
+            "somenteLeitura": true
+          },
+          {
+            "chave": "municipio",
+            "somenteLeitura": true
+          },
+          {
+            "chave": "uf",
+            "somenteLeitura": true
+          },
+          {
+            "chave": "executivoVendas",
+            "somenteLeitura": true
+          },
+          {
+            "chave": "valorEstimado",
+            "somenteLeitura": true
+          },
+          {
+            "chave": "dataPrevistaFechamento",
+            "somenteLeitura": true
+          },
+          {
+            "chave": "temperatura",
+            "somenteLeitura": true
+          },
+          {
+            "chave": "contatoNome",
+            "somenteLeitura": true
+          },
+          {
+            "chave": "contatoCargo",
+            "somenteLeitura": true
+          },
+          {
+            "chave": "contatoEmail",
+            "somenteLeitura": true
+          },
+          {
+            "chave": "contatoTelefone",
+            "somenteLeitura": true
+          },
+          {
+            "chave": "diagnosticoIa",
+            "somenteLeitura": true
+          },
+          {
+            "chave": "linkCrm",
+            "somenteLeitura": true
+          },
+          {
+            "chave": "liberacaoManual"
+          }
+        ]
+      },
+      {
+        "id": "criarBom",
+        "tipo": "subprocesso",
+        "nome": "Criar B.O.M.",
+        "subprocesso": {
+          "fluxo": "ARQ-SOL",
+          "origem": "unico",
+          "campoReferencias": "bomArquitetura",
+          "tipoDocumento": "BOM",
+          "area": "ARQ",
+          "titulo": "B.O.M. — {campo:oportunidade} ({campo:numeroCrm})",
+          "autor": "executor",
+          "aguardar": "todos",
+          "mapeamentos": [
+            {
+              "origem": "campo:cliente",
+              "destino": "cliente"
+            },
+            {
+              "origem": "campo:municipio",
+              "destino": "municipio"
+            },
+            {
+              "origem": "campo:uf",
+              "destino": "uf"
+            },
+            {
+              "origem": "campo:numeroCrm",
+              "destino": "numeroCrm"
+            },
+            {
+              "origem": "campo:canal",
+              "destino": "canal"
+            },
+            {
+              "origem": "campo:modalidade",
+              "destino": "modalidade"
+            },
+            {
+              "origem": "campo:executivoVendas",
+              "destino": "executivoVendas"
+            },
+            {
+              "origem": "campo:dataEntrada",
+              "destino": "dataEntrada"
+            },
+            {
+              "origem": "campo:prazoEntrega",
+              "destino": "prazoEntrega"
+            },
+            {
+              "origem": "campo:escopo",
+              "destino": "escopo"
+            }
+          ]
+        }
+      },
+      {
+        "id": "fim",
+        "tipo": "fim",
+        "nome": "B.O.M. concluído"
+      }
+    ],
+    "transicoes": [
+      {
+        "de": "inicio",
+        "para": "diagnostico"
+      },
+      {
+        "de": "diagnostico",
+        "para": "aguardaDeip"
+      },
+      {
+        "de": "aguardaDeip",
+        "para": "avaliacaoDeip"
+      },
+      {
+        "de": "avaliacaoDeip",
+        "para": "aguardaApresentacao",
+        "quando": {
+          "resultado": "aprovado"
+        },
+        "rotulo": "Aprovada"
+      },
+      {
+        "de": "avaliacaoDeip",
+        "para": "aguardaDeip",
+        "quando": {
+          "resultado": "ajustes"
+        },
+        "excecao": true,
+        "rotulo": "Ajustes na DEIP"
+      },
+      {
+        "de": "aguardaApresentacao",
+        "para": "criarBom"
+      },
+      {
+        "de": "criarBom",
+        "para": "fim"
+      }
+    ]
+  }
+}

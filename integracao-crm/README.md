@@ -1,0 +1,34 @@
+# Integração CRM Dynamics ↔ Portal DGT (Proposta Técnica)
+
+Oportunidade no CRM (DGT - CRM - POC) ↔ Proposta Técnica no Portal (ambiente Proposta Técnica) ↔ B.O.M. da Arquitetura de Soluções.
+Nenhuma credencial fica nestes arquivos: todos os scripts usam autenticação interativa (Az.Accounts).
+
+## Processo
+
+| # | Onde | O que acontece |
+|---|------|----------------|
+| 1 | CRM | Oportunidade criada → aviso `proposta-tecnica` → Portal cria a PT (Diagnóstico técnico) |
+| 2 | Portal | Arquitetura conclui o diagnóstico (arquivo) → PT em "Aguardando CRM: DEIP"; CRM recebe código, etapa, link e arquivos |
+| 3 | CRM | DEIP criada na aba DEIPs → vai sozinha (`deip-enviada`, com dados completos e itens) |
+| 4 | Portal | Avaliação da DEIP: **Aprovar** ou **Solicitar ajustes** (CRM mostra "Documento retornou para ajustes"; DEIP corrigida volta sozinha) |
+| 5 | CRM | Sai de Apresentação de soluções só com a DEIP aprovada → aviso `apresentacao-concluida` |
+| 6 | Portal | Criar B.O.M. (subprocesso → módulo da Arquitetura); B.O.M. aprovado → PT concluída → CRM "Concluído" |
+
+Travas por etapa: CRM › Configurações › **Metas de etapa** (colunas "Portal: …").
+
+## Arquivos
+
+- `formulario-oportunidade/oportunidade_portal.js` — script do formulário (web resource `dgt_/integracao/oportunidade_portal.js`). Publicado por `DGT_CRM_Fase24i_SecoesPortal.ps1`, que embute a versão atual.
+- `fluxo-proposta-tecnica/pacote-proposta-tecnica-fluxo-crm.json` — pacote do processo/fluxo da Proposta Técnica (Processos › Importar).
+- `scripts-crm/`
+  - `DGT_CRM_Fase23_IntegracaoPortal.ps1`, `DGT_CRM_Fase24_EtapasPortal.ps1` — colunas Portal, Metas de etapa, formulário (base).
+  - `DGT_CRM_Fase24i_SecoesPortal.ps1` — seções Diagnóstico / DEIP / B.O.M. (somente leitura) + script atual. Substitui as fases 24b–24h.
+  - `DGT_CRM_GerarSolucaoPortal_1_3_1.ps1` — gera `DGTCRMIntegracaoPortal_1_3_1_0.zip` (fluxos "Enviar oportunidade ao Portal" e "Etapas do Portal na oportunidade") com os nomes de campo do ambiente.
+  - `DGT_CRM_DiagnosticoEtapas.ps1` — diagnóstico (somente leitura) de uma oportunidade.
+- `scripts-portal/` — regras da integração CRM-DYNAMICS, campos da DEIP, plugins e diagnósticos do Portal.
+
+## Depois de importar a solução no CRM
+
+A importação desliga o fluxo "DGT - Etapas do Portal na oportunidade". A conexão (Dataverse) é da conta
+**automacao.processos@dgt.com.br** e não pode ser compartilhada com usuários: **ative os fluxos logado com a conta Automação**
+(Soluções › DGT - CRM Integração com o Portal DGT › ⋮ › Ativar).
