@@ -80,7 +80,31 @@ export interface IDependenciasSubprocessoAmbiente {
       camposSomenteLeitura: string[];
     }
   ) => Promise<string[]>;
+  // Fluxo do módulo B.O.M. (Arquitetura de Soluções, processo ARQ-SOL):
+  // o filho não é um registro de ambiente, é um B.O.M. (demanda + B.O.M.
+  // nas tabelas dgt_bom_*). O fluxo do B.O.M. começa quando a
+  // Arquitetura o abre no módulo. Opcionais: sem elas, só ambientes.
+  ehFluxoBom?: (fluxoId: string) => Promise<boolean>;
+  criarBom?: (dados: IDadosBomFilho) => Promise<{ id: string; codigo: string; titulo: string }>;
 }
+
+// B.O.M. criado pelo subprocesso de um registro de ambiente.
+export interface IDadosBomFilho {
+  titulo: string;
+  // Valores mapeados (destino = cliente, municipio, uf, numeroCrm, canal,
+  // modalidade, executivoVendas, dataEntrada, prazoEntrega, escopo...).
+  valores: Record<string, string>;
+  responsavel: ISolicitanteFilho;
+  areaId: string;
+  origem: { codigo: string; titulo: string; elementoNome: string };
+}
+
+// Prefixo do id dos filhos que são B.O.M. (o "aguardar" confere a etapa
+// do B.O.M., não a situação de um registro de ambiente).
+export const PREFIXO_FILHO_BOM = 'bom:';
+
+// Id do "ator" quando uma INTEGRAÇÃO conclui a etapa (aviso do CRM etc.).
+export const ID_ATOR_INTEGRACAO = 'integracao';
 
 const gerarId = (): string => `hist-${Date.now().toString(36)}-${Math.random().toString(36).substring(2, 8)}`;
 
@@ -98,7 +122,12 @@ export const solicitanteDoFilho = (
   if (autor === 'autorPai' && registroPai.solicitanteId) {
     return { id: registroPai.solicitanteId, nome: registroPai.solicitanteNome };
   }
-  return pedido.executorId ? { id: pedido.executorId, nome: pedido.executorNome || '' } : undefined;
+  if (pedido.executorId && pedido.executorId !== ID_ATOR_INTEGRACAO) {
+    return { id: pedido.executorId as string, nome: pedido.executorNome || '' };
+  }
+  // A etapa foi concluída por uma INTEGRAÇÃO (ex.: aviso do CRM), não por
+  // uma pessoa: o responsável passa a ser quem abriu o registro pai.
+  return registroPai.solicitanteId ? { id: registroPai.solicitanteId, nome: registroPai.solicitanteNome } : undefined;
 };
 
 const executarPedido = async (
@@ -115,13 +144,55 @@ const executarPedido = async (
   const config = elemento ? elemento.subprocesso : undefined;
   let ignorados = 0;
   let destino: IAmbiente | undefined;
+  let paraBom = false;
 
   if (!config) {
     erros.push(`A etapa "${pedido.elementoNome}" não tem configuração de subprocesso nesta versão do fluxo.`);
   } else {
     destino = await deps.ambienteDoFluxo(config.fluxoId);
-    if (!destino) {
-      erros.push(`O fluxo "${config.fluxoNome || config.fluxoId}" não é de um ambiente ativo: nos ambientes, o subprocesso só cria registros de outro ambiente.`);
+    if (!destino && deps.ehFluxoBom && deps.criarBom) {
+      paraBom = await deps.ehFluxoBom(config.fluxoId);
+    }
+    if (!destino && !paraBom) {
+      erros.push(`O fluxo "${config.fluxoNome || config.fluxoId}" não é de um ambiente ativo: nos ambientes, o subprocesso só cria registros de outro ambiente (ou um B.O.M. da Arquitetura de Soluções).`);
+    }
+  }
+
+  // ----- B.O.M. (módulo da Arquitetura de Soluções) -----
+  if (config && paraBom && deps.criarBom) {
+    const jaCriadas = assinaturasCriadas(instancia.subprocessos, pedido.elementoId);
+    const pai = { id: registroPai.id, codigo: registroPai.codigo, titulo: registroPai.titulo };
+    for (const item of linhasDoSubprocesso(config, instancia.valores)) {
+      if (jaCriadas.indexOf(item.assinatura) >= 0) {
+        ignorados++;
+        continue;
+      }
+      const onde = config.origem === 'tabela' ? `Linha ${item.numero}` : 'B.O.M.';
+      const responsavel = solicitanteDoFilho(config.autor, item.linha, pedido, registroPai);
+      if (!responsavel) {
+        erros.push(`${onde}: não foi possível identificar o responsável — B.O.M. não criado.`);
+        continue;
+      }
+      const titulo = montarTitulo(config.titulo, pai, item.numero, item.linha, instancia.valores);
+      try {
+        const bom = await deps.criarBom({
+          titulo: titulo.length >= 3 ? titulo : `${pai.codigo} — B.O.M.`,
+          valores: valoresIniciaisDoFilho(config, pai, item.linha, instancia.valores),
+          responsavel,
+          areaId: config.areaId || registroPai.areaId,
+          origem: { codigo: pai.codigo, titulo: pai.titulo, elementoNome: pedido.elementoNome }
+        });
+        criados.push({
+          documentoId: `${PREFIXO_FILHO_BOM}${bom.id}`,
+          codigo: bom.codigo,
+          titulo: bom.titulo,
+          assinatura: item.assinatura,
+          linha: config.origem === 'tabela' ? item.numero : undefined,
+          criadoEm: new Date().toISOString()
+        });
+      } catch (erro) {
+        erros.push(`${onde}: ${erro instanceof Error ? erro.message : String(erro)}`);
+      }
     }
   }
 
@@ -199,7 +270,7 @@ const executarPedido = async (
 
   const partes: string[] = [];
   if (criados.length > 0) {
-    partes.push(`${criados.length} registro(s) criado(s)${destino ? ` em ${destino.nome}` : ''}: ${criados.map(item => item.codigo).join(', ')}`);
+    partes.push(`${criados.length} ${paraBom ? 'B.O.M.(s) criado(s) na Arquitetura de Soluções' : `registro(s) criado(s)${destino ? ` em ${destino.nome}` : ''}`}: ${criados.map(item => item.codigo).join(', ')}`);
   }
   if (ignorados > 0) {
     partes.push(`${ignorados} linha(s) já tinham registro`);

@@ -905,6 +905,29 @@ export class AmbienteService {
     return registros.map(item => this.converterRegistro(item));
   }
 
+  // Registros em andamento (de qualquer ambiente) que esperam o filho
+  // de um subprocesso (ex.: "bom:<id>" — o B.O.M. criado pela Proposta
+  // Técnica). Só ids: o texto procurado é montado aqui.
+  public async buscarEsperandoFilho(
+    filhoId: string
+  ): Promise<IAmbienteRegistro[]> {
+    if (!/^[a-z]{2,10}:[0-9a-f-]{36}$/.test(filhoId)) {
+      return [];
+    }
+    const registros =
+      await this.dataverse.listarRegistros(
+        TABELAS_AMBIENTE.registro,
+        `$select=${[
+          REGISTRO.id, REGISTRO.titulo, REGISTRO.codigo, REGISTRO.descricao,
+          REGISTRO.situacao, REGISTRO.etapaAtual, REGISTRO.prazoEtapa,
+          REGISTRO.concluidoEm, REGISTRO.criadoEm, REGISTRO.ambienteValor,
+          REGISTRO.areaValor, REGISTRO.solicitanteValor
+        ].join(',')}` +
+        `&$filter=${REGISTRO.situacao} eq 'emAndamento' and contains(${REGISTRO.fluxoEstado},'"${filhoId}"')`
+      );
+    return registros.map(item => this.converterRegistro(item));
+  }
+
   // Próximo código: <PREFIXO>-<ANO>-<0001>. O sequencial é por
   // ambiente e por ano.
   private async proximoCodigo(

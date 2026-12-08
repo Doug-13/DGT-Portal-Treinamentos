@@ -1,5 +1,11 @@
 import * as React from 'react';
 
+import {
+  CHAVE_ABERTURA_BOM,
+  idDoFilhoBom,
+  situacoesDosBoms
+} from '../../services/ambientes/bomDoSubprocesso';
+
 import ModuloCabecalho from
   '../../components/layout/ModuloCabecalho';
 
@@ -364,6 +370,31 @@ const AmbientePage: React.FC<IAmbientePageProps> = (props) => {
           concluidoEm: item.concluidoEm
         };
       });
+    // B.O.M. criados pelo subprocesso (ids "bom:<guid>"): situação pela etapa do B.O.M.
+    const idsBom = ids.filter(id => !!idDoFilhoBom(id));
+    if (idsBom.length > 0) {
+      try {
+        const boms = await situacoesDosBoms(dataverseService, idsBom.map(idDoFilhoBom));
+        idsBom.forEach(id => {
+          const bom = boms[idDoFilhoBom(id)];
+          if (bom) {
+            resultado.push({
+              tipo: 'registro',
+              id,
+              codigo: bom.codigo,
+              titulo: '',
+              ambienteNome: 'Arquitetura de Soluções',
+              ambienteChave: CHAVE_ABERTURA_BOM,
+              mesmoAmbiente: false,
+              situacao: bom.situacao,
+              etapaAtual: bom.etapa
+            });
+          }
+        });
+      } catch (falha) {
+        console.warn('[Documentos relacionados] B.O.M. não lidos:', falha);
+      }
+    }
     const faltam = ids
       .map(id => guid(id))
       .filter(id => /^[0-9a-f-]{36}$/.test(id) && !resultado.some(item => item.id === id));
@@ -390,6 +421,11 @@ const AmbientePage: React.FC<IAmbientePageProps> = (props) => {
 
   const abrirReferencia = (referencia: IReferenciaResolvida): void => {
     setErro('');
+    if (idDoFilhoBom(referencia.id)) {
+      solicitarAberturaRegistro(CHAVE_ABERTURA_BOM, idDoFilhoBom(referencia.id));
+      props.navegar('arquitetura');
+      return;
+    }
     if (referencia.tipo === 'registro') {
       if (referencia.mesmoAmbiente) {
         const alvo = registros.filter(item => guid(item.id) === referencia.id)[0];

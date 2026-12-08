@@ -122,6 +122,18 @@ import {
   formatarNumero
 } from './arquiteturaComum';
 
+import {
+  AmbienteFluxoService
+} from '../../services/ambientes/AmbienteFluxoService';
+
+import {
+  CHAVE_ABERTURA_BOM
+} from '../../services/ambientes/bomDoSubprocesso';
+
+import {
+  consumirAberturaRegistro
+} from '../../services/ambientes/aberturaRegistro';
+
 // ============================================================
 // ARQUITETURA DE SOLUÇÕES — "Da demanda ao B.O.M. pronto"
 //
@@ -574,7 +586,8 @@ const ArquiteturaPage: React.FC<IArquiteturaPageProps> = ({
   const [busca, setBusca] = React.useState<string>('');
   const [novoAberto, setNovoAberto] = React.useState<boolean>(false);
 
-  const [bomId, setBomId] = React.useState<string>('');
+  // Aberto por um link (ex.: B.O.M. da Proposta Técnica em um ambiente).
+  const [bomId, setBomId] = React.useState<string>(() => consumirAberturaRegistro(CHAVE_ABERTURA_BOM) || '');
   const [aba, setAba] = React.useState<AbaBom>('demanda');
 
   // Etapa 3 — seleção de kit do B.O.M. aberto.
@@ -849,10 +862,25 @@ const ArquiteturaPage: React.FC<IArquiteturaPageProps> = ({
           setAba(proxima);
         }
       }
+      // B.O.M. aprovado ou encerrado: quem esperava por ele (ex.: Proposta
+      // Técnica em "Criar B.O.M.") segue no fluxo do ambiente.
+      const avisosPais: string[] = [];
+      if (dataverseService && resultado.estado) {
+        const fim = situacaoFluxoBom(resultado.estado.instancia);
+        if (fim === 'aprovado' || fim === 'encerrado') {
+          try {
+            (await new AmbienteFluxoService(dataverseService).retomarPaisDoBom(bom.id, contexto))
+              .forEach(item => avisosPais.push(item));
+          } catch (falha) {
+            avisosPais.push(`Não foi possível avisar o registro que originou este B.O.M.: ${(falha as Error).message}`);
+          }
+        }
+      }
       // A lista de itens pode ter sido liberada (devolução): relê.
       setKitCarregado('');
       await carregar();
-      avisar(resultado.avisos.length > 0 ? `${sucesso} ${resultado.avisos.join(' ')}` : sucesso);
+      const todosAvisos = resultado.avisos.concat(avisosPais);
+      avisar(todosAvisos.length > 0 ? `${sucesso} ${todosAvisos.join(' ')}` : sucesso);
       window.scrollTo(0, 0);
       return [];
     } catch (error) {

@@ -4,10 +4,18 @@ import {
 
 import {
   IDependenciasSubprocessoAmbiente,
+  ID_ATOR_INTEGRACAO,
   ISolicitanteFilho,
   avaliarFilhosAmbiente,
   executarSubprocessosAmbiente
 } from './subprocessoAmbiente';
+
+import {
+  criarBomDoSubprocesso,
+  ehProcessoBom,
+  idDoFilhoBom,
+  situacoesDosBoms
+} from './bomDoSubprocesso';
 
 import {
   executarScriptIsolado
@@ -770,7 +778,7 @@ export class AmbienteFluxoService {
       return { ok: false, erros: [`A etapa "${atual.nome}" não tem o botão "${pedido.botao}" (confira a entrada nas regras do conector).`], avisos: [] };
     }
     await this.vinculos();
-    const ator = { id: 'integracao', nome: `Integração ${pedido.integracao}`, papeisTeste: [] };
+    const ator = { id: ID_ATOR_INTEGRACAO, nome: `Integração ${pedido.integracao}`, papeisTeste: [] };
     let resultado;
     try {
       resultado = await this.fluxo.executar(
@@ -816,7 +824,10 @@ export class AmbienteFluxoService {
       },
       criarRegistro: (ambiente, dados, solicitante) => ambientes.criarRegistro(ambiente, dados, contextoDe(solicitante)),
       iniciarFluxo: async (ambiente, registro, solicitante, extras) =>
-        (await this.iniciar(ambiente, registro, contextoDe(solicitante), extras)).erros
+        (await this.iniciar(ambiente, registro, contextoDe(solicitante), extras)).erros,
+      // Subprocesso → B.O.M. da Arquitetura de Soluções (processo ARQ-SOL).
+      ehFluxoBom: fluxoId => ehProcessoBom(this.dataverse, fluxoId),
+      criarBom: dados => criarBomDoSubprocesso(this.dataverse, dados)
     };
   }
 
@@ -842,7 +853,7 @@ export class AmbienteFluxoService {
         registro.id,
         await this.ator(estado.definicao, registro, contexto, estado.instancia),
         async pedido => {
-          const ids = pedido.filhos.map(item => guid(item.documentoId)).filter(item => !!item);
+          const ids = pedido.filhos.filter(item => !idDoFilhoBom(item.documentoId)).map(item => guid(item.documentoId)).filter(item => !!item);
           const situacoes: Record<string, SituacaoRegistroAmbiente | undefined> = {};
           if (ids.length > 0) {
             const linhas = await this.dataverse.listarRegistros(
@@ -851,6 +862,17 @@ export class AmbienteFluxoService {
             );
             linhas.forEach(linha => {
               situacoes[guid(String(linha[REGISTRO.id]))] = String(linha[REGISTRO.situacao] || '') as SituacaoRegistroAmbiente;
+            });
+          }
+          // Filhos que são B.O.M.: Aprovado = concluído; NO-GO = cancelado.
+          const idsBom = pedido.filhos.map(item => idDoFilhoBom(item.documentoId)).filter(item => !!item);
+          if (idsBom.length > 0) {
+            const boms = await situacoesDosBoms(this.dataverse, idsBom);
+            pedido.filhos.forEach(filho => {
+              const bom = boms[idDoFilhoBom(filho.documentoId)];
+              if (bom) {
+                situacoes[filho.documentoId] = bom.situacao;
+              }
             });
           }
           pedido.filhos.forEach(filho => {
@@ -875,6 +897,35 @@ export class AmbienteFluxoService {
       await this.sincronizar(registro, depois);
     }
     return { ok: true, erros: [], avisos: resultado.avisos || [] };
+  }
+
+  // B.O.M. aprovado (ou encerrado) no módulo da Arquitetura: confere os
+  // registros que esperavam por ele (ex.: Proposta Técnica em "Criar
+  // B.O.M.") para o fluxo deles seguir sem ninguém precisar abri-los.
+  public async retomarPaisDoBom(
+    bomId: string,
+    contexto: IContextoAcesso
+  ): Promise<string[]> {
+    const avisos: string[] = [];
+    const ambientes = new AmbienteService(this.dataverse);
+    const pais = await ambientes.buscarEsperandoFilho(`bom:${guid(bomId)}`);
+    if (pais.length === 0) {
+      return avisos;
+    }
+    const lista = (await ambientes.listar()).ambientes;
+    for (const pai of pais) {
+      const ambiente = lista.find(item => guid(item.id) === guid(pai.ambienteId));
+      if (!ambiente) {
+        continue;
+      }
+      const resultado = await this.conferirSubprocesso(ambiente, pai, contexto);
+      if (resultado.ok) {
+        avisos.push(`${pai.codigo} seguiu no fluxo (${ambiente.nome}).`);
+      } else if (resultado.erros.length > 0) {
+        avisos.push(`${pai.codigo}: ${resultado.erros.join(' ')}`);
+      }
+    }
+    return avisos;
   }
 
   // Edição administrativa: salva os campos da etapa atual sem mudar a
