@@ -238,7 +238,7 @@ const DocumentoColaboradorModal: React.FC<{
         <input id="docc-arquivo" type="file" disabled={!envioDisponivel} onChange={e => setArquivo(e.target.files && e.target.files[0] ? e.target.files[0] : undefined)} />
         <div style={ajuda}>
           {envioDisponivel
-            ? 'Vai para a pasta do fornecedor › Colaboradores, no site de Suprimentos.'
+            ? 'Vai para Fornecedores › pasta do fornecedor › Colaboradores, no site Gestão de Fornecedores.'
             : 'Envio indisponível nesta página: informe o link do arquivo abaixo.'}
         </div>
       </div>

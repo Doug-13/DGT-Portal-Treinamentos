@@ -8,6 +8,8 @@ começando por "- Novo:", "- Melhoria:" ou "- Correção:". No próximo
 
 ## [Não publicado]
 
+- Melhoria: Fornecedores — documentos passam a ser gravados no site próprio Gestão de Fornecedores (acesso restrito), em Documentos Compartilhados › Fornecedores › <fornecedor (código)> › Colaboradores/<colaborador (código)>, Homologação, Contratos e Docs antigos. Ao renovar um documento, o arquivo da versão anterior vai para Docs antigos (do fornecedor ou do colaborador). Ajustar nos fluxos do Power Automate o site e a pasta de destino dos anexos.
+
 - Novo: Implantações › Assistente IA — pode PROPOR 6 alterações (concluir atividade, registrar início, atribuir responsável, observação na atividade, criar ação da carteira, concluir ação da carteira). Cada uma aparece num cartão com Confirmar/Cancelar e só grava ao confirmar, com as permissões de quem confirmou (Projetos › Editar), entrando no Histórico de atividades. A IA nunca grava sozinha.
 
 - Novo: Fornecedores — ficha assinada no Clicksign: ação "receberFichaAssinada" no plugin (documento Vigente "Ficha cadastral assinada (SUP-CPL-01)", declarações assinadas, histórico; o mesmo envelope não duplica). Ficha do Forms sem a pergunta de aceite fica "Aguardando assinatura". Aba Ficha mostra "Assinadas em dd/mm/aaaa (Clicksign)" com link; relatório de homologação cita a situação. No ciclo "Cadastro inicial", Suprimentos só envia ao Jurídico com a ficha assinada. Registro CLICKSIGN no script de integrações (sem segredo).

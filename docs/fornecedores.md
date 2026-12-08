@@ -131,7 +131,7 @@ Custom API `dgt_ConsultarFornecedor` (exige `prvWritedgt_fornecedor`).
     tabelas do módulo; Criar em `dgt_fornecedordocumento` (o relatório final vira
     documento);
   - módulo **Fornecedores** liberado (não precisa ser administrador do módulo);
-  - SharePoint: leitura **e gravação** na pasta **Contratos Fornecedores** (o
+  - SharePoint: leitura **e gravação** no site **Gestão de Fornecedores** (o
     relatório de homologação é salvo na pasta do fornecedor › Homologação);
   - perfil de campo `DGT - Fornecedores - CNPJ` (decidido: o Jurídico vê o CNPJ).
 - **Fila de e-mails** (`dgt_implemail`, "E-mails de implantações"): **Criar** e
@@ -147,7 +147,7 @@ Custom API `dgt_ConsultarFornecedor` (exige `prvWritedgt_fornecedor`).
 - Usuários e acessos: liberar o módulo **Fornecedores**; quem aprova homologação
   recebe "Administrador do módulo" (status Homologado, Suspenso, Bloqueado e
   Descredenciado e a aba Tipos de documento).
-- SharePoint: edição na pasta **Contratos Fornecedores** do site de Suprimentos (ver item 5).
+- SharePoint: edição no site **Gestão de Fornecedores** (`/sites/DGT-GestaodeFornecedores`), biblioteca Documentos Compartilhados (ver item 5).
 
 ## 4. Plugin `ConsultarFornecedorPlugin`
 
@@ -279,10 +279,30 @@ Dataverse passa.
 ## 5. Documentos (SharePoint)
 
 `CONFIG_DOCUMENTOS_FORNECEDORES` em `services/fornecedores/FornecedoresService.ts`:
-site **Suprimentos**, pasta `Documentos > General > 03. CONTRATOS > Contratos >
-Contratos Fornecedores` (caminho server-relative em `pasta`). A pasta precisa
-existir: o portal não cria biblioteca nem pasta fora dela, só a subpasta de cada
-fornecedor dentro dela.
+site próprio **Gestão de Fornecedores**
+(`https://dgtnh.sharepoint.com/sites/DGT-GestaodeFornecedores`, acesso restrito —
+antes ficava em Suprimentos, onde mais gente teria acesso), biblioteca
+**Documentos Compartilhados**. O portal cria as pastas que faltarem dentro da
+biblioteca (a biblioteca precisa existir):
+
+```
+Documentos Compartilhados/
+  Fornecedores/
+    <Razão social (código)>/          arquivos atuais do fornecedor
+      Colaboradores/
+        <Nome do colaborador (código)>/   documentos do colaborador
+          Docs antigos/                   versões substituídas do colaborador
+      Homologação/                     relatórios de homologação
+      Contratos/                       contratos
+      Docs antigos/                    versões substituídas do fornecedor
+```
+
+Ao **renovar** um documento (anexar uma versão nova do mesmo tipo, ou conferir um
+recebido por e-mail), o portal move o arquivo da versão anterior para
+**Docs antigos** e o registro passa a apontar para o novo endereço. Links
+externos (Infosimples, outros sites) não são movidos; falha ao mover não impede o
+registro (o arquivo fica onde estava). Documentos gravados por fluxo/plugin (ficha
+assinada, recebidos por e-mail ainda não conferidos) não são movidos pelo portal.
 
 O envio usa a **permissão de quem anexa**: Suprimentos/compradores precisam de
 **Editar** nessa pasta; quem só consulta, de **Ler**. Sem permissão, a tela
@@ -444,8 +464,9 @@ Botão **Colaboradores** no detalhe do fornecedor.
 - **Isolamento:** tipos de colaborador **não** entram em nada da empresa — situação
   documental, Conferir, e-mail "Documentos pendentes", checklist, relatório e registro
   de documento da empresa.
-- Arquivos: pasta do fornecedor › `Colaboradores` › `Nome (8 primeiros
-  caracteres do id)` no site de Suprimentos, ou link do arquivo.
+- Arquivos: `Fornecedores` › pasta do fornecedor › `Colaboradores` › `Nome (8
+  primeiros caracteres do id)` no site Gestão de Fornecedores (versões
+  substituídas em `Docs antigos` dentro da pasta do colaborador), ou link do arquivo.
 - O histórico do fornecedor registra cadastro, alteração e documentos do
   colaborador, nunca o CPF.
 - **Possível evolução:** marcar tipos por colaborador (ex.: NR-35 só para quem
@@ -562,8 +583,9 @@ contatos principais):
 2. *Condição* `encontrado` = false → *Responder ao e-mail (V3)* pedindo para
    reenviar com o protocolo `FORN-AAAA-NNNN` no assunto, e parar.
 3. *Aplicar a cada* anexo **com `isInline` = false** (ignora logos e imagens da
-   assinatura): SharePoint › *Criar arquivo* no site de Suprimentos, pasta
-   `/Shared Documents/General/03. CONTRATOS/Contratos/Contratos Fornecedores/@{pasta}`
+   assinatura): SharePoint › *Criar arquivo* no site **Gestão de Fornecedores**
+   (`https://dgtnh.sharepoint.com/sites/DGT-GestaodeFornecedores`), pasta
+   `/Documentos Compartilhados/Fornecedores/@{pasta}`
    (o `pasta` vem do passo 1 — é o mesmo nome que o portal usa). Junte numa
    variável de matriz `arquivos` um item `{"nome": nome do arquivo, "url": link do arquivo criado}`.
 4. **Registrar os arquivos** — *Executar uma ação não associada*
