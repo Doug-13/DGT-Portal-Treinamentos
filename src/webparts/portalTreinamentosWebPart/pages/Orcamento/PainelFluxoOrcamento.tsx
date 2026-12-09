@@ -487,9 +487,31 @@ const PainelFluxoOrcamento: React.FC<IPainelFluxoOrcamentoProps> = (props) => {
 
             // Dados só de leitura (ex.: recebidos do CRM) ficam juntos num
             // quadro compacto; os campos a preencher vêm depois, em destaque.
-            const leitura = visiveis.filter(item => campoSomenteLeitura(item) && TIPOS_LARGOS.indexOf(item.tipo) < 0);
-            const preencher = visiveis.filter(item => leitura.indexOf(item) < 0);
-            const temAlgoParaPreencher = preencher.some(item => !campoSomenteLeitura(item));
+            const ehLeitura = (item: IFluxoCampo): boolean =>
+              campoSomenteLeitura(item) && TIPOS_LARGOS.indexOf(item.tipo) < 0;
+            // Título de seção acompanha o grupo do próximo campo; título
+            // sem nenhum campo depois dele (no mesmo grupo) não aparece.
+            const grupoTitulo = (indice: number): 'leitura' | 'preencher' | undefined => {
+              for (let i = indice + 1; i < visiveis.length; i++) {
+                if (visiveis[i].tipo !== 'titulo') {
+                  return ehLeitura(visiveis[i]) ? 'leitura' : 'preencher';
+                }
+              }
+              return undefined;
+            };
+            const leitura = visiveis.filter((item, indice) =>
+              item.tipo === 'titulo' ? grupoTitulo(indice) === 'leitura' : ehLeitura(item));
+            const preencher = visiveis.filter((item, indice) =>
+              item.tipo === 'titulo' ? grupoTitulo(indice) === 'preencher' : !ehLeitura(item));
+            const temAlgoParaPreencher = preencher.some(item => item.tipo !== 'titulo' && !campoSomenteLeitura(item));
+
+            // Cabeçalho do tipo "Título", ocupando a linha inteira.
+            const cabecalhoTitulo = (item: IFluxoCampo): React.ReactNode => (
+              <div key={item.chave} style={{ gridColumn: '1 / -1', display: 'flex', alignItems: 'center', fontSize: '12px', fontWeight: 700, color: COR.texto2, textTransform: 'uppercase', letterSpacing: '.5px', borderBottom: `1px solid ${COR.borda}`, paddingBottom: '4px', marginTop: '4px' }}>
+                {item.rotulo}
+                {item.ajuda && <AjudaCampo texto={item.ajuda} id={`ajuda-${item.chave}`} />}
+              </div>
+            );
 
             const rotuloLeitura: React.CSSProperties = {
               display: 'block',
@@ -511,7 +533,7 @@ const PainelFluxoOrcamento: React.FC<IPainelFluxoOrcamentoProps> = (props) => {
                   <section style={{ border: `1px solid ${COR.borda}`, borderRadius: '10px', background: '#F8FAFC', padding: '12px 14px', marginBottom: '14px' }}>
                     {temAlgoParaPreencher && tituloSecao('Dados do registro')}
                     <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(190px, 1fr))', gap: '12px 18px' }}>
-                      {leitura.map(item => (
+                      {leitura.map(item => item.tipo === 'titulo' ? cabecalhoTitulo(item) : (
                         <div key={item.chave} style={{ minWidth: 0 }}>
                           <div style={rotuloLeitura}>
                             {item.rotulo}
@@ -536,7 +558,7 @@ const PainelFluxoOrcamento: React.FC<IPainelFluxoOrcamentoProps> = (props) => {
                   <section style={{ marginBottom: '10px' }}>
                     {leitura.length > 0 && temAlgoParaPreencher && tituloSecao('Preencher nesta etapa')}
                     <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(260px, 1fr))', gap: '12px' }}>
-                      {preencher.map(item => (
+                      {preencher.map(item => item.tipo === 'titulo' ? cabecalhoTitulo(item) : (
                         <label key={item.chave} style={{ display: 'block', gridColumn: TIPOS_LARGOS.indexOf(item.tipo) >= 0 ? '1 / -1' : undefined }}>
                           <span style={{ display: 'flex', alignItems: 'center', fontSize: '12.5px', fontWeight: 700, color: COR.azul, marginBottom: '4px' }}>
                             {item.rotulo}{item.obrigatorio || item.obrigatorioQuando ? ' *' : ''}

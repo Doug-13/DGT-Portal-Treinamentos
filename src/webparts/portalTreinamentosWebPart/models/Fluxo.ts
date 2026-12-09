@@ -247,7 +247,10 @@ export type TipoCampoFluxo =
   | 'area'
   // Arquivo enviado ao SharePoint (pasta dos anexos do registro). Valor
   // gravado como JSON {nome, caminho, url} — ver services/fluxo/valorArquivo.ts.
-  | 'arquivo';
+  | 'arquivo'
+  // Título de seção: só exibe o rótulo como cabeçalho entre os campos.
+  // Não tem valor, não é obrigatório e não é gravado.
+  | 'titulo';
 
 // Tipos permitidos numa coluna de tabela: os mesmos dos metadados,
 // exceto tabela dentro de tabela. Em 'documento(s)', as opções da

@@ -567,6 +567,14 @@ const EdicaoAdministradorModal: React.FC<IEdicaoAdministradorModalProps> = (prop
                     <div style={{ display: 'grid', gap: '12px' }}>
                       {
                         metadados.map(item => {
+                          // Título de seção: só o cabeçalho, sem valor a editar.
+                          if (item.tipo === 'titulo') {
+                            return (
+                              <div key={item.chave} style={{ fontSize: '11.5px', fontWeight: 700, color: COR.texto2, textTransform: 'uppercase', letterSpacing: '.5px', borderBottom: `1px solid ${COR.borda}`, paddingBottom: '4px' }}>
+                                {item.rotulo}
+                              </div>
+                            );
+                          }
                           const alterado = metadadosAlterados.some(campo => campo.chave === item.chave);
                           return (
                             <div key={item.chave}>

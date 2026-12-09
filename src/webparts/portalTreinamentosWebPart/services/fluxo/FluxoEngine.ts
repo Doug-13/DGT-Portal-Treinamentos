@@ -285,7 +285,8 @@ export const validarAcao = (
   elemento.campos.forEach(
     campo => {
 
-      if (campo.somenteLeitura) {
+      // Título de seção não tem valor: nada a validar.
+      if (campo.somenteLeitura || campo.tipo === 'titulo') {
         return;
       }
 

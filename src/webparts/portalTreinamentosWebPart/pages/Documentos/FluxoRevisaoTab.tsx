@@ -816,6 +816,15 @@ const FluxoRevisaoTab: React.FC<IFluxoRevisaoTabProps> = ({
       return undefined;
     }
 
+    // Título de seção: só o cabeçalho, sem campo.
+    if (campo.tipo === 'titulo') {
+      return (
+        <div key={campo.chave} style={{ gridColumn: '1 / -1', fontSize: '11.5px', fontWeight: 700, color: '#475467', textTransform: 'uppercase', letterSpacing: '.5px', borderBottom: '1px solid #EAECF0', paddingBottom: '4px', marginTop: '6px' }}>
+          {campo.rotulo}
+        </div>
+      );
+    }
+
     const valor =
       valoresVisiveis[campo.chave] || '';
 
