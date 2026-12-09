@@ -8,6 +8,9 @@ começando por "- Novo:", "- Melhoria:" ou "- Correção:". No próximo
 
 ## [Não publicado]
 
+- Correção: Implantações › Importar vistoria com "Excluir do projeto" os pontos que não estão na planilha — os pontos novos passam a ser gravados primeiro e os antigos só são excluídos depois que a gravação deu certo; se a gravação falhar, nada é excluído. Antes, quando todos os pontos saíam, a importação excluía os antigos e parava antes de criar os novos, e o projeto ficava sem pontos (ex.: 11444).
+- Melhoria: Implantações › G3 — o botão "Implantação dos pontos" e o "Número de pontos" aparecem sempre. Projeto sem pontos mostra como criar: definir a quantidade (cria a etapa "Implantação dos pontos" com Infraestrutura, Energia, Link, Ajuste, Ativação e Handover) ou importar a vistoria (cada linha vira um ponto).
+
 - Novo: Contratos — novo módulo (menu Contratos, liberado em Usuários e acessos) que substitui o relatório "Contratos de Cobrança próximos da data de término": abas Vencendo (término em até 180 dias e vencidos, com dias em vermelho/amarelo/azul), Pendências (contratos sem esfera) e Todos os contratos; filtros por esfera, faixa, unidade, solução e busca; detalhe com observação completa, histórico de avisos e de oportunidades; exportação para Excel.
 - Novo: Contratos — esfera do contratante pelo tipo de empresa do CIGAM (10 Público, 15 Privado); sem esfera vira pendência, e o administrador do módulo classifica como Público ou Privado (o objeto do contrato só sugere). A escolha fica no portal e já vale para o próximo aviso.
 - Novo: Contratos — regra do aviso por e-mail 70 dias antes do término (um por contrato e término; aditivo gera novo aviso) testada no portal; o envio é pelo fluxo agendado "DGT - Contratos - Aviso D-70" e pela fila de e-mails do portal (docs/contratos.md).
