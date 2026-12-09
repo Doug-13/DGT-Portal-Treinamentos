@@ -473,7 +473,7 @@ export function iniciarPainelLegado(window, document, fetch) {
             const ref = db.collection(PB + coll).doc(id);
             if (isNew) await ref.set(clean(fields));
             else await ref.update(clean(fields));
-            return;
+            return true;
           } catch (e) {
             if (
               (e.code === "rate_limited" || e.code === "resource_exhausted") &&
@@ -492,9 +492,10 @@ export function iniciarPainelLegado(window, document, fetch) {
               continue;
             }
             toast(errMsg(e));
-            return;
+            return false;
           }
         }
+        return false;
       } finally {
         release();
       }
@@ -505,9 +506,10 @@ export function iniciarPainelLegado(window, document, fetch) {
     );
     return job;
   }
+  // devolve Promise<boolean>: true quando todas as gravações deram certo
   function patchItems(patches) {
     // patches: [{id, fields, isNew?}]
-    if (!patches.length) return;
+    if (!patches.length) return Promise.resolve(true);
     pmoVelho();
     patches.forEach((p) => {
       const i = S.itens.findIndex((x) => x.id === p.id);
@@ -515,12 +517,13 @@ export function iniciarPainelLegado(window, document, fetch) {
       else S.itens.push(Object.assign({ id: p.id }, p.fields));
     });
     if (db) {
-      patches.forEach((p) => dbPatch("atividades", p.id, p.fields, !!p.isNew));
+      const jobs = patches.map((p) => dbPatch("atividades", p.id, p.fields, !!p.isNew));
       render();
-    } else {
-      saveLocal();
-      render();
+      return Promise.all(jobs).then((r) => r.every((x) => x !== false));
     }
+    saveLocal();
+    render();
+    return Promise.resolve(true);
   }
   function diffFields(a, b) {
     const f = {};
@@ -3843,10 +3846,10 @@ export function iniciarPainelLegado(window, document, fetch) {
     let extra = "";
     if (g === 3) {
       const F = ptFases();
-      if (F.length)
-        extra = `<button class="btn" data-pontos="1">Número de pontos (${Math.max(...F.map((x) => x.pts.length))})</button>`;
+      extra = `<button class="btn" data-pontos="1">Número de pontos (${F.length ? Math.max(...F.map((x) => x.pts.length)) : 0})</button>`;
     }
-    const hasPt = g === 3 && ptFases().length;
+    // a visão por pontos fica sempre disponível na G3 (sem pontos, ela explica como criar)
+    const hasPt = g === 3;
     const mode = hasPt && g3mode === "impl" ? "impl" : "crono"; // a roteirização foi para o Painel PMO
     // cronograma G3: recolher/expandir todas as etapas e grupos de pontos de uma vez
     if (g === 3 && mode === "crono" && ofG(3).length)
@@ -4600,7 +4603,7 @@ export function iniciarPainelLegado(window, document, fetch) {
   function viewImpl() {
     const F = ptFases()[0];
     if (!F)
-      return `<div class="empty"><p>Nenhuma etapa estruturada por pontos.</p></div>`;
+      return `<section class="panel"><div class="panel-h"><h2>Implantação dos pontos</h2></div><div class="empty"><p>Este projeto ainda não tem pontos no cronograma.</p><p class="hint">Defina a quantidade de pontos (cria a etapa “Implantação dos pontos” com Infraestrutura, Energia, Link, Ajuste, Ativação e Handover) ou importe a vistoria técnica: cada linha da planilha vira um ponto.</p><p><button class="btn primary" data-pontos="1">Definir número de pontos</button> <button class="btn ghost" data-vmodelo>Baixar modelo da vistoria</button> <button class="btn" data-vimport>Importar vistoria</button><input type="file" id="vFile" accept=".xlsx,.csv" hidden></p></div></section>`;
     const W = wbs();
     const pts = F.pts;
     const cols = implCols(pts);
@@ -5067,40 +5070,42 @@ export function iniciarPainelLegado(window, document, fetch) {
       once: true,
     });
   }
+  /* ordem segura: 1) grava os pontos novos (numerados depois dos atuais) e só confirma quando a
+     gravação deu certo; 2) aplica a vistoria; 3) por último, exclui os pontos marcados para sair.
+     Se a gravação falhar, nada é excluído. Projeto sem pontos: os novos entram numa etapa nova. */
   async function vistApply(M, delSel) {
     let F = ptFases();
-    if (!F.length)
-      throw new Error("o projeto não tem etapa estruturada por pontos");
+    const rows = M.rows.filter((o) => !o.dup);
+    const nNew = rows.filter((o) => o.act === "new").length;
+    const delPn = new Set(delSel ? M.out.map((x) => x.pn) : []);
+    if (!F.length) {
+      if (!nNew) throw new Error("nenhum ponto novo na planilha");
+      F = [etapaNovaPontos()];
+    }
     const W0 = {};
     F.forEach((x) => {
       W0[x.f] = x.pts
         .flatMap((p) => p.items)
         .reduce((s, i) => s + (+i.peso || 0), 0);
     });
-    const rows = M.rows.filter((o) => !o.dup);
-    const nNew = rows.filter((o) => o.act === "new").length;
-    const delPn = new Set(delSel ? M.out.map((x) => x.pn) : []);
-    if (delPn.size) {
-      const ids = new Set();
-      F.forEach((x) =>
-        x.pts
-          .filter((p) => delPn.has(p.ponto))
-          .forEach((p) => p.items.forEach((i) => ids.add(i.id))),
-      );
-      ids.forEach((id) => del("atividades", id));
-      S.itens = S.itens.filter((x) => !ids.has(x.id));
-      const vv = Object.assign({}, cfg.vist || {});
-      delPn.forEach((pn) => delete vv[pn]);
-      cfg.vist = vv;
-      F = ptFases();
-    }
+    const delIds = new Set();
+    F.forEach((x) =>
+      x.pts
+        .filter((p) => delPn.has(p.ponto))
+        .forEach((p) => p.items.forEach((i) => delIds.add(i.id))),
+    );
     const before = new Set(F[0].pts.map((p) => p.ponto));
+    // 1) novos primeiro; o peso já sai dividido pelo total de pontos que vai ficar
     if (nNew || delPn.size) {
-      const plans = F.map((x) =>
-        planPontos(x.f, x.pts, x.pts.length + nNew, W0[x.f]),
-      );
-      const w = plans.flatMap((pl) => pl.writes);
-      patchItems(
+      const plans = F.map((x) => {
+        const total = x.pts.length + nNew;
+        const ficam = x.pts.filter((p) => !delPn.has(p.ponto)).length + nNew;
+        if (!ficam) return { writes: [] };
+        const w = W0[x.f] ? (W0[x.f] * total) / ficam : undefined;
+        return planPontos(x.f, x.pts, total, w, x.nome);
+      });
+      const w = plans.flatMap((pl) => pl.writes).filter((o) => !delIds.has(o.id));
+      const ok = await patchItems(
         w
           .map((o) => {
             const old = S.itens.find((x) => x.id === o.id);
@@ -5110,17 +5115,23 @@ export function iniciarPainelLegado(window, document, fetch) {
           })
           .filter((p) => p.isNew || Object.keys(p.fields).length),
       );
+      if (!ok)
+        throw new Error("os pontos novos não foram gravados; nenhum ponto foi excluído. Tente de novo");
       F = ptFases();
     }
-    const fresh = F[0].pts
-      .filter((p) => !before.has(p.ponto))
-      .map((p) => p.ponto)
-      .sort((a, b) => a - b);
+    const F0 = F.find((x) => x.pts.some((p) => !delPn.has(p.ponto))) || F[0];
+    const fresh = F0
+      ? F0.pts
+          .filter((p) => !before.has(p.ponto))
+          .map((p) => p.ponto)
+          .sort((a, b) => a - b)
+      : [];
     rows
       .filter((o) => o.act === "new")
       .forEach((o, k) => {
         o.pn = fresh[k];
       });
+    // 2) vistoria nos pontos atualizados, renomeados e novos
     const vist = Object.assign({}, cfg.vist || {});
     const ren = [];
     rows.forEach((o) => {
@@ -5146,14 +5157,20 @@ export function iniciarPainelLegado(window, document, fetch) {
           );
       });
     });
-    if (ren.length) patchItems(ren);
+    if (ren.length) await patchItems(ren);
+    for (const o of rows) {
+      if (o.pn == null || !F0) continue;
+      if (o.mE) await setPointMode(F0.f, o.pn, "energia", o.mE, true);
+      if (o.mL) await setPointMode(F0.f, o.pn, "link", o.mL, true);
+    }
+    // 3) por último, os pontos que saem
+    if (delPn.size) {
+      delPn.forEach((pn) => delete vist[pn]);
+      await Promise.all([...delIds].map((id) => del("atividades", id)));
+      S.itens = S.itens.filter((x) => !delIds.has(x.id));
+    }
     cfg.vist = vist;
     saveCfg();
-    for (const o of rows) {
-      if (o.pn == null) continue;
-      if (o.mE) await setPointMode(F[0].f, o.pn, "energia", o.mE, true);
-      if (o.mL) await setPointMode(F[0].f, o.pn, "link", o.mL, true);
-    }
     setTimeout(afterG3, 400);
   }
   async function setPointMode(f, pn, g, mode, silent) {
@@ -7930,6 +7947,13 @@ export function iniciarPainelLegado(window, document, fetch) {
     ["Ativação", "Infraestrutura", 3, 1],
     ["Handover", "Infraestrutura", 6, 3],
   ];
+  /* projeto sem pontos: os pontos entram numa etapa nova, no fim da G3 */
+  function etapaNovaPontos() {
+    const G = ofG(3);
+    const f = G.reduce((m, i) => Math.max(m, +i.faseNum || 0), 0) + 1;
+    const prefixo = G.some((i) => /^Frente\s*\d+/i.test(i.faseNome || ""));
+    return { f, pts: [], nome: (prefixo ? `Frente ${p2(f)} · ` : "") + "Implantação dos pontos" };
+  }
   function ptFases() {
     return [...wbs().tree.entries()]
       .filter(([f, T]) => T.some((n) => n.ponto))
@@ -7938,7 +7962,7 @@ export function iniciarPainelLegado(window, document, fetch) {
         pts: T.filter((n) => n.ponto).sort((a, b) => a.ponto - b.ponto),
       }));
   }
-  function planPontos(f, pts, n, wOver) {
+  function planPontos(f, pts, n, wOver, faseNomeNova) {
     const cur = pts.length;
     const all = pts.flatMap((p) => p.items);
     const Wtot =
@@ -7969,13 +7993,13 @@ export function iniciarPainelLegado(window, document, fetch) {
     const bsum = base.reduce((s, t) => s + t.w, 0) || base.length;
     const per = (k) =>
       Math.round(((Wtot * ((base[k].w || 1) / bsum)) / n) * 1000) / 1000;
-    const first0 = tpl ? tpl[0].pred : "G3-F" + p2(f - 1) + " (todas)";
+    const first0 = tpl ? tpl[0].pred : f > 1 ? "G3-F" + p2(f - 1) + " (todas)" : "";
     const tag = tplP ? "-P" + p2(tplP.ponto) + "-" : null;
     const firstFor = (pn) =>
       tag && first0 && first0.includes(tag)
         ? first0.split(tag).join("-P" + p2(pn) + "-")
         : first0;
-    const fn = (all[0] && all[0].faseNome) || "";
+    const fn = (all[0] && all[0].faseNome) || faseNomeNova || "";
     const writes = [];
     const keep = pts.slice(0, n),
       drop = pts.slice(n);
@@ -8030,8 +8054,9 @@ export function iniciarPainelLegado(window, document, fetch) {
     return { writes, drop };
   }
   function openPontos() {
-    const F = ptFases();
-    const cur = F.length ? Math.max(...F.map((x) => x.pts.length)) : 1;
+    const F0 = ptFases();
+    const F = F0.length ? F0 : [etapaNovaPontos()];
+    const cur = F0.length ? Math.max(...F.map((x) => x.pts.length)) : 1;
     const form = $("#formPts");
     form.innerHTML = `<h3>Número de pontos</h3><div class="fgrid"><label>Quantidade de pontos<input name="n" type="number" min="1" max="500" required value="${cur || 1}"></label></div>
   ${F.map((x) => {
@@ -8040,8 +8065,8 @@ export function iniciarPainelLegado(window, document, fetch) {
           .slice()
           .sort((a, b) => (+a.seq || 0) - (+b.seq || 0))
           .map((i) => i.titulo)
-      : [];
-    return `<p class="hint"><b>Etapa ${x.f}:</b> ${t.map(esc).join(" → ")}</p>`;
+      : PONTO_TPL.map((r) => r[0]);
+    return `<p class="hint"><b>Etapa ${x.f}${x.nome ? " (nova: " + esc(x.nome) + ")" : ""}:</b> ${t.map(esc).join(" → ")}</p>`;
   }).join("")}
   <div class="fgrid"><label>Infraestruturas por dia (capacidade)<input name="cap" type="number" min="1" max="100" value="${+cfg.capPontoDia || 2}"></label></div>
   <p class="hint">A capacidade escalona o início da primeira atividade de cada ponto: com 2 por dia, os pontos 01 e 02 começam no mesmo dia, 03 e 04 no dia seguinte, e assim por diante. A quantidade vale para todas as etapas estruturadas por ponto, mantendo o vínculo do ponto entre elas. O peso físico de cada etapa é dividido igualmente entre os pontos.</p>
@@ -8056,7 +8081,7 @@ export function iniciarPainelLegado(window, document, fetch) {
         cfg.capPontoDia = cap;
         saveCfg();
       }
-      const plans = F.map((x) => planPontos(x.f, x.pts, n));
+      const plans = F.map((x) => planPontos(x.f, x.pts, n, undefined, x.nome));
       const drop = plans.flatMap((pl) => pl.drop);
       if (drop.length) {
         const nd = drop.filter((p) =>
