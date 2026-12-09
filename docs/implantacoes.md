@@ -274,3 +274,39 @@ cada projeto; o Físico x financeiro, de um projeto.
   stakeholders, para uma gravação de contatos não apagar o previsto. A gravação
   entra no Histórico de atividades ("config/previsto").
 - O realizado é sempre o faturado dos boletins (liberados e em liberação).
+
+## 13. Implantação dos pontos e importação da vistoria
+
+**Botão sempre visível.** Na G3, os botões **Implantação dos pontos** e **Número de
+pontos (N)** aparecem sempre, mesmo em projeto sem pontos. Sem pontos, a visão
+mostra duas formas de criar:
+
+- **Definir número de pontos:** cria a etapa "Implantação dos pontos" no fim da G3,
+  com Infraestrutura, Energia, Link, Ajuste, Ativação e Handover em cada ponto.
+- **Importar vistoria:** cada linha da planilha vira um ponto, nessa mesma etapa nova.
+
+Um ponto só é reconhecido pelas atividades marcadas como do ponto (modelo padrão,
+Número de pontos ou vistoria). Um pacote chamado "Ponto 01" sem essa marcação (por
+exemplo, criado pelo "Colar em lote") é tratado como grupo comum.
+
+**Importar vistoria com "Excluir do projeto".** A ordem é segura:
+
+1. grava os pontos novos, numerados depois dos atuais, com o peso já dividido pelo
+   total de pontos que vai ficar;
+2. só continua se a gravação deu certo. Se falhar, aparece o erro e **nenhum ponto é
+   excluído**;
+3. aplica a vistoria (endereço, coordenadas, nome e modalidade de energia e link);
+4. por último, exclui os pontos marcados para sair.
+
+Antes, a importação excluía primeiro e, quando todos os pontos saíam, parava antes de
+criar os novos: o projeto ficava sem pontos (caso do 11444).
+
+**Recuperar um projeto que ficou sem pontos:** importe a vistoria de novo ou use
+"Definir número de pontos". Os pontos voltam numa etapa nova no fim da G3. As datas
+realizadas dos pontos excluídos não voltam; o Histórico de atividades mostra o que
+foi excluído e quando. O peso dos pontos novos vem do modelo padrão (Infraestrutura
+15, Energia 7, Link 7, Ajuste 3, Ativação 3, Handover 6 por ponto), e o % físico do
+projeto pode mudar.
+
+Código: `vistApply`, `planPontos`, `etapaNovaPontos` e `viewImpl` em
+`pages/Implantacoes/legado/painelApp.js`.
