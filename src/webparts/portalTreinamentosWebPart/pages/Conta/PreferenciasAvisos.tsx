@@ -29,7 +29,7 @@ const COR_AZUL = '#202A44';
 const COR_TEXTO_2 = '#64748B';
 const COR_BORDA = '#E5E7EB';
 
-const TIPOS: TipoAviso[] = ['fluxo', 'treinamentos', 'orcamento', 'licitacoes'];
+const TIPOS: TipoAviso[] = ['fluxo', 'treinamentos', 'orcamento', 'licitacoes', 'contratos'];
 
 const dataHora = (valor: string): string => {
   const data = new Date(valor);

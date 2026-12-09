@@ -9,6 +9,10 @@ import {
   lerLidos
 } from '../../services/notificacoes/preferenciasNotificacoes';
 
+import {
+  solicitarAberturaContratos
+} from '../../services/contratos/aberturaContratos';
+
 // ============================================================
 // SINO DE NOTIFICAÇÕES (cabeçalho do portal)
 //
@@ -30,7 +34,8 @@ const ICONE: { [tipo in TipoAviso]: string } = {
   fluxo: '⏳',
   treinamentos: '🎓',
   orcamento: '💰',
-  licitacoes: '📄'
+  licitacoes: '📄',
+  contratos: '📑'
 };
 
 const quando = (data: string): string => {
@@ -132,6 +137,10 @@ const SinoNotificacoes: React.FC<ISinoNotificacoesProps> = ({ email, classeBotao
       return;
     }
     if (pagina) {
+      // Contratos sem esfera: abre direto a aba Pendências.
+      if (aviso.tipo === 'contratos') {
+        solicitarAberturaContratos({ aba: 'pendencias' });
+      }
       onNavegar(pagina);
     }
   };

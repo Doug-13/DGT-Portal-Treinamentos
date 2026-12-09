@@ -24,6 +24,10 @@ import {
   lerVistos
 } from '../../services/notificacoes/preferenciasNotificacoes';
 
+import {
+  solicitarAberturaContratos
+} from '../../services/contratos/aberturaContratos';
+
 // ============================================================
 // AVISOS NO CANTO DA TELA
 //
@@ -51,14 +55,16 @@ const ICONE: { [tipo in TipoAviso]: string } = {
   fluxo: '⏳',
   treinamentos: '🎓',
   orcamento: '📊',
-  licitacoes: '📣'
+  licitacoes: '📣',
+  contratos: '📑'
 };
 
 const COR: { [tipo in TipoAviso]: string } = {
   fluxo: '#05C3DD',
   treinamentos: '#107C10',
   orcamento: '#0F6CBD',
-  licitacoes: '#B45309'
+  licitacoes: '#B45309',
+  contratos: '#485CC7'
 };
 
 // Bipe curto (sem arquivo de som).
@@ -244,6 +250,10 @@ const AvisosPortal: React.FC<IAvisosPortalProps> = (props) => {
       return;
     }
     if (aviso.acao && aviso.acao.pagina) {
+      // Contratos sem esfera: abre direto a aba Pendências.
+      if (aviso.tipo === 'contratos') {
+        solicitarAberturaContratos({ aba: 'pendencias' });
+      }
       props.onNavegar(aviso.acao.pagina);
     }
   };

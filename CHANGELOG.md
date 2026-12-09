@@ -8,6 +8,14 @@ começando por "- Novo:", "- Melhoria:" ou "- Correção:". No próximo
 
 ## [Não publicado]
 
+- Novo: Contratos — novo módulo (menu Contratos, liberado em Usuários e acessos) que substitui o relatório "Contratos de Cobrança próximos da data de término": abas Vencendo (término em até 180 dias e vencidos, com dias em vermelho/amarelo/azul), Pendências (contratos sem esfera) e Todos os contratos; filtros por esfera, faixa, unidade, solução e busca; detalhe com observação completa, histórico de avisos e de oportunidades; exportação para Excel.
+- Novo: Contratos — esfera do contratante pelo tipo de empresa do CIGAM (10 Público, 15 Privado); sem esfera vira pendência, e o administrador do módulo classifica como Público ou Privado (o objeto do contrato só sugere). A escolha fica no portal e já vale para o próximo aviso.
+- Novo: Contratos — regra do aviso por e-mail 70 dias antes do término (um por contrato e término; aditivo gera novo aviso) testada no portal; o envio é pelo fluxo agendado "DGT - Contratos - Aviso D-70" e pela fila de e-mails do portal (docs/contratos.md).
+- Novo: Contratos — cabeçalho com a última sincronização concluída (e aviso se a mais recente falhou) e botão "Sincronizar agora" para o administrador do módulo; a leitura do CIGAM vem na fase 2.
+- Novo: Contratos — link direto ?pagina=contratos&contrato=<código> (e-mail do aviso) abre o contrato; aviso no canto da tela "N contrato(s) sem esfera aguardando classificação" para o administrador do módulo (configurável em Meu perfil › Avisos).
+- Novo: Contratos — botão "Criar oportunidade" (Dynamics para público, RD Station para privado) já na tela, desabilitado até a fase 4 ("Disponível na fase 4").
+- Script: rodar criar-tabelas-contratos.ps1 (tabelas dgt_contrato com a chave alternativa dgt_chave_contrato, dgt_contratooportunidade e dgt_contratosincronizacao).
+
 - Novo: Integrações › entrada do tipo "avançar" — um sistema de fora conclui a etapa de espera ("Aguardando …") de um registro que já existe, achado por um campo (ex.: idOportunidadeCrm), gravando os dados recebidos; o servidor confere o recebimento antes de aceitar. Novo marcador {pastaAnexos} nas saídas (link da pasta de anexos do registro). Usado pela Proposta Técnica: o CRM avança as esperas "Aguardando CRM" ao enviar a DEIP e ao concluir a Apresentação de Soluções.
 
 - Melhoria: Fornecedores — documentos passam a ser gravados no site próprio Gestão de Fornecedores (acesso restrito), em Documentos Compartilhados › Fornecedores › <fornecedor (código)> › Colaboradores/<colaborador (código)>, Homologação, Contratos e Docs antigos. Ao renovar um documento, o arquivo da versão anterior vai para Docs antigos (do fornecedor ou do colaborador). Ajustar nos fluxos do Power Automate o site e a pasta de destino dos anexos.

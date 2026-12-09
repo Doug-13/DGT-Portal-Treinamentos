@@ -6,7 +6,7 @@
 // repetir o aviso) e o histórico dos últimos avisos.
 // ============================================================
 
-export type TipoAviso = 'fluxo' | 'treinamentos' | 'orcamento' | 'licitacoes';
+export type TipoAviso = 'fluxo' | 'treinamentos' | 'orcamento' | 'licitacoes' | 'contratos';
 
 export type PosicaoAviso = 'inferiorDireito' | 'superiorDireito';
 
@@ -36,12 +36,13 @@ export const ROTULO_TIPO_AVISO: { [tipo in TipoAviso]: string } = {
   fluxo: 'Etapa de fluxo aguardando você (documentos, treinamentos, orçamento)',
   treinamentos: 'Treinamento novo atribuído ou prazo vencendo',
   orcamento: 'Orçamento devolvido, em aprovação ou aprovado',
-  licitacoes: 'Alteração nas licitações acompanhadas'
+  licitacoes: 'Alteração nas licitações acompanhadas',
+  contratos: 'Contratos sem esfera aguardando classificação (administrador do módulo Contratos)'
 };
 
 export const PREFERENCIAS_PADRAO: IPreferenciasAvisos = {
   ativo: true,
-  tipos: { fluxo: true, treinamentos: true, orcamento: true, licitacoes: true },
+  tipos: { fluxo: true, treinamentos: true, orcamento: true, licitacoes: true, contratos: true },
   posicao: 'inferiorDireito',
   duracaoSegundos: 12,
   som: false,

@@ -171,6 +171,10 @@ const regras:
     // Fornecedores: entrada controlada pelo módulo "fornecedores".
     { rota: 'fornecedores', perfis: TODOS },
 
+    // Contratos: entrada controlada pelo módulo "contratos". Classificar
+    // esfera e sincronizar: administrador do módulo (conferido na tela).
+    { rota: 'contratos', perfis: TODOS },
+
     // Implantações: entrada controlada pelo módulo "implantacoes".
     // O que cada um faz no painel é definido pelo cadastro do próprio
     // painel (services/implantacoes/permissoesImplantacoes.ts).

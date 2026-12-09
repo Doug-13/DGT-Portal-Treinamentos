@@ -25,6 +25,7 @@ export const FEATURE_FLAGS: {
   FLUXO_PERSISTENCIA: ModoPersistenciaFluxo;
   CABECALHO_BUSCA_GLOBAL: boolean;
   CABECALHO_ATALHOS_SEM_ACAO: boolean;
+  CONTRATOS_OPORTUNIDADE: boolean;
 } = {
 
   // Liga o módulo Processos, o editor de fluxo e a aba "Fluxo" do
@@ -42,7 +43,14 @@ export const FEATURE_FLAGS: {
   // Botões "Notificações" e "Aplicativos" do cabeçalho. Ainda não têm
   // ação (os avisos já aparecem no canto da tela e em "Aguardando você").
   // Ligue (true) quando ganharem comportamento.
-  CABECALHO_ATALHOS_SEM_ACAO: false
+  CABECALHO_ATALHOS_SEM_ACAO: false,
+
+  // Módulo Contratos: botão "Criar oportunidade" no detalhe do
+  // contrato. Desligado até a fase 4 (Custom API
+  // dgt_CriarOportunidadeContrato): sem ela a linha ficaria "Enviada"
+  // para sempre e toda nova tentativa passaria a exigir justificativa.
+  // Com false o botão aparece desabilitado ("Disponível na fase 4").
+  CONTRATOS_OPORTUNIDADE: false
 };
 
 export const fluxoNoDataverse = (): boolean =>

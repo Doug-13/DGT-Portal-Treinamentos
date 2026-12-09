@@ -52,8 +52,13 @@ import {
 
 import {
   ChaveModuloPortal,
+  administraModulo,
   moduloLiberado
 } from '../../utils/modulosPortal';
+
+import {
+  ContratosService
+} from '../contratos/ContratosService';
 
 import {
   IAviso,
@@ -73,6 +78,8 @@ import {
 //   orcamento    → planilha devolvida, em aprovação (nova etapa) ou
 //                  aprovada
 //   licitacoes   → alterações não lidas nas licitações acompanhadas
+//   contratos    → contratos sem esfera aguardando classificação (só
+//                  para quem administra o módulo Contratos)
 //
 // Cada fonte é independente: se uma tabela não existir ou o usuário
 // não tiver permissão, ela é ignorada sem afetar as outras.
@@ -159,6 +166,10 @@ export class AvisosService {
     }
     if (preferencias.tipos.licitacoes && liberado('licitacoes')) {
       fontes.push(this.licitacoes());
+    }
+    if (preferencias.tipos.contratos && liberado('contratos') &&
+      administraModulo(contexto.perfil, contexto.modulosAdministrados, 'contratos')) {
+      fontes.push(this.contratosSemEsfera());
     }
 
     const resultados = await Promise.all(fontes.map(fonte => fonte.catch(() => [] as IAviso[])));
@@ -466,6 +477,32 @@ export class AvisosService {
     });
 
     return avisos;
+  }
+
+  // ----------------------------------------------------------
+  // Contratos sem esfera (administrador do módulo Contratos)
+  // ----------------------------------------------------------
+
+  // Um aviso com a quantidade. O id muda com a lista de pendentes:
+  // contrato novo sem esfera gera aviso de novo; os mesmos, não.
+  private async contratosSemEsfera(): Promise<IAviso[]> {
+    const pendentes = await new ContratosService(this.dataverse).listarPendentesDeEsfera();
+    if (pendentes.length === 0) {
+      return [];
+    }
+    const ids = pendentes.map(c => c.id).sort().join(',');
+    let assinatura = 0;
+    for (let i = 0; i < ids.length; i++) {
+      assinatura = ((assinatura << 5) - assinatura + ids.charCodeAt(i)) | 0;
+    }
+    return [{
+      id: `contratos-sem-esfera:${pendentes.length}:${(assinatura >>> 0).toString(36)}`,
+      tipo: 'contratos',
+      titulo: `${pendentes.length} contrato(s) sem esfera aguardando classificação`,
+      detalhe: 'Sem esfera não há aviso de 70 dias nem oportunidade. Classifique em Contratos › Pendências.',
+      data: new Date().toISOString(),
+      acao: { pagina: 'contratos' }
+    }];
   }
 
   // ----------------------------------------------------------
