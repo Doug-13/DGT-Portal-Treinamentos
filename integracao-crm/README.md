@@ -9,10 +9,10 @@ Nenhuma credencial fica nestes arquivos: todos os scripts usam autenticação in
 |---|------|----------------|
 | 1 | CRM | Oportunidade criada → aviso `proposta-tecnica` → Portal cria a PT (Diagnóstico técnico) |
 | 2 | Portal | Arquitetura conclui o diagnóstico (arquivo) → PT em "Aguardando CRM: DEIP"; CRM recebe código, etapa, link e arquivos |
-| 3 | CRM | DEIP criada na aba DEIPs → vai sozinha (`deip-enviada`, com dados completos e itens) |
+| 3 | CRM | Apresentação de soluções: só sai com a DEIP criada (aba DEIPs) → vai sozinha (`deip-enviada`, com dados completos e itens) |
 | 4 | Portal | Avaliação da DEIP: **Aprovar** ou **Solicitar ajustes** (CRM mostra "Documento retornou para ajustes"; DEIP corrigida volta sozinha) |
-| 5 | CRM | Sai de Apresentação de soluções só com a DEIP aprovada → aviso `apresentacao-concluida` |
-| 6 | Portal | Criar B.O.M. (subprocesso → módulo da Arquitetura); B.O.M. aprovado → PT concluída → CRM "Concluído" |
+| 5 | Portal | DEIP aprovada → Criar B.O.M. (subprocesso → módulo da Arquitetura); B.O.M. aprovado → PT concluída → CRM "Concluído" |
+| 6 | CRM | Engajamento político só sai com a DEIP aprovada |
 
 Travas por etapa: CRM › Configurações › **Metas de etapa** (colunas "Portal: …").
 
@@ -23,8 +23,9 @@ Travas por etapa: CRM › Configurações › **Metas de etapa** (colunas "Porta
 - `scripts-crm/`
   - `DGT_CRM_Fase23_IntegracaoPortal.ps1`, `DGT_CRM_Fase24_EtapasPortal.ps1` — colunas Portal, Metas de etapa, formulário (base).
   - `DGT_CRM_Fase24i_SecoesPortal.ps1` — seções Diagnóstico / DEIP / B.O.M. (somente leitura) + script atual. Substitui as fases 24b–24h.
+  - `DGT_CRM_Fase24l_DeipAposApresentacao.ps1` — Metas de etapa atuais (DEIP após a Apresentação; aprovação para sair de Engajamento) + script atual.
   - `DGT_CRM_Fase24j_TravaDeipDiagnostico.ps1` — DEIP só pode ser criada depois do Diagnóstico técnico concluído no Portal (`deip_trava.js` nos formulários da DEIP).
-  - `DGT_CRM_GerarSolucaoPortal_1_3_1.ps1` — gera `DGTCRMIntegracaoPortal_1_3_1_0.zip` (fluxos "Enviar oportunidade ao Portal" e "Etapas do Portal na oportunidade") com os nomes de campo do ambiente.
+  - `DGT_CRM_GerarSolucaoPortal_1_3_2.ps1` — gera `DGTCRMIntegracaoPortal_1_3_2_0.zip` (fluxos "Enviar oportunidade ao Portal" e "Etapas do Portal na oportunidade") com os nomes de campo do ambiente.
   - `DGT_CRM_DiagnosticoEtapas.ps1` — diagnóstico (somente leitura) de uma oportunidade.
 - `scripts-portal/` — regras da integração CRM-DYNAMICS, campos da DEIP, plugins e diagnósticos do Portal.
 

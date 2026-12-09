@@ -139,7 +139,11 @@ window.DGT.Portal.Oportunidade = (function () {
         var opId = semChaves(fc.data.entity.getId());
         return deipDa(fc).then(function (deipId) {
             if (!deipId) {
-                fc.ui.setFormNotification("A Arquitetura aguarda a DEIP no Portal DGT: crie a DEIP desta oportunidade (aba DEIPs) — ela é enviada sozinha.", "WARNING", "dgt_portal_deip");
+                // Só cobra a DEIP na etapa do CRM que a exige (Metas de etapa: "exige DEIP").
+                var r = regraDa(etapaAtiva(fc));
+                if (r && r.dgt_portalexigedeip) {
+                    fc.ui.setFormNotification("Crie a DEIP desta oportunidade (aba DEIPs) para sair de \"" + etapaAtiva(fc) + "\": ela é enviada sozinha para a Arquitetura.", "WARNING", "dgt_portal_deip");
+                }
                 return;
             }
             fc.ui.clearFormNotification("dgt_portal_deip");
@@ -404,6 +408,7 @@ window.DGT.Portal.Oportunidade = (function () {
         var saiu = etapaAnterior;
         etapaAnterior = etapaAtiva(fc);
         if (args && args.getDirection && args.getDirection() !== "Next") { return; }
+        lembrarDeip(fc);
         var regra = regraDa(saiu);
         var sinal = regra && (regra.dgt_portalsinal || "").trim();
         if (!sinal) { return; }
@@ -412,6 +417,31 @@ window.DGT.Portal.Oportunidade = (function () {
             return;
         }
         enviar(fc, sinal);
+    }
+
+    // Entrou numa etapa que só sai com a DEIP (Metas de etapa: "exige DEIP") e ainda não há DEIP:
+    // cria a tarefa "DEIP: criar e enviar para a Arquitetura" para o dono (uma só).
+    function lembrarDeip(fc) {
+        var regra = regraDa(etapaAtiva(fc));
+        var id = semChaves(fc.data.entity.getId());
+        if (!regra || !regra.dgt_portalexigedeip || !id) { return; }
+        deipDa(fc).then(function (deipId) {
+            if (deipId) { return null; }
+            return Xrm.WebApi.retrieveMultipleRecords("task", "?$select=activityid&$filter=_regardingobjectid_value eq " + id +
+                " and statecode eq 0 and startswith(subject,'DEIP: criar')&$top=1").then(function (r) {
+                if (r.entities.length) { return null; }
+                var prazo = new Date(); prazo.setDate(prazo.getDate() + 3);
+                var tarefa = {
+                    subject: "DEIP: criar e enviar para a Arquitetura (" + (val(fc, "dgt_portalcodigo") || val(fc, "name") || "") + ")",
+                    description: "A oportunidade está em \"" + etapaAtiva(fc) + "\", que só avança com a DEIP.\n\nCrie a DEIP na aba DEIPs: ela vai sozinha para a avaliação da Arquitetura. Esta tarefa é concluída no envio.",
+                    scheduledend: prazo.toISOString(),
+                    prioritycode: 1
+                };
+                var com = function (nav) { var t = JSON.parse(JSON.stringify(tarefa)); t[nav + "@odata.bind"] = "/opportunities(" + id + ")"; return t; };
+                return Xrm.WebApi.createRecord("task", com("regardingobjectid_opportunity_task"))
+                    .catch(function () { return Xrm.WebApi.createRecord("task", com("regardingobjectid_opportunity")); });
+            });
+        }).catch(function () { return null; });
     }
 
     // DEIP devolvida: o documento voltou para "Aguardando CRM: DEIP" com o parecer da Arquitetura.
@@ -456,14 +486,14 @@ window.DGT.Portal.Oportunidade = (function () {
     function travarCampos(fc) {
         CAMPOS_PORTAL.forEach(function (n) {
             var a = fc.getAttribute(n);
-            if (a) { a.controls.forEach(function (c) { if (c.setDisabled) { c.setDisabled(true); } }); }
+            if (a && a.controls) { a.controls.forEach(function (c) { if (c.setDisabled) { c.setDisabled(true); } }); }
         });
         // "Enviar para a Proposta Técnica" só aparece quando é preciso agir: falha no envio ou
         // abertura que não voltou do Portal. DEIP e avisos de etapa vão sozinhos.
         var codigo = val(fc, "dgt_portalcodigo"), situacao = val(fc, "dgt_portalsituacao") || "";
         var precisa = /falha/i.test(situacao) || situacao === "Cancelado" || (!codigo && !!fc.data.entity.getId());
         var b = fc.getAttribute("dgt_enviarproposta");
-        if (b) { b.controls.forEach(function (c) { if (c.setVisible) { c.setVisible(precisa); } }); }
+        if (b && b.controls) { b.controls.forEach(function (c) { if (c.setVisible) { c.setVisible(precisa); } }); }
     }
 
     function onLoad(ctx) {
@@ -472,7 +502,7 @@ window.DGT.Portal.Oportunidade = (function () {
         mostrarSituacao(fc);
         travarCampos(fc);
         if (norm(val(fc, "dgt_portaletapa")) === "diagnostico tecnico") {
-            fc.ui.setFormNotification("Diagnóstico técnico em elaboração pela Arquitetura no Portal DGT: a DEIP só pode ser criada depois que ele for concluído (você recebe uma tarefa).", "INFO", "dgt_portal_deip");
+            fc.ui.setFormNotification("Diagnóstico técnico em elaboração pela Arquitetura no Portal DGT. A DEIP é criada depois dele, na Apresentação de Soluções (você recebe uma tarefa).", "INFO", "dgt_portal_deip");
         }
         etapaAnterior = etapaAtiva(fc);
 

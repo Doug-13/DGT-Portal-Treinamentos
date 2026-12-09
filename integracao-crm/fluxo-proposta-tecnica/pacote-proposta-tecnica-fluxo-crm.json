@@ -546,120 +546,6 @@
         ]
       },
       {
-        "id": "aguardaApresentacao",
-        "tipo": "tarefaHumana",
-        "nome": "Aguardando CRM: Apresentação de Soluções",
-        "descricao": "Espera o CRM (sinal apresentacao-concluida). O CRM avança esta etapa sozinho.",
-        "instrucoes": "Esta etapa é concluída pelo CRM Dynamics. Use \"Liberar sem o CRM\" apenas se o aviso do CRM não chegar, informando o motivo.",
-        "responsaveis": [
-          {
-            "tipo": "area",
-            "area": "ARQ",
-            "somenteGestores": true,
-            "descricao": "Gestor da Arquitetura (só se o CRM não avançar sozinho)"
-          }
-        ],
-        "acoes": [
-          {
-            "chave": "liberadoCrm",
-            "rotulo": "Liberar sem o CRM",
-            "resultado": "liberado",
-            "principal": true,
-            "exigeComentario": true,
-            "mensagemConfirmacao": "Normalmente o CRM avança esta etapa sozinho. Liberar mesmo assim?"
-          }
-        ],
-        "campos": [
-          {
-            "chave": "diagnosticoTecnico",
-            "somenteLeitura": true
-          },
-          {
-            "chave": "parecerDeip",
-            "somenteLeitura": true
-          },
-          {
-            "chave": "deip",
-            "somenteLeitura": true
-          },
-          {
-            "chave": "deipSituacao",
-            "somenteLeitura": true
-          },
-          {
-            "chave": "tiposProjetoDeip",
-            "somenteLeitura": true
-          },
-          {
-            "chave": "escopo",
-            "somenteLeitura": true
-          },
-          {
-            "chave": "numeroCrm",
-            "somenteLeitura": true
-          },
-          {
-            "chave": "oportunidade",
-            "somenteLeitura": true
-          },
-          {
-            "chave": "cliente",
-            "somenteLeitura": true
-          },
-          {
-            "chave": "municipio",
-            "somenteLeitura": true
-          },
-          {
-            "chave": "uf",
-            "somenteLeitura": true
-          },
-          {
-            "chave": "executivoVendas",
-            "somenteLeitura": true
-          },
-          {
-            "chave": "valorEstimado",
-            "somenteLeitura": true
-          },
-          {
-            "chave": "dataPrevistaFechamento",
-            "somenteLeitura": true
-          },
-          {
-            "chave": "temperatura",
-            "somenteLeitura": true
-          },
-          {
-            "chave": "contatoNome",
-            "somenteLeitura": true
-          },
-          {
-            "chave": "contatoCargo",
-            "somenteLeitura": true
-          },
-          {
-            "chave": "contatoEmail",
-            "somenteLeitura": true
-          },
-          {
-            "chave": "contatoTelefone",
-            "somenteLeitura": true
-          },
-          {
-            "chave": "diagnosticoIa",
-            "somenteLeitura": true
-          },
-          {
-            "chave": "linkCrm",
-            "somenteLeitura": true
-          },
-          {
-            "chave": "liberacaoManual"
-          }
-        ]
-      },
-      {
         "id": "criarBom",
         "tipo": "subprocesso",
         "nome": "Criar B.O.M.",
@@ -737,7 +623,7 @@
       },
       {
         "de": "avaliacaoDeip",
-        "para": "aguardaApresentacao",
+        "para": "criarBom",
         "quando": {
           "resultado": "aprovado"
         },
@@ -751,10 +637,6 @@
         },
         "excecao": true,
         "rotulo": "Ajustes na DEIP"
-      },
-      {
-        "de": "aguardaApresentacao",
-        "para": "criarBom"
       },
       {
         "de": "criarBom",
