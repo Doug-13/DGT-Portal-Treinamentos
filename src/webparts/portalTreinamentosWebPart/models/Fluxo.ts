@@ -252,6 +252,18 @@ export type TipoCampoFluxo =
   // Não tem valor, não é obrigatório e não é gravado.
   | 'titulo';
 
+// Largura do campo na tela da etapa: fração da linha.
+//   inteira = 1/1 · tresQuartos = 3/4 · doisTercos = 2/3 · metade = 1/2
+//   terco = 1/3 · quarto = 1/4 · auto = como era antes
+export type LarguraCampo =
+  | 'auto'
+  | 'inteira'
+  | 'tresQuartos'
+  | 'doisTercos'
+  | 'metade'
+  | 'terco'
+  | 'quarto';
+
 // Tipos permitidos numa coluna de tabela: os mesmos dos metadados,
 // exceto tabela dentro de tabela. Em 'documento(s)', as opções da
 // coluna são os tipos de documento aceitos.
@@ -315,6 +327,10 @@ export interface IFluxoMetadado {
   // obrigatório, ele é exigido só quando aparece.
   exibirQuando?: { campo: string; valor: string };
 
+  // LARGURA do campo na tela da etapa (grade de 12 colunas). Ausente ou
+  // 'auto' = comportamento automático de antes. Ver services/fluxo/larguraCampo.ts.
+  largura?: LarguraCampo;
+
   ajuda?: string;
 }
 
@@ -367,6 +383,9 @@ export interface IFluxoCampo {
   // Campos só são validados quando a ação executada tem um destes
   // resultados (vazio = qualquer ação).
   validarNosResultados?: string[];
+
+  // Copiada do metadado (ver IFluxoMetadado.largura).
+  largura?: LarguraCampo;
 
   ajuda?: string;
 }

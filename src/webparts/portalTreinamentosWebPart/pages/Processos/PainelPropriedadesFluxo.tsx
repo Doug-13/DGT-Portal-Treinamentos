@@ -790,6 +790,7 @@ const PainelPropriedadesFluxo: React.FC<IPainelPropriedadesFluxoProps> = ({
       tipo: metadado.tipo,
       opcoes: metadado.opcoes,
       ajuda: metadado.ajuda,
+      largura: metadado.largura,
       obrigatorio: false,
       validarNosResultados: atual ? atual.validarNosResultados : undefined,
       // Colunas da tabela nesta etapa: mantidas ao trocar o modo do campo.

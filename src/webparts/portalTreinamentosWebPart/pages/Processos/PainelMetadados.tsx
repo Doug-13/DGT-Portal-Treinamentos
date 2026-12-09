@@ -3,6 +3,7 @@ import * as React from 'react';
 import {
   IColunaTabela,
   IFluxoMetadado,
+  LarguraCampo,
   TipoCampoFluxo,
   TipoColunaTabela
 } from '../../models/Fluxo';
@@ -51,6 +52,11 @@ import {
 import {
   configAvaliacaoPadrao
 } from '../../services/fluxo/valorAvaliacao';
+
+import {
+  LARGURAS_CAMPO,
+  ROTULO_LARGURA
+} from '../../services/fluxo/larguraCampo';
 
 import {
   TIPOS_CONDICAO_EXIBICAO,
@@ -500,6 +506,20 @@ const PainelMetadados: React.FC<IPainelMetadadosProps> = ({
                             <div style={{ fontSize: '11.5px', marginTop: '2px' }}>
                               {indice + 1}º · chave: {metadado.chave}
                               {uso ? ` · usado em ${uso} etapa(s)` : ''}
+                              {' · largura: '}
+                              <select
+                                aria-label={`Largura do campo ${metadado.rotulo} na tela da etapa`}
+                                title="Quanto da linha o campo ocupa na tela da etapa. Ex.: dois campos com 'Metade' ficam lado a lado."
+                                value={metadado.largura || 'auto'}
+                                disabled={!editavel}
+                                onChange={evento => {
+                                  const largura = evento.target.value as LarguraCampo;
+                                  alterar(indice, { largura: largura === 'auto' ? undefined : largura });
+                                }}
+                                style={{ fontSize: '11.5px', border: '1px solid #D9D9D6', borderRadius: '4px', padding: '0 2px', background: '#FFFFFF' }}
+                              >
+                                {LARGURAS_CAMPO.map(item => <option key={item} value={item}>{ROTULO_LARGURA[item]}</option>)}
+                              </select>
                             </div>
                             <RegraExibicao
                               metadado={metadado}

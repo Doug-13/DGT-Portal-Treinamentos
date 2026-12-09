@@ -14,11 +14,16 @@ import {
   IFluxoMetadado,
   IFluxoResponsavel,
   IFluxoTransicao,
+  LarguraCampo,
   StatusDocumentoEtapa,
   TipoCampoFluxo,
   TipoColunaTabela,
   TipoElementoFluxo
 } from '../../models/Fluxo';
+
+import {
+  LARGURAS_CAMPO
+} from '../fluxo/larguraCampo';
 
 // Tipo do evento de revisão (mesmo do campo IFluxoElemento.tipoRevisao).
 type TipoEventoRevisao = NonNullable<IFluxoElemento['tipoRevisao']>;
@@ -529,6 +534,7 @@ export const interpretarPacote = (
       exibirQuando: meta.exibirQuando && meta.exibirQuando.campo
         ? { campo: texto(meta.exibirQuando.campo), valor: texto(meta.exibirQuando.valor) }
         : undefined,
+      largura: LARGURAS_CAMPO.indexOf(meta.largura as LarguraCampo) > 0 ? meta.largura : undefined,
       ajuda: texto(meta.ajuda) || undefined
     });
   });

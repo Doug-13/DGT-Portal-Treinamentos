@@ -1,8 +1,13 @@
 import {
   IColunaTabela,
   IFluxoMetadado,
+  LarguraCampo,
   TipoCampoFluxo
 } from '../../../models/Fluxo';
+
+import {
+  LARGURAS_CAMPO
+} from '../larguraCampo';
 
 import {
   DataverseService
@@ -58,7 +63,7 @@ const COLUNAS = [
 
 export const lerConfigColunasJson = (
   valor: string
-): Pick<IFluxoMetadado, 'colunas' | 'avaliacao' | 'componente' | 'exibirQuando'> => {
+): Pick<IFluxoMetadado, 'colunas' | 'avaliacao' | 'componente' | 'exibirQuando' | 'largura'> => {
   const dado = lerJsonSeguro<unknown>(valor, undefined);
   if (Array.isArray(dado)) {
     return { colunas: dado as IColunaTabela[] };
@@ -66,12 +71,13 @@ export const lerConfigColunasJson = (
   if (!dado || typeof dado !== 'object') {
     return {};
   }
-  const objeto = dado as { colunas?: IColunaTabela[]; avaliacao?: IConfigAvaliacao; componente?: IConfigComponente; exibirQuando?: { campo: string; valor: string } };
+  const objeto = dado as { colunas?: IColunaTabela[]; avaliacao?: IConfigAvaliacao; componente?: IConfigComponente; exibirQuando?: { campo: string; valor: string }; largura?: LarguraCampo };
   return {
     colunas: Array.isArray(objeto.colunas) ? objeto.colunas : undefined,
     avaliacao: objeto.avaliacao,
     componente: objeto.componente,
-    exibirQuando: objeto.exibirQuando && objeto.exibirQuando.campo ? objeto.exibirQuando : undefined
+    exibirQuando: objeto.exibirQuando && objeto.exibirQuando.campo ? objeto.exibirQuando : undefined,
+    largura: LARGURAS_CAMPO.indexOf(objeto.largura as LarguraCampo) > 0 ? objeto.largura : undefined
   };
 };
 
@@ -82,10 +88,12 @@ export const gravarConfigColunasJson = (
   const avaliacao = metadado.tipo === 'avaliacao' ? metadado.avaliacao : undefined;
   const componente = metadado.tipo === 'componente' ? metadado.componente : undefined;
   const regra = metadado.exibirQuando && metadado.exibirQuando.campo ? metadado.exibirQuando : undefined;
-  if (!avaliacao && !componente && !regra) {
+  // 'auto' não é gravado (é o padrão).
+  const largura = metadado.largura && metadado.largura !== 'auto' ? metadado.largura : undefined;
+  if (!avaliacao && !componente && !regra && !largura) {
     return colunas ? JSON.stringify(colunas) : '';
   }
-  return JSON.stringify({ colunas, avaliacao, componente, exibirQuando: regra });
+  return JSON.stringify({ colunas, avaliacao, componente, exibirQuando: regra, largura });
 };
 
 export class MetadadosRepositorioDataverse
