@@ -13,7 +13,12 @@ import {
   farolDe,
   ordenarGrupos,
   paginasDoDashboard,
-  validarDashboard
+  validarDashboard,
+  ajustarIntervalo,
+  anoMesDe,
+  intervaloPadrao,
+  limitesDoIntervalo,
+  mesesNoIntervalo
 } from './dashboardModelo';
 
 import {
@@ -138,6 +143,57 @@ describe('Dashboards do portal', () => {
     expect(r['orcamento.planilhas']).toHaveLength(1);
     // Sem filtros: tudo igual.
     expect(aplicarFiltrosTela(dados, {}, CATALOGO_DASHBOARD)['treinamentos.atribuicoes']).toHaveLength(3);
+  });
+
+  it('filtros.intervalo: deve ser boolean; avisa período ignorado e fontes que só filtram por ano', () => {
+    const consumo = EXEMPLOS_DASHBOARD['consumo-ia'];
+    expect(consumo.filtros && consumo.filtros.intervalo).toBe(true);
+    const valido = validarDashboard(JSON.stringify(consumo), CATALOGO_DASHBOARD);
+    expect([valido.erros, valido.avisos]).toEqual([[], []]);
+    const texto = { ...consumo, filtros: { intervalo: 'sim' } };
+    expect(validarDashboard(JSON.stringify(texto), CATALOGO_DASHBOARD).erros.join(' ')).toMatch(/filtros\.intervalo deve ser true ou false/);
+    const desligado = { ...consumo, filtros: { intervalo: false, periodo: true } };
+    const semIntervalo = validarDashboard(JSON.stringify(desligado), CATALOGO_DASHBOARD);
+    expect([semIntervalo.erros, semIntervalo.avisos]).toEqual([[], []]);
+    // Com intervalo: o seletor de período some; fonte sem intervalo usa o ano do mês inicial.
+    const comPeriodo = { ...EXEMPLOS_DASHBOARD.treinamentos, filtros: { intervalo: true, periodo: true } };
+    const resultado = validarDashboard(JSON.stringify(comPeriodo), CATALOGO_DASHBOARD);
+    expect(resultado.erros).toEqual([]);
+    expect(resultado.avisos.join(' ')).toMatch(/filtros\.periodo é ignorado/);
+    expect(resultado.avisos.join(' ')).toMatch(/treinamentos\.atribuicoes.*ano do mês inicial/);
+  });
+
+  it('intervalo de meses: padrão de 12 meses, fim ≥ início, no máximo 24 meses, atravessando o ano', () => {
+    // Padrão: os últimos 12 meses, com o mês atual.
+    expect(intervaloPadrao(new Date(2026, 11, 10))).toEqual({ inicio: '2026-01', fim: '2026-12' });
+    expect(intervaloPadrao(new Date(2027, 1, 15))).toEqual({ inicio: '2026-03', fim: '2027-02' });
+    expect(anoMesDe(new Date(2026, 11, 31, 22, 30))).toBe('2026-12');
+    expect(mesesNoIntervalo({ inicio: '2026-11', fim: '2027-02' })).toBe(4);
+    // Válido: não muda e não avisa.
+    expect(ajustarIntervalo({ inicio: '2026-11', fim: '2027-02' }, 'fim')).toEqual({ inicio: '2026-11', fim: '2027-02' });
+    // Fim antes do início: move o lado que a pessoa não mexeu.
+    expect(ajustarIntervalo({ inicio: '2027-03', fim: '2027-02' }, 'inicio')).toMatchObject({ inicio: '2027-03', fim: '2027-03', aviso: expect.stringMatching(/não pode ser anterior/) });
+    expect(ajustarIntervalo({ inicio: '2027-03', fim: '2027-02' }, 'fim')).toMatchObject({ inicio: '2027-02', fim: '2027-02' });
+    // Mais de 24 meses: corta em 24, contando os dois meses das pontas.
+    const longoFim = ajustarIntervalo({ inicio: '2024-01', fim: '2026-12' }, 'fim');
+    expect(longoFim).toMatchObject({ inicio: '2025-01', fim: '2026-12', aviso: expect.stringMatching(/No máximo 24 meses/) });
+    expect(mesesNoIntervalo(longoFim)).toBe(24);
+    expect(ajustarIntervalo({ inicio: '2024-01', fim: '2026-12' }, 'inicio')).toMatchObject({ inicio: '2024-01', fim: '2025-12' });
+    expect(ajustarIntervalo({ inicio: '2025-01', fim: '2026-12' }, 'inicio').aviso).toBeUndefined();
+    // Mês inválido: volta ao padrão.
+    expect(ajustarIntervalo({ inicio: '2026-13', fim: '2027-02' }, 'inicio', new Date(2026, 11, 10))).toMatchObject({ inicio: '2026-01', fim: '2026-12' });
+  });
+
+  it('intervalo de meses: limites no horário local, fim exclusivo (1º dia do mês seguinte)', () => {
+    // Comparação com datas locais: passa em qualquer fuso.
+    const limites = limitesDoIntervalo({ inicio: '2026-11', fim: '2027-02' });
+    expect(limites.inicio.getTime()).toBe(new Date(2026, 10, 1).getTime());
+    expect(limites.fim.getTime()).toBe(new Date(2027, 2, 1).getTime());
+    // Dezembro → 1º de janeiro do ano seguinte.
+    expect(limitesDoIntervalo({ inicio: '2026-12', fim: '2026-12' }).fim.getTime()).toBe(new Date(2027, 0, 1).getTime());
+    // Nunca passa de 24 meses, mesmo que chegue um intervalo sem ajuste.
+    const limitado = limitesDoIntervalo({ inicio: '2020-01', fim: '2026-12' });
+    expect(limitado.fim.getTime()).toBe(new Date(2022, 0, 1).getTime());
   });
 
   it('filtros.campos: só campos de texto de fontes usadas, no máximo 4', () => {

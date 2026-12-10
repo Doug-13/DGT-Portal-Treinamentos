@@ -60,6 +60,8 @@ export interface IRespostaAssistente {
 
 export interface IFiltrosAssistente {
   ano?: number;
+  // Painel com filtros.intervalo: "nov/2026 até fev/2027" (no lugar do ano).
+  periodo?: string;
   areaNome?: string;
 }
 
@@ -189,7 +191,7 @@ export const montarContextoDados = (
   let cortado = false;
 
   partes.push(`Painel: ${definicao.titulo}`);
-  partes.push(`Filtros aplicados: ano ${filtros.ano || '(todos)'} · área ${filtros.areaNome || 'todas as áreas que a pessoa pode ver'}`);
+  partes.push(`Filtros aplicados: ${filtros.periodo ? `período ${filtros.periodo}` : `ano ${filtros.ano || '(todos)'}`} · área ${filtros.areaNome || 'todas as áreas que a pessoa pode ver'}`);
   partes.push('Valores monetários em reais (R$). Meses numerados de 1 a 12.');
 
   const cartoes = resumoCartoes(definicao, dados, fontes);
