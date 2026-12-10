@@ -231,9 +231,9 @@ window.DGT.Portal.Oportunidade = (function () {
         return Promise.all([deipDa(fc), carregarRegras()]).then(function (base) {
             var deipId = base[0];
             return Promise.all([
-                ler("account", conta && conta[0].id, "?$select=name,dgt_municipiodereferencia,dgt_ufdereferencia,dgt_codigoibgedomunicipio,_dgt_municipioid_value,_dgt_regiaoid_value,_dgt_areaatuacaoid_value"),
-                ler("contact", contato && contato[0].id, "?$select=fullname,jobtitle,emailaddress1,telephone1,mobilephone"),
-                dono && dono[0].entityType === "systemuser" ? ler("systemuser", dono[0].id, "?$select=fullname,internalemailaddress") : Promise.resolve(null),
+                ler("account", conta && conta[0].id, "?$select=name,dgt_codigocigam,dgt_municipiodereferencia,dgt_ufdereferencia,dgt_codigoibgedomunicipio,_dgt_municipioid_value,_dgt_regiaoid_value,_dgt_areaatuacaoid_value"),
+                ler("contact", contato && contato[0].id, "?$select=fullname,jobtitle,emailaddress1,telephone1,mobilephone,dgt_codigocigam"),
+                dono && dono[0].entityType === "systemuser" ? ler("systemuser", dono[0].id, "?$select=fullname,internalemailaddress,dgt_representantecigam") : Promise.resolve(null),
                 ler("dgt_deip", deipId),
                 conta ? Xrm.WebApi.retrieveMultipleRecords("dgt_diagnosticoseguranca",
                     "?$filter=_dgt_cliente_value eq " + semChaves(conta[0].id) + " and dgt_statusanaliseia eq 727100002&$orderby=dgt_datageracaoia desc&$top=1")
@@ -271,6 +271,9 @@ window.DGT.Portal.Oportunidade = (function () {
                 executivoVendas: us.internalemailaddress || "",
                 executivoEmail: us.internalemailaddress || "",
                 cliente: acc.name || (conta ? conta[0].name : ""),
+                cigamCliente: acc.dgt_codigocigam || "",
+                cigamContato: ct.dgt_codigocigam || "",
+                cigamRepresentante: us.dgt_representantecigam || "",
                 municipio: acc.dgt_municipiodereferencia || acc["_dgt_municipioid_value" + F] || "",
                 uf: uf(acc["dgt_ufdereferencia" + F] || ""),
                 codigoIbge: acc.dgt_codigoibgedomunicipio ? String(acc.dgt_codigoibgedomunicipio) : "",
@@ -482,7 +485,7 @@ window.DGT.Portal.Oportunidade = (function () {
     var CAMPOS_PORTAL = ["dgt_portalcodigo", "dgt_portalsituacao", "dgt_portaletapa", "dgt_portallink", "dgt_portalatualizadoem",
         "dgt_portalenviadoem", "dgt_portalmensagem", "dgt_portalanexos", "dgt_portalrota", "dgt_portalsolicitadoem", "dgt_portalpayload", "dgt_portalregistroid",
         "dgt_diagsituacao", "dgt_diagconcluidoem", "dgt_deipsituacaoportal", "dgt_deipparecer", "dgt_deipavaliadaem",
-        "dgt_bomsituacao", "dgt_bomconcluidoem"];
+        "dgt_bomsituacao", "dgt_bomconcluidoem", "dgt_numerooportunidadecigam"];
     function travarCampos(fc) {
         CAMPOS_PORTAL.forEach(function (n) {
             var a = fc.getAttribute(n);
@@ -496,6 +499,29 @@ window.DGT.Portal.Oportunidade = (function () {
         if (b && b.controls) { b.controls.forEach(function (c) { if (c.setVisible) { c.setVisible(precisa); } }); }
     }
 
+    // Códigos do CIGAM exigidos para criar a oportunidade no CIGAM quando a DEIP for aprovada.
+    // Só avisa (não trava): Conta, contato e dono precisam estar vinculados ao CIGAM.
+    function avisarCodigosCigam(fc) {
+        if (val(fc, "dgt_numerooportunidadecigam")) { fc.ui.clearFormNotification("dgt_portal_cigam"); return Promise.resolve(); }
+        var conta = val(fc, "parentaccountid"), contato = val(fc, "parentcontactid"), dono = val(fc, "ownerid");
+        return Promise.all([
+            ler("account", conta && conta[0].id, "?$select=dgt_codigocigam"),
+            ler("contact", contato && contato[0].id, "?$select=dgt_codigocigam"),
+            dono && dono[0].entityType === "systemuser" ? ler("systemuser", dono[0].id, "?$select=dgt_representantecigam") : Promise.resolve(null)
+        ]).then(function (r) {
+            var faltam = [];
+            if (!conta || !(r[0] && r[0].dgt_codigocigam)) { faltam.push("a Conta sem Código CIGAM"); }
+            if (!contato) { faltam.push("sem contato na oportunidade"); }
+            else if (!(r[1] && r[1].dgt_codigocigam)) { faltam.push("o contato sem Código CIGAM"); }
+            if (!(r[2] && r[2].dgt_representantecigam)) { faltam.push("o dono sem código de representante no CIGAM"); }
+            if (faltam.length) {
+                fc.ui.setFormNotification("CIGAM: " + faltam.join(", ") + ". A oportunidade no CIGAM é criada quando a Arquitetura aprova a DEIP; sem esses códigos a aprovação não é concluída.", "WARNING", "dgt_portal_cigam");
+            } else {
+                fc.ui.clearFormNotification("dgt_portal_cigam");
+            }
+        }).catch(function () { /* aviso opcional */ });
+    }
+
     function onLoad(ctx) {
         var fc = ctx.getFormContext();
         carregarRegras();
@@ -505,6 +531,8 @@ window.DGT.Portal.Oportunidade = (function () {
             fc.ui.setFormNotification("Diagnóstico técnico em elaboração pela Arquitetura no Portal DGT. A DEIP é criada depois dele, na Apresentação de Soluções (você recebe uma tarefa).", "INFO", "dgt_portal_deip");
         }
         etapaAnterior = etapaAtiva(fc);
+        avisarCodigosCigam(fc);
+        fc.data.entity.addOnPostSave(function () { avisarCodigosCigam(fc); });
 
         var botao = fc.getAttribute("dgt_enviarproposta");
         if (botao) {

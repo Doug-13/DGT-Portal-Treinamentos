@@ -35,14 +35,28 @@ export const ACAO_SCRIPT = 'executarScript';
 // AÇÃO NATIVA: em vez de JavaScript, a tarefa executa uma ação pronta
 // do portal, direto (sem quadro isolado). Não depende da política de
 // segurança (CSP) do SharePoint, que bloqueia scripts embutidos.
-//   lancarBomCigam → Custom API dgt_EnviarBomCigam (só no fluxo do B.O.M.)
-export type AcaoNativaScript = 'lancarBomCigam';
+//   lancarBomCigam         → Custom API dgt_EnviarBomCigam (só no fluxo do B.O.M.)
+//   criarOportunidadeCigam → Custom API dgt_CriarOportunidadeCigam (ambientes:
+//                            cria a oportunidade no CIGAM com os códigos vindos
+//                            do CRM e preenche o campo cigamOportunidade)
+export type AcaoNativaScript = 'lancarBomCigam' | 'criarOportunidadeCigam';
+
+// Campo que recebe o número da oportunidade criada no CIGAM.
+export const CAMPO_OPORTUNIDADE_CIGAM = 'cigamOportunidade';
+
+export const ehAcaoNativa = (valor: unknown): valor is AcaoNativaScript =>
+  valor === 'lancarBomCigam' || valor === 'criarOportunidadeCigam';
 
 export const ACOES_NATIVAS: Array<{ valor: AcaoNativaScript; rotulo: string; descricao: string }> = [
   {
     valor: 'lancarBomCigam',
     rotulo: 'Lançar B.O.M. no CIGAM',
     descricao: 'Cria a oportunidade e o pedido de venda no CIGAM com a lista congelada do B.O.M. (Integrações › CIGAM-BOM). Não lança duas vezes: se já foi lançado, só segue.'
+  },
+  {
+    valor: 'criarOportunidadeCigam',
+    rotulo: 'Criar oportunidade no CIGAM',
+    descricao: 'Cria a oportunidade no CIGAM (API oficial, Integrações › CIGAM-OPORTUNIDADE) com cliente, contato e representante vindos do CRM, e grava o número no campo cigamOportunidade. Não cria duas vezes: se já existe, só segue.'
   }
 ];
 
@@ -152,6 +166,21 @@ export const validarConfigScript = (
       return faltando.length > 0
         ? [`Tarefa "${nome}": informe ${faltando.join(', ')} para lançar no CIGAM.`]
         : [];
+    }
+    if (config.acaoNativa === 'criarOportunidadeCigam') {
+      const p = config.parametros || {};
+      const faltando = [
+        !(p.usuario || '').trim() ? 'o usuário de integração do CIGAM' : '',
+        !(p.situacao || '').trim() ? 'a situação (controle)' : '',
+        !(p.unidadeNegocio || '').trim() ? 'a unidade de negócio' : ''
+      ].filter(Boolean);
+      const erros = faltando.length > 0
+        ? [`Tarefa "${nome}": informe ${faltando.join(', ')} para criar a oportunidade no CIGAM.`]
+        : [];
+      if (!metadados.some(item => item.chave === CAMPO_OPORTUNIDADE_CIGAM)) {
+        erros.push(`Tarefa "${nome}": o processo precisa do campo ${CAMPO_OPORTUNIDADE_CIGAM} (texto) para guardar o número da oportunidade.`);
+      }
+      return erros;
     }
     return [`Tarefa "${nome}": ação "${config.acaoNativa}" desconhecida.`];
   }

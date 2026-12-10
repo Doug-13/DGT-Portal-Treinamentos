@@ -25,6 +25,9 @@ export const DEMANDA = {
   numero: 'dgt_bom_numero',
   cliente: 'dgt_bom_cliente',
   codigoCigam: 'dgt_bom_codigocigam',
+  // Vindos do CRM pela Proposta Técnica (script DGT_Portal_OportunidadeCigam.ps1).
+  oportunidadeCigam: 'dgt_bom_oportunidadecigam',
+  representanteCigam: 'dgt_bom_representantecigam',
   municipio: 'dgt_bom_municipio',
   uf: 'dgt_bom_uf',
   numeroCrm: 'dgt_bom_numerocrm',

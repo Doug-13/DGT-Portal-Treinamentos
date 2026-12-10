@@ -26,6 +26,10 @@ import {
 } from '../DataverseService';
 
 import {
+  criarOportunidadeCigam
+} from '../integracoes/oportunidadeCigam';
+
+import {
   IContextoAcesso
 } from '../AutorizacaoService';
 
@@ -381,8 +385,12 @@ export class AmbienteFluxoService {
     const dados = this.dadosResponsaveis(registro);
     return {
       // Tarefa "Executar script": roda isolada e preenche campos.
+      // Ação nativa "Criar oportunidade no CIGAM": Custom API (o registro é
+      // SEMPRE este, nunca um id vindo do script).
       executarScript: async (elemento, instancia) =>
-        elemento.script
+        elemento.script && elemento.script.acaoNativa === 'criarOportunidadeCigam'
+          ? criarOportunidadeCigam(this.dataverse, registro.id, elemento.script.parametros || {}, instancia.valores)
+          : elemento.script
           ? executarScriptIsolado(
             elemento.script,
             {

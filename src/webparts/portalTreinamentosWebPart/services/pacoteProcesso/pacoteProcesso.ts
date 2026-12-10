@@ -39,7 +39,8 @@ import {
 } from '../fluxo/assinaturaFluxo';
 
 import {
-  IConfigScript
+  IConfigScript,
+  ehAcaoNativa
 } from '../fluxo/scriptFluxo';
 
 import {
@@ -763,7 +764,7 @@ export const interpretarPacote = (
         if (item.acaoSistema === 'executarScript') {
           const script = item.script || ({} as IConfigScript);
           elemento.script = {
-            acaoNativa: script.acaoNativa === 'lancarBomCigam' ? script.acaoNativa : undefined,
+            acaoNativa: ehAcaoNativa(script.acaoNativa) ? script.acaoNativa : undefined,
             parametros: script.parametros && typeof script.parametros === 'object'
               ? Object.keys(script.parametros).reduce((saida: Record<string, string>, chave) => {
                 saida[chave] = texto((script.parametros as Record<string, unknown>)[chave]);

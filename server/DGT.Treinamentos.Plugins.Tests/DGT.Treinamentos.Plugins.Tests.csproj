@@ -24,6 +24,7 @@
     <Compile Include="..\DGT.Treinamentos.Plugins\LimiteTransparencia.cs" Link="Regras\LimiteTransparencia.cs" />
     <Compile Include="..\DGT.Treinamentos.Plugins\FichaFornecedorClicksign.cs" Link="Regras\FichaFornecedorClicksign.cs" />
     <Compile Include="..\DGT.Treinamentos.Plugins\IntegracaoConector.cs" Link="Regras\IntegracaoConector.cs" />
+    <Compile Include="..\DGT.Treinamentos.Plugins\OportunidadeCigam.cs" Link="Regras\OportunidadeCigam.cs" />
   </ItemGroup>
 
   <ItemGroup>

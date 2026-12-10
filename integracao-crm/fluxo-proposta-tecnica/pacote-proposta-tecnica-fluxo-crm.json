@@ -232,6 +232,30 @@
       "rotulo": "Motivo da liberação manual",
       "tipo": "textoLongo",
       "ajuda": "Só quando o Gestor libera uma espera sem o aviso do CRM."
+    },
+    {
+      "chave": "cigamCliente",
+      "rotulo": "Código do cliente no CIGAM",
+      "tipo": "texto",
+      "ajuda": "Conta › Código CIGAM no CRM. Preenchido pelo CRM (Dynamics)."
+    },
+    {
+      "chave": "cigamContato",
+      "rotulo": "Código do contato no CIGAM",
+      "tipo": "texto",
+      "ajuda": "Contato da oportunidade › Código CIGAM (<cliente>-<sequência>). Preenchido pelo CRM (Dynamics)."
+    },
+    {
+      "chave": "cigamRepresentante",
+      "rotulo": "Representante no CIGAM",
+      "tipo": "texto",
+      "ajuda": "Código de representante do dono da oportunidade (Usuário › Representante CIGAM). Preenchido pelo CRM (Dynamics)."
+    },
+    {
+      "chave": "cigamOportunidade",
+      "rotulo": "Nº da oportunidade no CIGAM",
+      "tipo": "texto",
+      "ajuda": "Criada no CIGAM quando a DEIP é aprovada. Vai para o CRM e para o B.O.M."
     }
   ],
   "fluxo": {
@@ -546,6 +570,26 @@
         ]
       },
       {
+        "id": "criarOportunidadeCigam",
+        "tipo": "tarefaSistema",
+        "nome": "Criar oportunidade no CIGAM",
+        "acaoSistema": "executarScript",
+        "descricao": "Cria a oportunidade no CIGAM com cliente, contato e representante vindos do CRM. Se faltar algum código, a aprovação da DEIP não é concluída e a mensagem diz o que corrigir.",
+        "script": {
+          "acaoNativa": "criarOportunidadeCigam",
+          "parametros": {
+            "usuario": "",
+            "situacao": "EA",
+            "unidadeNegocio": "001",
+            "eventoGerador": "LEAD"
+          },
+          "codigo": "",
+          "camposSaida": [
+            "cigamOportunidade"
+          ]
+        }
+      },
+      {
         "id": "criarBom",
         "tipo": "subprocesso",
         "nome": "Criar B.O.M.",
@@ -598,6 +642,18 @@
             {
               "origem": "campo:escopo",
               "destino": "escopo"
+            },
+            {
+              "origem": "campo:cigamCliente",
+              "destino": "cigamCliente"
+            },
+            {
+              "origem": "campo:cigamOportunidade",
+              "destino": "cigamOportunidade"
+            },
+            {
+              "origem": "campo:cigamRepresentante",
+              "destino": "cigamRepresentante"
             }
           ]
         }
@@ -623,7 +679,7 @@
       },
       {
         "de": "avaliacaoDeip",
-        "para": "criarBom",
+        "para": "criarOportunidadeCigam",
         "quando": {
           "resultado": "aprovado"
         },
@@ -641,6 +697,10 @@
       {
         "de": "criarBom",
         "para": "fim"
+      },
+      {
+        "de": "criarOportunidadeCigam",
+        "para": "criarBom"
       }
     ]
   }
