@@ -8,6 +8,10 @@ começando por "- Novo:", "- Melhoria:" ou "- Correção:". No próximo
 
 ## [Não publicado]
 
+## [1.4.40] - 2026-12-10
+
+- Melhoria: ajustes e correções internas.
+
 ## [1.4.39] - 2026-12-08
 
 - Melhoria: ajustes e correções internas.
