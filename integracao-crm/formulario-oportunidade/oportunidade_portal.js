@@ -295,6 +295,21 @@ window.DGT.Portal.Oportunidade = (function () {
         });
     }
 
+    // Histórico na linha do tempo: anotação na oportunidade (o que o CRM fez; o Portal grava o dele).
+    function anotar(id, assunto, texto) {
+        if (!id) { return Promise.resolve(); }
+        var quem = "";
+        try { quem = Xrm.Utility.getGlobalContext().userSettings.userName || ""; } catch (e) { quem = ""; }
+        var agora = new Date();
+        function z(n) { return (n < 10 ? "0" : "") + n; }
+        var quando = z(agora.getDate()) + "/" + z(agora.getMonth() + 1) + " " + z(agora.getHours()) + ":" + z(agora.getMinutes());
+        return Xrm.WebApi.createRecord("annotation", {
+            subject: assunto.substring(0, 500),
+            notetext: quando + (quem ? " · " + quem : "") + (texto ? ": " + texto : ""),
+            "objectid_opportunity@odata.bind": "/opportunities(" + semChaves(id) + ")"
+        }).catch(function () { /* histórico é complementar: não interrompe o processo */ });
+    }
+
     // Grava o pacote direto no registro (Web API, sem salvar o formulário: assim não colide com um
     // salvamento em andamento, como no primeiro salvamento ou na troca de etapa). O fluxo
     // "DGT - Enviar oportunidade ao Portal" leva o pacote ao Portal.
@@ -324,6 +339,10 @@ window.DGT.Portal.Oportunidade = (function () {
             fc.ui.setFormNotification("Enviado ao Portal DGT (" + rotulo + "). A situação aparece na seção Portal DGT em alguns minutos.", "INFO", "dgt_portal");
             fc.ui.clearFormNotification("dgt_portal_ajuste");
             if (rota === ROTA_DEIP) { concluirTarefasDeip(id); }
+            var detalhe = rota === ROTA_DEIP && campos.dgt_portalpayload ? (function () {
+                try { var p = JSON.parse(campos.dgt_portalpayload); return (p.deip ? "DEIP \"" + p.deip + "\"" : "DEIP") + " enviada para a avaliação da Arquitetura."; } catch (e) { return ""; }
+            })() : "";
+            anotar(id, "CRM → Portal DGT: " + rotulo, detalhe || ("Aviso enviado ao Portal (" + rotulo + ")."));
         }).catch(function (e) {
             fc.ui.setFormNotification("Não foi possível enviar ao Portal: " + (e.message || String(e)), "ERROR", "dgt_portal");
         });
@@ -410,7 +429,12 @@ window.DGT.Portal.Oportunidade = (function () {
         var fc = ctx.getFormContext(), args = ctx.getEventArgs();
         var saiu = etapaAnterior;
         etapaAnterior = etapaAtiva(fc);
-        if (args && args.getDirection && args.getDirection() !== "Next") { return; }
+        var volta = args && args.getDirection && args.getDirection() !== "Next";
+        if (saiu && saiu !== etapaAnterior) {
+            anotar(semChaves(fc.data.entity.getId()), "CRM: etapa " + (volta ? "voltou para" : "avançou para") + " \"" + etapaAnterior + "\"",
+                (volta ? "Voltou de \"" : "Saiu de \"") + saiu + "\".");
+        }
+        if (volta) { return; }
         lembrarDeip(fc);
         var regra = regraDa(saiu);
         var sinal = regra && (regra.dgt_portalsinal || "").trim();

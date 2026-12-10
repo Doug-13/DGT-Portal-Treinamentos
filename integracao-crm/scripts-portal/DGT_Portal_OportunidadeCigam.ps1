@@ -194,14 +194,24 @@ if ($tarefa) {
     $mudouFluxo = $true; Mudou "tarefa 'Criar oportunidade no CIGAM' antes de 'Criar B.O.M.'"
 }
 $transicoes = [System.Collections.ArrayList]@($def.transicoes)
-$aprovada = $transicoes | Where-Object { $_.origemId -eq $avaliacao.id -and $_.destinoId -eq $bom.id } | Select-Object -First 1
-if ($aprovada) {
-    $aprovada.destinoId = $tarefa.id
-    $aprovada.pontos = @((Centro $avaliacao 'saida'), (Centro $tarefa 'entrada'))
-    if ($aprovada.PSObject.Properties.Name -contains 'rotuloPosicao') { $aprovada.PSObject.Properties.Remove('rotuloPosicao') }
-    $mudouFluxo = $true; Mudou "Avaliação da DEIP ($(if ($aprovada.rotulo) { $aprovada.rotulo } else { 'aprovada' })) → $($tarefa.nome)"
-} elseif (-not ($transicoes | Where-Object { $_.origemId -eq $avaliacao.id -and $_.destinoId -eq $tarefa.id })) {
-    throw "Não encontrei a seta Avaliação da DEIP → Criar B.O.M. no fluxo publicado. Ligue pelo editor: Avaliação da DEIP (Aprovada) → Criar oportunidade no CIGAM → Criar B.O.M."
+# Toda seta que chega em "Criar B.O.M." passa a chegar na tarefa nova (a tarefa segue para o B.O.M.).
+$nomeDe = @{}; foreach ($e in $els) { $nomeDe[$e.id] = $e.nome }
+$entradas = @($transicoes | Where-Object { $_.destinoId -eq $bom.id -and $_.origemId -ne $tarefa.id })
+if (-not $entradas.Count -and -not ($transicoes | Where-Object { $_.destinoId -eq $tarefa.id })) {
+    $saidas = ($transicoes | Where-Object { $_.origemId -eq $avaliacao.id } | ForEach-Object { "$($nomeDe[$_.origemId]) → $($nomeDe[$_.destinoId])" }) -join '; '
+    throw "Nenhuma seta chega em 'Criar B.O.M.' no fluxo publicado. Setas da Avaliação da DEIP: $saidas"
+}
+foreach ($t in $entradas) {
+    $origem = $els | Where-Object { $_.id -eq $t.origemId } | Select-Object -First 1
+    $t.destinoId = $tarefa.id
+    if ($origem) { $t.pontos = @((Centro $origem 'saida'), (Centro $tarefa 'entrada')) }
+    if ($t.PSObject.Properties.Name -contains 'rotuloPosicao') { $t.PSObject.Properties.Remove('rotuloPosicao') }
+    $mudouFluxo = $true; Mudou "$($nomeDe[$t.origemId])$(if ($t.rotulo) { " ($($t.rotulo))" }) → $($tarefa.nome)"
+}
+$outraEtapa = $entradas | Where-Object { $o = $_.origemId; $e = $els | Where-Object { $_.id -eq $o } | Select-Object -First 1; $e -and $e.tipo -eq 'tarefaHumana' -and $e.id -ne $avaliacao.id }
+if ($outraEtapa) {
+    Write-Host "  ! A aprovação da DEIP não leva direto ao B.O.M. (ainda passa por outra etapa). A oportunidade será criada quando o fluxo chegar ao B.O.M." -ForegroundColor Yellow
+    Write-Host "    Setas da Avaliação da DEIP: $(($transicoes | Where-Object { $_.origemId -eq $avaliacao.id } | ForEach-Object { "$($nomeDe[$_.destinoId])$(if ($_.rotulo) { " ($($_.rotulo))" })" }) -join '; ')" -ForegroundColor Yellow
 }
 if (-not ($transicoes | Where-Object { $_.origemId -eq $tarefa.id -and $_.destinoId -eq $bom.id })) {
     [void]$transicoes.Add([pscustomobject][ordered]@{ id = 't_cigam_bom'; origemId = $tarefa.id; destinoId = $bom.id; tipoCondicao = 'sempre'; padrao = $false; excecao = $false
