@@ -102,6 +102,24 @@ namespace DGT.Treinamentos.Plugins
             return d;
         }
 
+        // Reenvio da ficha (enviarFichaAssinatura): volta para "Aguardando
+        // assinatura" e marca a data do reenvio. A assinatura anterior sai do
+        // JSON (o documento assinado antigo continua na aba Documentos), e o
+        // envelope novo NÃO entra aqui: fica em dgt_assinaturaid, para o
+        // webhook dele não ser tomado como repetido (EnvelopeJaRecebido).
+        public static JObject MarcarReenviada(JObject declaracoes, DateTime hojeBrasilia)
+        {
+            var d = (JObject)(declaracoes ?? new JObject()).DeepClone();
+            d["aceitas"] = false;
+            d["situacao"] = SituacaoAguardando;
+            d.Remove("assinadoEm");
+            d.Remove("envelopeId");
+            d.Remove("documentoId");
+            d.Remove("documentoUrl");
+            d["reenviadaEm"] = hojeBrasilia.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+            return d;
+        }
+
         // Validação da entrada de receberFichaAssinada. Vazio = ok.
         public static string ValidarAssinatura(string protocolo, string envelopeId, string assinadoEm, string arquivoUrl, out DateTime quando)
         {

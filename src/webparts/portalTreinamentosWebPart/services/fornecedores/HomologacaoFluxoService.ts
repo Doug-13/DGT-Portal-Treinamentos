@@ -65,13 +65,22 @@ import {
 } from './modeloFornecedores';
 
 import {
+  cicloAberto,
+  COMENTARIO_AVANCO_CONFERENCIA,
   dadosConclusaoPeloFluxo,
+  deveAvancarPorConferencia,
+  documentosManuaisPendentes,
   ETAPAS_FLUXO_HOMOLOGACAO,
   etapaFluxoDaColuna,
   etapaKanbanDoFluxo,
+  RESULTADO_DOCUMENTACAO_COMPLETA,
   resultadoPelaAcao,
   validarConclusao
 } from './homologacao';
+
+import {
+  ISituacaoDocumental
+} from './situacaoDocumental';
 
 import {
   bloqueioEnvioJuridico
@@ -241,6 +250,13 @@ export interface IResultadoAcaoHomologacao {
   avisos: string[];
   // Status do cadastro depois da conclusão pelo Jurídico.
   status?: StatusFornecedor;
+}
+
+// Resultado do avanço automático ao fim da conferência. aviso vazio =
+// nada a dizer (ex.: ainda há arquivos "A conferir").
+export interface IAvancoConferencia {
+  avancou: boolean;
+  aviso: string;
 }
 
 export interface IPendenciaHomologacao {
@@ -630,6 +646,77 @@ export class HomologacaoFluxoService {
     }
 
     return { ok: true, erros: [], avisos, status };
+  }
+
+  // Avanço automático ao fim da conferência (regra em
+  // deveAvancarPorConferencia). Chamado depois de conferir, descartar ou
+  // converter em contrato um arquivo "A conferir". Executa a ação de
+  // resultado "completa" da etapa atual pelo executar() de sempre: valem
+  // a sincronização da coluna, as notificações e o histórico.
+  // Nunca lança: falha vira aviso e a conferência continua valendo.
+  public async avancarSeDocumentacaoCompleta(
+    fornecedor: IFornecedor,
+    contexto: IContextoAcesso,
+    situacao: ISituacaoDocumental,
+    aConferirRestantes: number
+  ): Promise<IAvancoConferencia> {
+
+    const nada: IAvancoConferencia = { avancou: false, aviso: '' };
+
+    try {
+      // Só o que se resolve sem ler o fluxo: ainda há arquivos na fila.
+      if (aConferirRestantes > 0) {
+        return nada;
+      }
+
+      const lidos = await this.fornecedores.listarCiclos(fornecedor.id);
+      const ciclo = lidos.disponivel ? cicloAberto(lidos.ciclos) : undefined;
+      if (!ciclo || !(await this.verificar()).ativo) {
+        return nada;
+      }
+
+      const estado = await this.carregar(ciclo);
+      const emAndamento = !!estado && estado.instancia.status === 'emAndamento';
+      const decisao = deveAvancarPorConferencia({
+        etapaAtualId: emAndamento && estado ? estado.instancia.elementoAtualId : undefined,
+        aConferirRestantes,
+        situacao
+      });
+
+      if (decisao.motivo === 'pendencias') {
+        return { avancou: false, aviso: `Ainda faltam: ${decisao.faltam.join(', ')}.` };
+      }
+      if (!decisao.avancar || !estado) {
+        return nada;
+      }
+
+      if (!(await this.podeAgir(estado, contexto))) {
+        return { avancou: false, aviso: 'Conferência concluída; peça a quem responde pela etapa para avançar.' };
+      }
+
+      const elemento = obterElementoAtual(estado.definicao, estado.instancia);
+      const acao = elemento
+        ? elemento.acoes.filter(item => item.resultado === RESULTADO_DOCUMENTACAO_COMPLETA)[0]
+        : undefined;
+      if (!acao) {
+        return {
+          avancou: false,
+          aviso: `Conferência concluída, mas a etapa "${elemento ? elemento.nome : 'atual'}" não tem a ação "Documentação completa": avance pelo card.`
+        };
+      }
+
+      const r = await this.executar(fornecedor, ciclo, contexto, acao.chave,
+        COMENTARIO_AVANCO_CONFERENCIA, {}, documentosManuaisPendentes(situacao));
+      if (!r.ok) {
+        return { avancou: false, aviso: `Conferência concluída, mas a homologação não avançou: ${r.erros.join(' ')}` };
+      }
+      return {
+        avancou: true,
+        aviso: ['Documentação completa: a homologação foi para Em análise (Suprimentos).', ...r.avisos].join(' ')
+      };
+    } catch (erro) {
+      return { avancou: false, aviso: `Conferência concluída, mas a homologação não avançou: ${mensagem(erro)}` };
+    }
   }
 
   // Fluxo concluído pelo Jurídico → fecha o ciclo e grava o cadastro.

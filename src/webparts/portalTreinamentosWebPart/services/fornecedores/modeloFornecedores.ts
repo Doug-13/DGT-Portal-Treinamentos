@@ -212,6 +212,8 @@ export interface IDeclaracoesFicha {
   envelopeId?: string;
   documentoId?: string;
   documentoUrl?: string;
+  // Reenvio pelo portal (ação enviarFichaAssinatura): yyyy-mm-dd (Brasília).
+  reenviadaEm?: string;
 }
 
 // ------------------------------------------------------------

@@ -86,6 +86,14 @@ import {
   validarContrato
 } from '../../services/fornecedores/contratos';
 
+import {
+  ALERTA_CNPJ_IA,
+  ISugestaoDocumentoIa,
+  mostrarBotaoSugestaoIa,
+  SELO_SUGESTAO_IA,
+  usouSugestao
+} from '../../services/fornecedores/sugestaoIaDocumento';
+
 // ============================================================
 // FORNECEDORES — DETALHE
 //
@@ -440,10 +448,13 @@ const ConferirDocumentoModal: React.FC<{
   tipos: ITipoDocumentoFornecedor[];
   categoria: string;
   projetos: string[];
+  // Sugestão da IA: só com a configuração ligada (iaConferenciaDocumentos).
+  iaAtiva?: boolean;
+  sugerirIa?: () => Promise<ISugestaoDocumentoIa>;
   fechar: () => void;
-  salvar: (dados: { tipo: ITipoDocumentoFornecedor; emissao: string; vencimento: string; observacoes: string }) => Promise<void>;
+  salvar: (dados: { tipo: ITipoDocumentoFornecedor; emissao: string; vencimento: string; observacoes: string; usouSugestaoIa: boolean }) => Promise<void>;
   salvarContrato: (dados: IDadosContrato) => Promise<void>;
-}> = ({ recebido, tipos, categoria, projetos, fechar, salvar, salvarContrato }) => {
+}> = ({ recebido, tipos, categoria, projetos, iaAtiva, sugerirIa, fechar, salvar, salvarContrato }) => {
 
   // Só tipos da empresa (tipo de colaborador nunca entra no Conferir).
   const ativos = tipos.filter(t => t.ativo && t.aplicaA !== 'Colaborador');
@@ -462,8 +473,47 @@ const ConferirDocumentoModal: React.FC<{
     projeto: '', dataAssinatura: '', inicioVigencia: '', fimVigencia: '', observacoes: ''
   }));
 
+  const [sugestao, setSugestao] = React.useState<ISugestaoDocumentoIa | undefined>(undefined);
+  const [sugerindo, setSugerindo] = React.useState(false);
+  const [falhaIa, setFalhaIa] = React.useState('');
+
   const ehContrato = tipoId === OPCAO_CONTRATO;
   const tipo = ativos.filter(t => t.id === tipoId)[0];
+
+  // Preenche só o que a IA trouxe; a analista confere e confirma.
+  const pedirSugestao = async (): Promise<void> => {
+    if (!sugerirIa) {
+      return;
+    }
+    setSugerindo(true);
+    setFalhaIa('');
+    try {
+      const s = await sugerirIa();
+      const tipoSugerido = ativos.filter(t => t.id === s.tipoId)[0];
+      const tipoFinal = tipoSugerido || tipo;
+      if (tipoSugerido) {
+        setTipoId(tipoSugerido.id);
+      }
+      if (s.dataEmissao) {
+        setEmissao(s.dataEmissao);
+      }
+      if (s.dataValidade) {
+        setVencimento(s.dataValidade);
+        setVencimentoManual(true);
+      } else if (s.dataEmissao && !vencimentoManual) {
+        // Sem validade no documento: a sugerida pelo tipo (emissão + dias).
+        setVencimento(tipoFinal ? sugerirVencimento(s.dataEmissao, tipoFinal.validadeDias) : '');
+      }
+      setSugestao(s);
+    } catch (e) {
+      setFalhaIa(String((e as Error)?.message || e));
+    } finally {
+      setSugerindo(false);
+    }
+  };
+
+  const seloIa = (campoSugerido: boolean): React.ReactNode =>
+    sugestao && campoSugerido ? <span style={{ marginLeft: '6px' }}><Selo tom="indigo">{SELO_SUGESTAO_IA}</Selo></span> : null;
 
   const atualizarSugestao = (novaEmissao: string, novoTipo?: ITipoDocumentoFornecedor): void => {
     if (!vencimentoManual) {
@@ -488,7 +538,7 @@ const ConferirDocumentoModal: React.FC<{
       if (ehContrato) {
         await salvarContrato(contrato);
       } else if (tipo) {
-        await salvar({ tipo, emissao, vencimento, observacoes });
+        await salvar({ tipo, emissao, vencimento, observacoes, usouSugestaoIa: usouSugestao(sugestao, { tipoId, emissao, vencimento }) });
       }
     } catch (e) {
       setErro(String((e as Error)?.message || e));
@@ -518,8 +568,27 @@ const ConferirDocumentoModal: React.FC<{
         {recebido.observacoes && <div style={ajuda}>{recebido.observacoes}</div>}
       </div>
 
+      {mostrarBotaoSugestaoIa(!!iaAtiva && !!sugerirIa, recebido) && !ehContrato && (
+        <div style={{ display: 'flex', gap: '10px', alignItems: 'center', flexWrap: 'wrap', marginBottom: '10px' }}>
+          <button type="button" style={botao('secundario', sugerindo || gravando)} disabled={sugerindo || gravando}
+            onClick={() => { pedirSugestao().catch(() => undefined); }}>
+            {sugerindo ? 'Lendo o arquivo…' : 'Sugerir com IA'}
+          </button>
+          <span style={ajuda}>A IA lê o arquivo e sugere o tipo e as datas. Confira antes de confirmar.</span>
+        </div>
+      )}
+      {falhaIa && <Aviso tipo="info">{falhaIa}</Aviso>}
+      {sugestao && sugestao.cnpjConfere === false && <Aviso tipo="alerta">{ALERTA_CNPJ_IA}.</Aviso>}
+      {sugestao && (
+        <div style={{ ...ajuda, marginBottom: '8px' }}>
+          Confiança da IA: {sugestao.confianca === 'media' ? 'média' : sugestao.confianca}
+          {!sugestao.tipoId && ' · não reconheceu um tipo da lista'}
+          {sugestao.observacao && ` · ${sugestao.observacao}`}
+        </div>
+      )}
+
       <div>
-        <label style={rotulo} htmlFor="conf-tipo">O que é este arquivo?</label>
+        <label style={rotulo} htmlFor="conf-tipo">O que é este arquivo?{seloIa(!!sugestao && !!sugestao.tipoId && sugestao.tipoId === tipoId)}</label>
         <select id="conf-tipo" style={campo} value={tipoId} onChange={e => {
           const novo = ativos.filter(t => t.id === e.target.value)[0];
           setTipoId(e.target.value);
@@ -549,11 +618,11 @@ const ConferirDocumentoModal: React.FC<{
       {!ehContrato && (
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '10px 14px', marginTop: '10px' }}>
         <div>
-          <label style={rotulo} htmlFor="conf-emissao">Emissão</label>
+          <label style={rotulo} htmlFor="conf-emissao">Emissão{seloIa(!!sugestao && !!sugestao.dataEmissao && sugestao.dataEmissao === emissao)}</label>
           <input id="conf-emissao" type="date" style={campo} value={emissao} onChange={e => { setEmissao(e.target.value); atualizarSugestao(e.target.value, tipo); }} />
         </div>
         <div>
-          <label style={rotulo} htmlFor="conf-validade">Validade{tipo && !tipo.exigeValidade ? ' (se houver)' : ''}</label>
+          <label style={rotulo} htmlFor="conf-validade">Validade{tipo && !tipo.exigeValidade ? ' (se houver)' : ''}{seloIa(!!sugestao && !!sugestao.dataValidade && sugestao.dataValidade === vencimento)}</label>
           <input id="conf-validade" type="date" style={campo} value={vencimento} onChange={e => { setVencimento(e.target.value); setVencimentoManual(true); }} />
           {tipo && tipo.validadeDias && !vencimentoManual && <div style={ajuda}>Sugerida: emissão + {tipo.validadeDias} dias. Confira no documento.</div>}
         </div>
@@ -610,14 +679,41 @@ const DetalheFornecedorView: React.FC<{
   const [conferir, setConferir] = React.useState<IDocumentoFornecedor | undefined>(undefined);
   const [descartando, setDescartando] = React.useState('');
   const [projetos, setProjetos] = React.useState<string[]>([]);
+  // Sugestão da IA no Conferir: o plugin diz se está ligada (padrão: não).
+  const [iaAtiva, setIaAtiva] = React.useState(false);
 
-  const carregarDocumentos = React.useCallback(async (): Promise<void> => {
+  React.useEffect(() => {
+    let vivo = true;
+    servico.sugestaoIa.ativa().then(ativa => { if (vivo) { setIaAtiva(ativa); } }).catch(() => undefined);
+    return () => { vivo = false; };
+  }, [servico]);
+
+  // Devolve a lista lida (usada pelo avanço automático da conferência).
+  const carregarDocumentos = React.useCallback(async (): Promise<IDocumentoFornecedor[] | undefined> => {
     try {
-      setDocumentos(await servico.listarDocumentos(fornecedor.id, tipos));
+      const lista = await servico.listarDocumentos(fornecedor.id, tipos);
+      setDocumentos(lista);
+      return lista;
     } catch (e) {
       setErro(String((e as Error)?.message || e));
+      return undefined;
     }
   }, [servico, fornecedor.id, tipos]);
+
+  // Avanço automático: conferência concluída sem pendências obrigatórias
+  // (regra em deveAvancarPorConferencia). Devolve o aviso para juntar à
+  // mensagem da conferência; vazio = nada a dizer.
+  const avancarSeCompleta = async (lista: IDocumentoFornecedor[] | undefined): Promise<string> => {
+    if (!motor || !lista) {
+      return '';
+    }
+    const r = await motor.fluxo.avancarSeDocumentacaoCompleta(
+      fornecedor,
+      motor.contexto,
+      calcularSituacao(fornecedor, tipos, lista),
+      lista.filter(d => d.situacao === SITUACAO_A_CONFERIR).length);
+    return r.aviso ? ` ${r.aviso}` : '';
+  };
 
   const carregarConsultas = React.useCallback(async (): Promise<void> => {
     try {
@@ -709,8 +805,8 @@ const DetalheFornecedorView: React.FC<{
     try {
       await servico.descartarDocumento(fornecedor, recebido, motivo, usuarioNome);
       setHistorico(undefined);
-      await carregarDocumentos();
-      await aoAlterar('Arquivo descartado da fila.');
+      const aviso = await avancarSeCompleta(await carregarDocumentos());
+      await aoAlterar(`Arquivo descartado da fila.${aviso}`);
     } catch (e) {
       setErro(String((e as Error)?.message || e));
     } finally {
@@ -1067,21 +1163,23 @@ const DetalheFornecedorView: React.FC<{
           tipos={tipos}
           categoria={fornecedor.categoria}
           projetos={projetos}
+          iaAtiva={iaAtiva}
+          sugerirIa={() => servico.sugestaoIa.sugerir(fornecedor, conferir, tipos)}
           fechar={() => setConferir(undefined)}
           salvarContrato={async dados => {
             await servico.converterEmContrato(fornecedor, conferir, dados, usuarioNome);
             setConferir(undefined);
             setHistorico(undefined);
-            await carregarDocumentos();
-            await aoAlterar(`Contrato "${dados.nome}" registrado (aba Contratos).`);
+            const aviso = await avancarSeCompleta(await carregarDocumentos());
+            await aoAlterar(`Contrato "${dados.nome}" registrado (aba Contratos).${aviso}`);
           }}
           salvar={async dados => {
             const vigentes = (documentos || []).filter(d => d.tipoId === dados.tipo.id && d.situacao === 'Vigente');
-            await servico.conferirDocumento(fornecedor, conferir, dados, vigentes, usuarioNome);
+            await servico.conferirDocumento(fornecedor, conferir, dados, vigentes, usuarioNome, { usouSugestaoIa: dados.usouSugestaoIa });
             setConferir(undefined);
             setHistorico(undefined);
-            await carregarDocumentos();
-            await aoAlterar(`${dados.tipo.nome}: conferido.`);
+            const aviso = await avancarSeCompleta(await carregarDocumentos());
+            await aoAlterar(`${dados.tipo.nome}: conferido.${aviso}`);
           }}
         />
       )}

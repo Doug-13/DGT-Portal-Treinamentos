@@ -108,11 +108,16 @@ import {
 } from './regrasCadastro';
 
 import {
+  SugestaoIaFornecedorService
+} from './SugestaoIaFornecedorService';
+
+import {
   REMETENTE_FORNECEDORES,
   TIPO_EMAIL_PEDIDO_DOCUMENTOS,
   assuntoPedidoDocumentos,
   corpoPedidoDocumentos,
   destinatarioPedido,
+  emailValido,
   validarPedidoDocumentos
 } from './pedidoDocumentos';
 
@@ -360,6 +365,8 @@ export class FornecedoresService {
 
   private readonly dataverse: DataverseService;
   private readonly envio?: SharePointDocumentoService;
+  // Sugestão da IA no Conferir (desligada por padrão no plugin).
+  public readonly sugestaoIa: SugestaoIaFornecedorService;
   private colunasFluxoCiclo: boolean | undefined;
   private colunaAplicaA: boolean | undefined;
   private colunaTipoDocColaborador: boolean | undefined;
@@ -375,6 +382,7 @@ export class FornecedoresService {
       ? new SharePointDocumentoService(
         spHttpClient, site, CONFIG_DOCUMENTOS_FORNECEDORES.biblioteca, CONFIG_DOCUMENTOS_FORNECEDORES.pasta)
       : undefined;
+    this.sugestaoIa = new SugestaoIaFornecedorService(dataverse, this.envio);
   }
 
   public get envioDisponivel(): boolean {
@@ -551,6 +559,42 @@ export class FornecedoresService {
         consultas,
         usuarioNome: limitar(usuarioNome, 200)
       }) as IResultadoConsulta;
+    } catch (erro) {
+      throw new Error(mensagemErro(erro));
+    }
+  }
+
+  // Reenvia a ficha para assinatura no Clicksign (plugin, ação
+  // enviarFichaAssinatura): cancela o envelope anterior em andamento e
+  // cria um novo. O e-mail do signatário vai só nesta chamada — não é
+  // gravado no portal nem no histórico. Só o administrador do módulo.
+  public async reenviarFichaAssinatura(
+    fornecedor: IFornecedor,
+    signatario: { nome: string; email: string },
+    motivo: string
+  ): Promise<{ envelopeId: string; avisos: string[] }> {
+    if (!recebeEnvios(fornecedor)) {
+      throw new Error(MOTIVO_SEM_ENVIO);
+    }
+    if (!signatario.nome.trim()) {
+      throw new Error('Informe o nome do signatário.');
+    }
+    if (!emailValido(signatario.email)) {
+      throw new Error('E-mail do signatário inválido.');
+    }
+    if (!motivo.trim()) {
+      throw new Error('Informe o motivo do reenvio.');
+    }
+    verificarSensivel(motivo);
+    try {
+      const r = await this.dataverse.chamarCustomApiJson(API_CONSULTAR_FORNECEDOR, {
+        acao: 'enviarFichaAssinatura',
+        fornecedorId: guid(fornecedor.id),
+        signatarioNome: limitar(signatario.nome, 200),
+        signatarioEmail: signatario.email.trim(),
+        motivo: limitar(motivo, 500)
+      }) as { envelopeId?: string; avisos?: string[] };
+      return { envelopeId: r.envelopeId || '', avisos: r.avisos || [] };
     } catch (erro) {
       throw new Error(mensagemErro(erro));
     }
@@ -1430,7 +1474,9 @@ export class FornecedoresService {
     recebido: IDocumentoFornecedor,
     dados: { tipo: ITipoDocumentoFornecedor; emissao: string; vencimento: string; observacoes: string },
     vigentesDoTipo: IDocumentoFornecedor[],
-    usuarioNome: string
+    usuarioNome: string,
+    // A analista confirmou com a sugestão da IA (só isso vai ao histórico).
+    opcoes: { usouSugestaoIa?: boolean } = {}
   ): Promise<void> {
 
     const tipo = dados.tipo;
@@ -1477,6 +1523,11 @@ export class FornecedoresService {
       `${tipo.nome} (arquivo recebido por e-mail: ${recebido.arquivoNome || recebido.titulo}): emissão ${dados.emissao}` +
       `${dados.vencimento ? `, validade ${dados.vencimento}` : ', sem validade'}.`,
       usuarioNome);
+
+    if (opcoes.usouSugestaoIa) {
+      await this.registrarHistorico(fornecedor.id, 'Sugestão da IA usada na conferência',
+        `${tipo.nome}: sugestão conferida e confirmada por quem conferiu.`, usuarioNome);
+    }
   }
 
   // Anexo que não é documento (logo, assinatura, arquivo errado). O

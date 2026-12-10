@@ -75,6 +75,12 @@ describe('Declarações e ficha assinada', () => {
     expect(situacaoDeclaracoes(undefined).estado).toBe('semFicha');
   });
 
+  it('ficha reenviada pelo portal mostra a data do reenvio', () => {
+    const d = { aceitas: false, representante: 'Fulano', cargo: '', local: '', data: '2026-12-01', situacao: 'Aguardando assinatura', reenviadaEm: '2026-12-10' };
+    expect(situacaoDeclaracoes(d).estado).toBe('aguardando');
+    expect(situacaoDeclaracoes(d).texto).toBe('Aguardando assinatura (reenviada em 10/12)');
+  });
+
   it('assinatura de madrugada (UTC) mostra a data de Brasília', () => {
     expect(situacaoDeclaracoes({ aceitas: true, representante: '', cargo: '', local: '', data: '', assinadoEm: '2026-12-09T01:30:00Z' }).texto)
       .toBe('Assinadas em 08/12/2026 (Clicksign)');

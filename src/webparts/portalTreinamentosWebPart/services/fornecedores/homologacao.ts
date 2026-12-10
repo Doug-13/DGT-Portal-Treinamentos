@@ -200,6 +200,67 @@ export const documentosManuaisPendentes = (situacao: ISituacaoDocumental): strin
     .filter(p => !p.tipo.codigoConsulta)
     .map(p => p.estado === 'Faltando' ? p.tipo.nome : `${p.tipo.nome} (${p.estado.toLowerCase()})`);
 
+// ------------------------------------------------------------
+// Avanço automático ao fim da conferência (decidido com Suprimentos)
+//
+// Quando a analista confere ou descarta o ÚLTIMO arquivo "A conferir"
+// e não resta documento OBRIGATÓRIO faltando ou vencido, o portal
+// executa sozinho a ação de resultado "completa" da etapa atual.
+//   • só nas etapas Ficha recebida e Documentos pendentes;
+//   • conta só a situação da EMPRESA (calcularSituacao), não a dos
+//     colaboradores;
+//   • opcional vencido não segura o avanço.
+// ------------------------------------------------------------
+
+export const ETAPAS_AVANCO_POR_CONFERENCIA = [
+  ETAPAS_FLUXO_HOMOLOGACAO.fichaRecebida,
+  ETAPAS_FLUXO_HOMOLOGACAO.documentosPendentes
+];
+
+export const RESULTADO_DOCUMENTACAO_COMPLETA = 'completa';
+
+export const COMENTARIO_AVANCO_CONFERENCIA =
+  'Avanço automático: conferência concluída sem pendências obrigatórias';
+
+// Obrigatórios faltando ou vencidos ("Contrato social", "CND (vencido)").
+export const pendenciasObrigatorias = (situacao: ISituacaoDocumental): string[] =>
+  situacao.itens
+    .filter(i => i.estado === 'Faltando' || (i.estado === 'Vencido' && i.obrigatorio))
+    .map(i => i.estado === 'Faltando' ? i.tipo.nome : `${i.tipo.nome} (vencido)`);
+
+export type MotivoAvancoConferencia =
+  | 'avancar'      // tudo certo: executa a ação "completa"
+  | 'semFluxo'     // ciclo sem instância ou fluxo encerrado
+  | 'etapa'        // etapa fora de Ficha recebida / Documentos pendentes
+  | 'aConferir'    // ainda há arquivos "A conferir"
+  | 'pendencias';  // falta obrigatório ou há obrigatório vencido
+
+export interface IDecisaoAvancoConferencia {
+  avancar: boolean;
+  motivo: MotivoAvancoConferencia;
+  faltam: string[];
+}
+
+export const deveAvancarPorConferencia = (entrada: {
+  etapaAtualId?: string;          // vazio = ciclo sem instância do fluxo
+  aConferirRestantes: number;
+  situacao: ISituacaoDocumental;
+}): IDecisaoAvancoConferencia => {
+  if (!entrada.etapaAtualId) {
+    return { avancar: false, motivo: 'semFluxo', faltam: [] };
+  }
+  if (ETAPAS_AVANCO_POR_CONFERENCIA.indexOf(entrada.etapaAtualId) < 0) {
+    return { avancar: false, motivo: 'etapa', faltam: [] };
+  }
+  if (entrada.aConferirRestantes > 0) {
+    return { avancar: false, motivo: 'aConferir', faltam: [] };
+  }
+  const faltam = pendenciasObrigatorias(entrada.situacao);
+  return faltam.length > 0
+    ? { avancar: false, motivo: 'pendencias', faltam }
+    : { avancar: true, motivo: 'avancar', faltam: [] };
+};
+
 export const verificacoesOk = (c: { verificacoes: ICicloHomologacao['verificacoes'] }): number =>
   VERIFICACOES_HOMOLOGACAO.filter(v => {
     const marcada = (c.verificacoes || {})[v.id];

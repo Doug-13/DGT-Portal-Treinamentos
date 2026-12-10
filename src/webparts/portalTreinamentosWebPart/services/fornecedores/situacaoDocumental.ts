@@ -33,6 +33,8 @@ export interface IItemSituacao {
   documento?: IDocumentoFornecedor;
   estado: EstadoDocumento;
   dias?: number;   // dias até o vencimento (negativo = vencido)
+  // Obrigatório para este fornecedor (tipo obrigatório ou procuração exigida).
+  obrigatorio?: boolean;
 }
 
 export interface ISituacaoDocumental {
@@ -124,13 +126,13 @@ export const calcularSituacao = (
       // Procuração: obrigatória só quando o representante da ficha não consta no QSA.
       const obrigatorio = tipo.obrigatorio || (exigeProcuracao(fornecedor) && ehTipoProcuracao(tipo));
       if (!documento) {
-        return { tipo, estado: obrigatorio ? 'Faltando' : 'OK' } as IItemSituacao;
+        return { tipo, estado: obrigatorio ? 'Faltando' : 'OK', obrigatorio } as IItemSituacao;
       }
       if (!tipo.exigeValidade && !documento.vencimento) {
-        return { tipo, documento, estado: 'Sem validade' } as IItemSituacao;
+        return { tipo, documento, estado: 'Sem validade', obrigatorio } as IItemSituacao;
       }
       const { estado, dias } = estadoPeloVencimento(documento.vencimento, hoje);
-      return { tipo, documento, estado, dias };
+      return { tipo, documento, estado, dias, obrigatorio };
     });
 
   // Documento não obrigatório e nunca enviado não é pendência.
