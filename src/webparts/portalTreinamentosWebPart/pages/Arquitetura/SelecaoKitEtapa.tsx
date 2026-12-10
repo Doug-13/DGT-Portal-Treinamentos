@@ -51,6 +51,22 @@ import {
 import SeletorServidor from './SeletorServidor';
 
 import {
+  ISelecaoSoftwaresBridgefy,
+  ORIGENS_SOFTWARES_BRIDGEFY,
+  adicionalDataDaChave,
+  PLANO_DATA_EXISTENTE,
+  normalizarSoftwaresBridgefy,
+  opcoesBridgefy
+} from '../../services/bom/softwaresBridgefyBom';
+
+import {
+  ROTULO_SEM_CODIGO,
+  faixaPopulacao,
+  rotuloStatus,
+  softwareSelecionavel
+} from '../../services/bom/catalogoSoftwares';
+
+import {
   MapaPrecos,
   formatarMoeda,
   totalizarItens,
@@ -69,6 +85,7 @@ import {
 //
 //   ┌ Projeto: VMS, IPX, W-Access ────────────────────────┐
 //   ├ Servidores da central (seletor por memorial) ───────┤
+//   ├ Softwares do projeto (Bridgefy Data, GO, Ela Segura) ┤
 //   ├ Pontos do projeto (cartões) + Adicionar ponto ──────┤
 //   │ Configurar ponto            │ Kit gerado             │
 //   │ (tipo, soluções, câmeras,   │ (kits aplicados,       │
@@ -520,7 +537,9 @@ const SelecaoKitEtapa: React.FC<ISelecaoKitEtapaProps> = ({
     setAlterado(false);
   }, [selecaoInicial]);
 
-  const resultado = React.useMemo(() => montarBom(selecao), [selecao]);
+  // precos chega junto com o catálogo de kits/softwares do Dataverse:
+  // recalcula quando ele muda.
+  const resultado = React.useMemo(() => montarBom(selecao), [selecao, precos]);
   const totalProjeto = React.useMemo(() => totalizarItens(resultado.itens, precos), [resultado, precos]);
 
   // Campo "Componente" do fluxo: repassa cada alteração (não a 1ª carga).
@@ -549,6 +568,27 @@ const SelecaoKitEtapa: React.FC<ISelecaoKitEtapaProps> = ({
   const mudarSoftwares = (parcial: Partial<ISoftwaresKit>): void => {
     setSelecao(atual => ({ ...atual, softwares: { ...atual.softwares, ...parcial } }));
     setAlterado(true);
+  };
+
+  const bf = normalizarSoftwaresBridgefy(sw.bridgefy);
+  const opcoesBf = opcoesBridgefy();
+
+  const mudarBridgefy = (parcial: Partial<ISelecaoSoftwaresBridgefy>): void => {
+    setSelecao(atual => ({
+      ...atual,
+      softwares: { ...atual.softwares, bridgefy: normalizarSoftwaresBridgefy({ ...normalizarSoftwaresBridgefy(atual.softwares.bridgefy), ...parcial }) }
+    }));
+    setAlterado(true);
+  };
+
+  const mudarAdicionalData = (chave: string, quantidade: number): void => {
+    const adicionais = { ...bf.dataAdicionais };
+    if (quantidade > 0) {
+      adicionais[chave] = quantidade;
+    } else {
+      delete adicionais[chave];
+    }
+    mudarBridgefy({ dataAdicionais: adicionais });
   };
 
   const mudarPonto = (parcial: Partial<IPontoKit>): void => {
@@ -766,6 +806,148 @@ const SelecaoKitEtapa: React.FC<ISelecaoKitEtapaProps> = ({
           </label>
         </div>
       )}
+    </div>
+  );
+
+  // ---------------- softwares Bridgefy do projeto ----------------
+
+  const alertasSoftwares = resultado.alertas.filter(a => ORIGENS_SOFTWARES_BRIDGEFY.indexOf(a.origem) >= 0);
+
+  const seloPendencia = (texto: string | null): React.ReactNode => texto
+    ? <span title={texto} style={{ marginLeft: '6px', fontSize: '11px', fontWeight: 700, color: AMBAR, whiteSpace: 'nowrap' }}>! pendência</span>
+    : null;
+
+  const blocoSoftwares = (
+    <div style={{ ...painel, marginBottom: '14px' }}>
+      <TituloPainel
+        icone="kit"
+        texto="Softwares do projeto"
+        extra={<span style={{ fontSize: '12px', color: COR.texto2 }}>Bridgefy Data, GO e Ela Segura · valem para o projeto inteiro</span>}
+      />
+
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '8px' }}>
+        <Ladrilho
+          caixa
+          icone="radar"
+          titulo="Data"
+          descricao="Indicadores e dashboards · pacotes Basic, Business e Enterprise"
+          marcado={bf.data}
+          desabilitado={bloqueado}
+          onClick={() => mudarBridgefy({ data: !bf.data })}
+        />
+        <Ladrilho
+          caixa
+          icone="pin"
+          titulo="GO"
+          descricao="Despacho de ocorrências · app por usuário"
+          marcado={bf.go}
+          desabilitado={bloqueado}
+          onClick={() => mudarBridgefy({ go: !bf.go, elaSegura: bf.go ? false : bf.elaSegura })}
+        />
+        <Ladrilho
+          caixa
+          icone="pessoas"
+          titulo="Ela Segura"
+          descricao={!opcoesBf.elaSeguraDisponivel
+            ? `Módulo do GO · ${ROTULO_SEM_CODIGO}`
+            : bf.go ? 'Módulo do GO · licença por porte do município' : 'Módulo do GO · marque o GO primeiro'}
+          marcado={bf.elaSegura}
+          desabilitado={bloqueado || !bf.go || (!opcoesBf.elaSeguraDisponivel && !bf.elaSegura)}
+          onClick={() => mudarBridgefy({ elaSegura: !bf.elaSegura })}
+        />
+      </div>
+
+      {(bf.data || bf.go) && (
+        <div style={{ display: 'grid', gridTemplateColumns: largo && bf.data && bf.go ? 'minmax(0, 1.4fr) minmax(0, 1fr)' : 'minmax(0, 1fr)', gap: '10px', marginTop: '12px', alignItems: 'start' }}>
+
+          {bf.data && (
+            <div style={subPainel(true)}>
+              <div style={tituloSubPainel}><IconeKit nome="radar" tamanho={17} cor={COR.indigo} /> Data</div>
+              <label style={rotuloCampo} htmlFor="bf-data-pacote">Pacote</label>
+              <select id="bf-data-pacote" value={bf.dataPacote} disabled={bloqueado} onChange={e => mudarBridgefy({ dataPacote: e.target.value })} style={campo}>
+                <option value="">Escolha o pacote…</option>
+                {opcoesBf.pacotesData.map(p => (
+                  <option key={p.referencia} value={p.referencia} disabled={!p.selecionavel && p.referencia !== bf.dataPacote}>
+                    {p.nome} — start {p.referencia} + mensal {p.referencia}-M{p.selecionavel ? '' : ` · ${p.motivoBloqueio}`}
+                  </option>
+                ))}
+                <option value={PLANO_DATA_EXISTENTE}>Cliente já tem plano ativo (só adicionais)</option>
+              </select>
+              <div style={dica}>O pacote entra com o start e o mensal, 1 de cada.</div>
+
+              <div style={{ ...rotuloCampo, marginTop: '12px' }}>Adicionais (quantidade)</div>
+              <div style={{ display: 'grid', gridTemplateColumns: largo ? 'repeat(2, minmax(0, 1fr))' : 'minmax(0, 1fr)', gap: '6px 12px' }}>
+                {opcoesBf.adicionaisData.map(a => {
+                  const pode = softwareSelecionavel(a);
+                  const qtd = bf.dataAdicionais[a.chave] || 0;
+                  return (
+                    <label key={a.chave} style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '12.5px', color: COR.azul }} title={pode ? undefined : ROTULO_SEM_CODIGO}>
+                      <Numero valor={qtd} aoMudar={n => mudarAdicionalData(a.chave, n)} maximo={9999} desabilitado={bloqueado || (!pode && qtd === 0)} largura="72px" />
+                      <span style={{ minWidth: 0 }}>
+                        <strong>{a.referencia}</strong> {a.nome}
+                        {a.status !== 'ok' && seloPendencia(a.pendencia || rotuloStatus(a.status))}
+                      </span>
+                    </label>
+                  );
+                })}
+              </div>
+              {Object.keys(bf.dataAdicionais)
+                .filter(chave => !opcoesBf.adicionaisData.some(a => a.chave === chave))
+                .map(chave => {
+                  const atual = adicionalDataDaChave(chave);
+                  return (
+                    <label key={chave} style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '12.5px', color: AMBAR, marginTop: '6px' }}>
+                      <Numero valor={bf.dataAdicionais[chave]} aoMudar={n => mudarAdicionalData(chave, n)} maximo={9999} desabilitado={bloqueado} largura="72px" />
+                      <span>
+                        {atual
+                          ? <><strong>{atual.referencia}</strong> {atual.nome} · escolha antiga{atual.ativo ? '' : ' · desativado: zere a quantidade'}</>
+                          : <>Adicional fora do catálogo ({chave}): zere a quantidade</>}
+                      </span>
+                    </label>
+                  );
+                })}
+              <div style={dica}>Horas, usuários ou pacotes, conforme o adicional. Só entram os que tiverem quantidade.</div>
+            </div>
+          )}
+
+          {bf.go && (
+            <div style={subPainel(true)}>
+              <div style={tituloSubPainel}><IconeKit nome="pin" tamanho={17} cor={COR.indigo} /> GO</div>
+              <label style={rotuloCampo}>
+                Usuários do app de despacho
+                {opcoesBf.despacho && opcoesBf.despacho.status !== 'ok' && seloPendencia(opcoesBf.despacho.pendencia || rotuloStatus(opcoesBf.despacho.status))}
+                <span style={{ display: 'block', marginTop: '5px', fontWeight: 400 }}>
+                  <Numero
+                    valor={bf.goUsuariosDespacho}
+                    aoMudar={n => mudarBridgefy({ goUsuariosDespacho: n })}
+                    maximo={99999}
+                    desabilitado={bloqueado || (bf.goUsuariosDespacho === 0 && (!opcoesBf.despacho || !softwareSelecionavel(opcoesBf.despacho)))}
+                    largura="110px"
+                  />
+                </span>
+              </label>
+              <div style={dica}>{opcoesBf.despacho ? `${opcoesBf.despacho.nome} (${opcoesBf.despacho.referencia}).` : 'App de despacho não encontrado no catálogo de softwares.'}</div>
+
+              {bf.elaSegura && (
+                <div style={{ marginTop: '12px' }}>
+                  <label style={rotuloCampo} htmlFor="bf-ela-porte">Ela Segura — porte do município</label>
+                  <select id="bf-ela-porte" value={bf.elaSeguraPorte} disabled={bloqueado} onChange={e => mudarBridgefy({ elaSeguraPorte: e.target.value })} style={campo}>
+                    <option value="">Escolha o porte…</option>
+                    {opcoesBf.portesElaSegura.map(p => (
+                      <option key={p.chave} value={p.chave} disabled={!softwareSelecionavel(p) && p.chave !== bf.elaSeguraPorte}>
+                        {p.referencia} — {faixaPopulacao(p) || p.nome}{softwareSelecionavel(p) ? '' : ` · ${ROTULO_SEM_CODIGO}`}
+                      </option>
+                    ))}
+                  </select>
+                  <div style={dica}>1 licença do porte escolhido.</div>
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+      )}
+
+      {alertasSoftwares.length > 0 && <ListaAlertas alertas={alertasSoftwares} mostrarOrigem />}
     </div>
   );
 
@@ -1233,6 +1415,7 @@ const SelecaoKitEtapa: React.FC<ISelecaoKitEtapaProps> = ({
         bloqueado={bloqueado}
         aoMudar={servidores => { setSelecao(atual => ({ ...atual, servidores })); setAlterado(true); }}
       />
+      {blocoSoftwares}
       {selecao.pontos.length > 0 && blocoPontos}
 
       <div style={{ display: 'grid', gridTemplateColumns: largo ? 'minmax(0, 1.1fr) minmax(0, 1fr)' : 'minmax(0, 1fr)', gap: '14px', alignItems: 'start' }}>

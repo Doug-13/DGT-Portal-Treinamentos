@@ -112,7 +112,9 @@ export const HTML_EXEMPLO_KITS = `<style>
     var html = itens.filter(function (i) { return !termo || (i.dgt_codigo + ' ' + i.dgt_name).toLowerCase().indexOf(termo) >= 0; })
       .map(function (i) {
         return '<tr><td class="cod">' + (i.dgt_codigo || '—') + '</td><td>' + i.dgt_name + '</td><td>' + (i.dgt_categoria || '') + '</td>' +
-          '<td><input type="number" min="0" data-codigo="' + i.dgt_codigo + '" value="' + (quantidades[i.dgt_codigo] || 0) + '"' + (somenteLeitura ? ' disabled' : '') + '></td></tr>';
+          (i.dgt_codigo
+            ? '<td><input type="number" min="0" data-codigo="' + i.dgt_codigo + '" value="' + (quantidades[i.dgt_codigo] || 0) + '"' + (somenteLeitura ? ' disabled' : '') + '></td></tr>'
+            : '<td title="Sem código CIGAM: não pode ser escolhido">—</td></tr>');
       }).join('');
     document.getElementById('linhas').innerHTML = html || '<tr><td colspan="4">Nenhum item.</td></tr>';
   }
@@ -133,7 +135,8 @@ export const FONTES_EXEMPLO_KITS: IFonteDadosComponente[] = [
     nome: 'itens',
     tabela: 'dgt_kititem',
     colunas: ['dgt_codigo', 'dgt_name', 'dgt_categoria', 'dgt_chave'],
-    filtroFixo: 'dgt_ativo eq true',
+    // Softwares (aba Kits › Softwares) não entram na lista de itens.
+    filtroFixo: "dgt_ativo eq true and (dgt_tipo eq null or dgt_tipo ne 'software')",
     ordem: 'dgt_ordem asc'
   }
 ];

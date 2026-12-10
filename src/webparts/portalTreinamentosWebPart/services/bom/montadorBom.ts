@@ -48,6 +48,13 @@ import {
   avaliarServidor
 } from './seletorServidor';
 
+import {
+  ISelecaoSoftwaresBridgefy,
+  itensSoftwaresBridgefy,
+  normalizarSoftwaresBridgefy,
+  softwaresBridgefyVazio
+} from './softwaresBridgefyBom';
+
 // ============================================================
 // MONTADOR DE B.O.M. — REGRAS
 //
@@ -216,6 +223,9 @@ export interface ISoftwaresKit {
   ipxIntegracao: boolean;
   waccessCadastros: number;
   waccessCanais: number;
+  // Softwares Bridgefy do projeto (Data, GO, Ela Segura). Opcional:
+  // seleções gravadas antes do bloco não têm o campo.
+  bridgefy?: ISelecaoSoftwaresBridgefy;
 }
 
 export interface ISelecaoKit {
@@ -328,7 +338,8 @@ export const softwaresPadrao = (): ISoftwaresKit => ({
   ipxPacotes: 1,
   ipxIntegracao: false,
   waccessCadastros: 0,
-  waccessCanais: 0
+  waccessCanais: 0,
+  bridgefy: softwaresBridgefyVazio()
 });
 
 export const selecaoVazia = (): ISelecaoKit => ({
@@ -716,7 +727,8 @@ export const packsDigifort = (
 
 // Seleções gravadas antes das soluções por ponto: completa os campos.
 export const normalizarSelecao = (selecao: ISelecaoKit): ISelecaoKit => {
-  const sw = { ...softwaresPadrao(), ...(selecao.softwares || {}) };
+  const informado = { ...softwaresPadrao(), ...(selecao.softwares || {}) };
+  const sw = { ...informado, bridgefy: normalizarSoftwaresBridgefy(informado.bridgefy) };
   return {
     ...selecao,
     softwares: sw,
@@ -1085,6 +1097,11 @@ export const montarBom = (
     projeto.adicionar('waccess2Conexoes', Math.ceil(canais / 2));
     alertas.push({ nivel: 'aviso', origem: 'W-Access', mensagem: 'O licenciamento varia conforme a cotação da Invenzi — confirmar neste projeto.' });
   }
+
+  // Softwares Bridgefy do projeto (Data, GO, Ela Segura).
+  const bridgefy = itensSoftwaresBridgefy(softwares.bridgefy);
+  bridgefy.itens.forEach(i => projeto.livre(i.codigo, i.descricao, 'Licença', i.quantidade));
+  bridgefy.alertas.forEach(a => alertas.push(a));
 
   if (selecao.pontos.some(p => ehBridgefy(p.tipo) && p.faceDetect)) {
     alertas.push({ nivel: 'aviso', origem: 'Face Detect', mensagem: 'Licença ainda cadastrada como "Smart Face" no CIGAM — código a levantar.' });

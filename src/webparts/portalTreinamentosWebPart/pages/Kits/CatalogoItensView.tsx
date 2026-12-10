@@ -355,8 +355,8 @@ const CatalogoItensView: React.FC<ICatalogoItensViewProps> = ({ catalogo, podeEd
     }
   }, [tipoInicial]);
 
-  // Servidores têm aba própria.
-  const itensCatalogo = catalogo.itens.filter(i => !ehTipoServidor(i.tipo));
+  // Servidores e softwares têm aba própria (softwares: sem coluna de valor).
+  const itensCatalogo = catalogo.itens.filter(i => !ehTipoServidor(i.tipo) && i.tipo !== 'software');
   const [categoria, setCategoria] = React.useState<string>('');
   const [busca, setBusca] = React.useState('');
   const [inativos, setInativos] = React.useState(false);

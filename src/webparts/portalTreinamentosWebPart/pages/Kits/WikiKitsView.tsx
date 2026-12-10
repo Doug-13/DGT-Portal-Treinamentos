@@ -24,7 +24,8 @@ export type DestinoWiki =
   | { aba: 'itens'; tipo?: TipoItemKit }
   | { aba: 'kits'; kit?: string }
   | { aba: 'logica' }
-  | { aba: 'servidores' };
+  | { aba: 'servidores' }
+  | { aba: 'softwares' };
 
 export interface IWikiKitsViewProps {
   abrir: (destino: DestinoWiki) => void;
@@ -138,6 +139,7 @@ const WikiKitsView: React.FC<IWikiKitsViewProps> = ({ abrir }) => {
             ['Quando usar VMS de terceiro e como o servidor é dimensionado', <W key="d" p="gravacao">Gravação, terceiros e servidores</W>],
             ['O que “homologado” significa aqui', <W key="e" p="criterios">Homologação e escopo</W>],
             ['Quais câmeras, switches e controladores estão homologados', <K key="f" d={{ aba: 'itens' }}>Equipamentos e itens</K>],
+            ['Códigos CIGAM e pendências de cadastro dos softwares Data, GO e Ela Segura', <K key="sw" d={{ aba: 'softwares' }}>Softwares</K>],
             ['O que vai em cada kit', <K key="g" d={{ aba: 'kits' }}>Composição dos kits</K>],
             ['Como as quantidades e licenças são calculadas', <K key="h" d={{ aba: 'logica' }}>Como o montador calcula</K>],
             ['Quais servidores existem por faixa de câmeras', <K key="i" d={{ aba: 'servidores' }}>Servidores</K>]
@@ -244,6 +246,7 @@ const WikiKitsView: React.FC<IWikiKitsViewProps> = ({ abrir }) => {
           'Infraestrutura de armazenamento adicional (pacotes de 20 GB, local ou nuvem) e base de dados adicional — contratação mensal.',
           'Infraestrutura Cloud — contratação por unidade, a orçar conforme o projeto.'
         ]} />
+        <P>A referência, o código CIGAM e a situação do cadastro de cada pacote e adicional do Data estão em <K d={{ aba: 'softwares' }}>Softwares</K>.</P>
 
         <H3>Go</H3>
         <P>
@@ -270,6 +273,7 @@ const WikiKitsView: React.FC<IWikiKitsViewProps> = ({ abrir }) => {
             ['VII — Metrópole', 'Acima de 1.000.000', 'Operação de larga escala, possível integração multi-órgão', 'Sob consulta']
           ]}
         />
+        <P>O código CIGAM e a situação do cadastro de cada porte do Ela Segura estão em <K d={{ aba: 'softwares' }}>Softwares</K>. Porte sem código aparece como &quot;Aguardando código (Suprimentos)&quot; e não pode ser escolhido em B.O.M. nem em proposta.</P>
         <P>O número de usuárias por faixa é referência: o excedente é cotado à parte. Para a Faixa VII (metrópoles e estados), recomenda-se proposta técnica e comercial dedicada, dado o porte de integração institucional envolvido (múltiplos órgãos, alta concorrência de acesso, possíveis SLAs diferenciados).</P>
         <Destaque>
           Pesquisa em bases de contratação pública (PNCP) localizou um registro de solução equivalente — a Prefeitura de Aracaju (SE), ~664 mil habitantes (Faixa VI), contratou por inexigibilidade (fornecedor exclusivo) uma solução de app + painel web para a Patrulha Maria da Penha, cobrindo até 100 usuárias cadastradas — o que ajuda a validar o enquadramento de porte usado aqui.

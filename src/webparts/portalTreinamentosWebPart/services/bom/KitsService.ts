@@ -37,6 +37,16 @@ import {
 } from './catalogoServidores';
 
 import {
+  ISoftwareCatalogo,
+  chavesPadraoSubstituidas,
+  dadosDoSoftware,
+  aplicarSoftwaresBridgefy,
+  restaurarSoftwaresBridgefyPadrao,
+  softwareDoItem,
+  softwaresBridgefyPadrao
+} from './catalogoSoftwares';
+
+import {
   COL_ALTERACAO,
   COL_COMPOSICAO,
   COL_ITEM,
@@ -228,6 +238,33 @@ export const servidoresDoCatalogo = (
 });
 
 // ------------------------------------------------------------
+// Softwares Bridgefy (GO, Ela Segura, Data) ⇄ itens
+// ------------------------------------------------------------
+
+export const itemDoSoftware = (software: ISoftwareCatalogo, ordem: number): IItemKit => ({
+  chave: software.chave,
+  tipo: 'software',
+  codigo: software.codigoCigam || '',
+  descricao: software.nome,
+  categoria: 'Licença',
+  situacao: 'Homologado',
+  observacao: '',
+  ordem,
+  ativo: software.ativo,
+  atributos: { software: dadosDoSoftware(software) }
+});
+
+// Softwares em uso (ativos e desativados), na ordem gravada.
+export const softwaresDoCatalogo = (
+  catalogo: Pick<ICatalogoKitsCarregado, 'itens'>
+): ISoftwareCatalogo[] =>
+  catalogo.itens
+    .filter(i => i.tipo === 'software')
+    .slice()
+    .sort((a, b) => a.ordem - b.ordem)
+    .map(softwareDoItem);
+
+// ------------------------------------------------------------
 // Padrão (código) → modelo da aba Kits
 // ------------------------------------------------------------
 
@@ -309,6 +346,8 @@ export const itensDoPadrao = (): IItemKit[] => {
   const servidores = servidoresPadrao();
   servidores.linhas.forEach((linha, i) => itens.push(itemDaLinha(linha, i)));
   servidores.softwares.forEach((ficha, i) => itens.push(itemDaFicha(ficha, i)));
+
+  softwaresBridgefyPadrao().forEach((software, i) => itens.push(itemDoSoftware(software, i)));
 
   return itens;
 };
@@ -447,9 +486,11 @@ export const aplicarNoMontador = (catalogo: ICatalogoKitsCarregado): void => {
   if (catalogo.origem === 'dataverse' && !catalogo.vazio) {
     aplicarCatalogo(dadosParaMontador(catalogo), 'dataverse');
     aplicarServidores(servidoresDoCatalogo(catalogo));
+    aplicarSoftwaresBridgefy(softwaresDoCatalogo(catalogo));
   } else {
     restaurarCatalogoPadrao();
     restaurarServidoresPadrao();
+    restaurarSoftwaresBridgefyPadrao();
   }
 };
 
@@ -544,6 +585,15 @@ export class KitsService {
         atributos: lerJson<IAtributosItemKit>(texto(registro, COL_ITEM.atributos), {})
       };
     });
+
+    // Softwares: um item do padrão que um registro gravado já substitui
+    // com outra chave (mesma solução e código CIGAM — ex.: referência
+    // trocada de BD12 para BD12-A) não aparece duas vezes.
+    const softwares = Object.keys(porChave).map(c => porChave[c]).filter(i => i.tipo === 'software');
+    chavesPadraoSubstituidas(
+      softwares.filter(i => !i.id).map(softwareDoItem),
+      softwares.filter(i => !!i.id).map(softwareDoItem)
+    ).forEach(chave => { delete porChave[chave]; });
 
     // Parâmetros dos kits: os do sistema (padrão + gravado) e os
     // configurados na aba Kits (dgt_modelo preenchido).
