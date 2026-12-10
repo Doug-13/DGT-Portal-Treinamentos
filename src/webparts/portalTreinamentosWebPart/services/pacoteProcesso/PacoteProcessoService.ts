@@ -187,6 +187,7 @@ export class PacoteProcessoService {
               opcoes: doPacote.opcoes,
               colunas: doPacote.colunas,
               avaliacao: doPacote.avaliacao,
+              largura: doPacote.largura,
               ajuda: doPacote.ajuda
             };
             if (JSON.stringify(novo) !== JSON.stringify(atual)) {

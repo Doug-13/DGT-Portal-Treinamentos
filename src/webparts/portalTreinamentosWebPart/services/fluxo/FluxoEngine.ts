@@ -285,7 +285,8 @@ export const validarAcao = (
   elemento.campos.forEach(
     campo => {
 
-      if (campo.somenteLeitura) {
+      // Título de seção não tem valor: nada a validar.
+      if (campo.somenteLeitura || campo.tipo === 'titulo') {
         return;
       }
 
@@ -1591,7 +1592,7 @@ export const executarAcao = (
     acaoRotulo: execucao.comoAdministrador
       ? `${acao.rotulo} (como administrador)`
       : execucao.pelaIntegracao
-        ? `${acao.rotulo} (integração ${execucao.pelaIntegracao.integracao})`
+        ? `Recebido de ${execucao.pelaIntegracao.integracao}`
         : acao.rotulo,
     resultado: acao.resultado,
     comentario:

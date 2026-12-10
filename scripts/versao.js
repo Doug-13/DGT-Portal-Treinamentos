@@ -98,6 +98,26 @@ if (comparar(daSolucao, atual) > 0) {
   atual = daSolucao;
 }
 
+// Versões já GERADAS em outros branches ou perdidas por checkout/reset:
+// tags vX.Y.Z do Git e o maior número que o Gerar-Versao.ps1 achou fora
+// do repositório (pacotes em Downloads e o registro da última versão),
+// recebido em DGT_VERSAO_MINIMA. A versão nunca volta para trás.
+const candidatas = [];
+try {
+  execSync('git tag -l "v*"', { cwd: RAIZ, stdio: ['ignore', 'pipe', 'ignore'] })
+    .toString().split(/\r?\n/).filter(Boolean).forEach(t => candidatas.push(t.replace(/^v/, '')));
+} catch (e) { /* sem Git */ }
+if (process.env.DGT_VERSAO_MINIMA) {
+  candidatas.push(process.env.DGT_VERSAO_MINIMA);
+}
+candidatas.forEach(v => {
+  const p = partes(v);
+  if (tipo !== 'none' && comparar(p, atual) > 0) {
+    console.log(`Versão do repositório (${atual.join('.')}) está atrás da última gerada (${p.join('.')}): continuando a partir dela.`);
+    atual = p;
+  }
+});
+
 let nova = atual.slice();
 
 if (tipo === 'major') nova = [atual[0] + 1, 0, 0];

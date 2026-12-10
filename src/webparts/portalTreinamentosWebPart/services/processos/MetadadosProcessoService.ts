@@ -134,6 +134,7 @@ export const aplicarMetadadosNaDefinicao = (
                   colunas: metadado.colunas,
                   avaliacao: metadado.avaliacao,
                   componente: metadado.componente,
+                  largura: metadado.largura,
                   ajuda: metadado.ajuda
                 }, metadado)
                 : campo;

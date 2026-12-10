@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Net.Http;
@@ -133,6 +133,16 @@ namespace DGT.Treinamentos.Plugins
                     ["ambiente"] = ambienteChave,
                     ["pastaAnexos"] = IntegracaoConector.MontarPastaAnexos((string)regras["linkPortal"], bibliotecaAnexos, ambienteChave, pos.GetAttributeValue<string>("dgt_codigo"))
                 };
+
+                // {parecerEtapa:<etapa>}: lido do histórico do fluxo (estado do registro).
+                var modelos = saidas.SelectMany(saida => new[] { (string)saida["url"] }
+                    .Concat((saida["corpo"] as JObject ?? new JObject()).Properties().Select(item => (string)item.Value)));
+                foreach (var nomeMarcador in IntegracaoConector.EtapasDeParecerUsadas(modelos))
+                {
+                    marcadores[nomeMarcador] = IntegracaoConector.ParecerDaEtapa(
+                        pos.GetAttributeValue<string>("dgt_fluxoestado"),
+                        nomeMarcador.Substring(IntegracaoConector.PrefixoParecerEtapa.Length));
+                }
 
                 foreach (var saida in saidas)
                 {

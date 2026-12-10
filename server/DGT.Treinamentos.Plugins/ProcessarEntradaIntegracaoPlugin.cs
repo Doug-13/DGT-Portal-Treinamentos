@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Linq;
 using Microsoft.Xrm.Sdk;
@@ -19,7 +19,7 @@ namespace DGT.Treinamentos.Plugins
     //   dgt_payloadjson = { "chaveDoCampo": valor, ... }
     //
     // O portal (navegador de quem tem o ambiente liberado) chama:
-    //   { "acao": "reservar", "ambientes": ["proposta-tecnica"], "limite": 10 }
+    //   { "acao": "reservar", "ambientes": ["proposta-tecnica"], "limite": 10, "recursos": ["avancar"] }
     //     → reserva os pendentes desses ambientes (ninguém mais pega o
     //       mesmo) e devolve { ok, itens: [{ entradaId, integracao,
     //       idExterno, rota, payloadJson }] }. A rota é só a regra da
@@ -78,6 +78,11 @@ namespace DGT.Treinamentos.Plugins
                 StringComparer.OrdinalIgnoreCase);
             var limite = Math.Max(1, Math.Min(25, (int?)payload["limite"] ?? 10));
             var itens = new JArray();
+            // Recursos do portal que pede a reserva. Portal antigo (sem "avancar") não recebe
+            // entradas do tipo avançar: ele as trataria como "criar" e abriria registros vazios.
+            var recursos = new HashSet<string>(
+                (payload["recursos"] as JArray ?? new JArray()).Select(item => ((string)item ?? string.Empty).Trim()),
+                StringComparer.OrdinalIgnoreCase);
 
             if (ambientes.Count == 0)
             {
@@ -139,8 +144,14 @@ namespace DGT.Treinamentos.Plugins
                     continue;
                 }
 
-                // Mesmo identificador já virou registro (em andamento ou concluído).
                 var avancar = string.Equals(((string)rota["acao"] ?? string.Empty).Trim(), IntegracaoConector.AcaoAvancar, StringComparison.OrdinalIgnoreCase);
+                if (avancar && !recursos.Contains(IntegracaoConector.AcaoAvancar))
+                {
+                    // Fica para um portal atualizado.
+                    continue;
+                }
+
+                // Mesmo identificador já virou registro (em andamento ou concluído).
                 if (!avancar && idExterno.Length > 0 && !string.Equals((string)rota["duplicado"], "criar", StringComparison.OrdinalIgnoreCase))
                 {
                     var anterior = RegistroAnterior(sistema, entrada.Id, integracao, chaveRota, idExterno);
