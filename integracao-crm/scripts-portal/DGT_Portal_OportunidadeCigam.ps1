@@ -34,6 +34,7 @@ param(
     [Parameter(Mandatory = $true)][string]$UsuarioCigam,
     [string]$Situacao = 'EA',
     [string]$UnidadeNegocio = '001',
+    [int]$Idioma = 1046,
     [switch]$Simular
 )
 $ErrorActionPreference = 'Stop'
@@ -50,10 +51,18 @@ function Chamar([string]$Metodo, [string]$Caminho, $Corpo = $null, [switch]$Text
         $json = if ($Texto) { [string]$Corpo } else { $Corpo | ConvertTo-Json -Depth 30 -Compress }
         $p.Body = [Text.Encoding]::UTF8.GetBytes($json); $p.ContentType = 'application/json; charset=utf-8'
     }
+    for ($i = 1; ; $i++) {
     try { return Invoke-RestMethod @p }
     catch {
+        # Falha de rede (sem resposta HTTP): tenta de novo algumas vezes.
+        if (-not $_.Exception.Response -and $i -lt 4) { Start-Sleep -Seconds (3 * $i); continue }
         $c = if ($_.ErrorDetails.Message) { try { ($_.ErrorDetails.Message | ConvertFrom-Json).error.message } catch { $_.ErrorDetails.Message } } else { $_.Exception.Message }
-        throw "Falha em $Metodo $($Caminho.Split('?')[0]): $(($c -split '\r?\n')[0])"
+        $st = if ($_.Exception.Response) { [int]$_.Exception.Response.StatusCode } else { 0 }
+        if (-not $c) { $c = $_.Exception.GetType().Name }
+        $int = $_.Exception.InnerException
+        while ($int) { $c += " | $($int.GetType().Name): $($int.Message)"; $int = $int.InnerException }
+        throw "Falha em $Metodo $($Caminho.Split('?')[0]) (HTTP $st): $(($c -split '\r?\n') -join ' ')"
+    }
     }
 }
 function Conjunto([string]$tabela) { (Chamar GET "EntityDefinitions(LogicalName='$tabela')?`$select=EntitySetName").EntitySetName }
@@ -66,21 +75,19 @@ Write-Host "Portal: $UrlAmbiente$(if ($Simular) { '  (SIMULAÇÃO: nada será gr
 function Um([string]$Caminho) { $r = Chamar GET $Caminho; if ($r.value.Count) { return $r.value[0] } else { return $null } }
 function Info([string]$m) { Write-Host "  = $m" -ForegroundColor DarkGray }
 $NS = 'DGT.Treinamentos.Plugins'
-$API = 'dgt_CriarOportunidadeCigam'
-$org = Chamar GET 'organizations?$select=languagecode'
-$Idioma = [int]$org.value[0].languagecode
+$NomeApi = 'dgt_CriarOportunidadeCigam'
 function Rot([string]$x) { @{ '@odata.type' = 'Microsoft.Dynamics.CRM.Label'; LocalizedLabels = @(@{ '@odata.type' = 'Microsoft.Dynamics.CRM.LocalizedLabel'; Label = $x; LanguageCode = $Idioma }) } }
 function Existe([string]$Caminho) { try { Chamar GET $Caminho | Out-Null; $true } catch { $false } }
 
 # ---------------------------------------------------------------- 1. plugin e Custom API
-Write-Host "`n[1] Plugin e Custom API $API" -ForegroundColor Cyan
+Write-Host "`n[1] Plugin e Custom API $NomeApi" -ForegroundColor Cyan
 if (-not (Test-Path $Dll)) { throw "DLL não encontrada: $Dll`nRode antes, na pasta server\DGT.Treinamentos.Plugins: dotnet build -c Release" }
 $arquivo = Get-Item $Dll
 if ($arquivo.LastWriteTime -lt [datetime]'2026-12-10') { throw "A DLL é de $($arquivo.LastWriteTime.ToString('dd/MM/yyyy HH:mm')): aplique o patch e rode dotnet build -c Release." }
 $asm = Um "pluginassemblies?`$select=pluginassemblyid&`$filter=name eq '$NS'"
 if (-not $asm) { throw "Assembly $NS não encontrado (o primeiro registro é pelo Plugin Registration Tool)." }
 if (-not $Simular) { Chamar PATCH "pluginassemblies($($asm.pluginassemblyid))" @{ content = [Convert]::ToBase64String([IO.File]::ReadAllBytes($arquivo.FullName)) } | Out-Null }
-Mudou "DLL de $($arquivo.LastWriteTime.ToString('dd/MM/yyyy HH:mm')) enviada"
+Mudou "DLL de $($arquivo.LastWriteTime.ToString('dd/MM/yyyy HH:mm'))$(if ($Simular) { ' seria enviada' } else { ' enviada' })"
 $tn = "$NS.CriarOportunidadeCigamPlugin"
 $tipo = Um "plugintypes?`$select=plugintypeid&`$filter=typename eq '$tn'"
 if ($tipo) { Info 'tipo CriarOportunidadeCigamPlugin já registrado' }
@@ -89,26 +96,26 @@ elseif (-not $Simular) {
     $tipo = Um "plugintypes?`$select=plugintypeid&`$filter=typename eq '$tn'"
     Mudou 'tipo CriarOportunidadeCigamPlugin registrado'
 } else { Mudou 'registraria o tipo CriarOportunidadeCigamPlugin' }
-if (Um "customapis?`$select=customapiid&`$filter=uniquename eq '$API'") { Info "Custom API $API já existe" }
+if (Um "customapis?`$select=customapiid&`$filter=uniquename eq '$NomeApi'") { Info "Custom API $NomeApi já existe" }
 elseif (-not $Simular) {
     $priv = (Chamar GET "privileges?`$select=name&`$filter=startswith(name,'prvWritedgt_')").value | Where-Object { $_.name.ToLower() -eq 'prvwritedgt_ambienteregistro' } | Select-Object -First 1
-    $corpo = @{ uniquename = $API; name = $API; displayname = 'Criar oportunidade no CIGAM'
+    $corpo = @{ uniquename = $NomeApi; name = $NomeApi; displayname = 'Criar oportunidade no CIGAM'
         description = 'Cria a oportunidade no CIGAM (API oficial) com os códigos vindos do CRM (plugin CriarOportunidadeCigamPlugin).'
         bindingtype = 0; isfunction = $false; isprivate = $false; allowedcustomprocessingsteptype = 2
         CustomAPIRequestParameters = @(@{ uniquename = 'PayloadJson'; name = 'PayloadJson'; displayname = 'PayloadJson'; description = 'Entrada (JSON).'; type = 10; isoptional = $true })
         CustomAPIResponseProperties = @(@{ uniquename = 'ResultadoJson'; name = 'ResultadoJson'; displayname = 'ResultadoJson'; description = 'Resultado (JSON).'; type = 10 }) }
     if ($priv) { $corpo.executeprivilegename = $priv.name }
     Chamar POST 'customapis' $corpo | Out-Null
-    Mudou "Custom API $API criada"
-} else { Mudou "criaria a Custom API $API" }
+    Mudou "Custom API $NomeApi criada"
+} else { Mudou "criaria a Custom API $NomeApi" }
 if (-not $Simular) {
     $msg = $null
-    for ($i = 0; $i -lt 12 -and -not $msg; $i++) { $msg = Um "sdkmessages?`$select=sdkmessageid&`$filter=name eq '$API'"; if (-not $msg) { Start-Sleep -Seconds 10 } }
-    if (-not $msg) { throw "A mensagem $API ainda não apareceu. Rode o script de novo em alguns minutos." }
+    for ($i = 0; $i -lt 12 -and -not $msg; $i++) { $msg = Um "sdkmessages?`$select=sdkmessageid&`$filter=name eq '$NomeApi'"; if (-not $msg) { Start-Sleep -Seconds 10 } }
+    if (-not $msg) { throw "A mensagem $NomeApi ainda não apareceu. Rode o script de novo em alguns minutos." }
     $passo = Um "sdkmessageprocessingsteps?`$select=sdkmessageprocessingstepid,statecode&`$filter=_eventhandler_value eq $($tipo.plugintypeid) and _sdkmessageid_value eq $($msg.sdkmessageid)"
     if ($passo) { Info "passo já existe$(if ($passo.statecode -ne 0) { ' (DESATIVADO: ative no Plugin Registration Tool)' })" }
     else {
-        Chamar POST 'sdkmessageprocessingsteps' @{ name = "$tn`: $API"; stage = 40; mode = 0; rank = 1; supporteddeployment = 0
+        Chamar POST 'sdkmessageprocessingsteps' @{ name = "$tn`: $NomeApi"; stage = 40; mode = 0; rank = 1; supporteddeployment = 0
             'eventhandler_plugintype@odata.bind' = "/plugintypes($($tipo.plugintypeid))"; 'sdkmessageid@odata.bind' = "/sdkmessages($($msg.sdkmessageid))" } | Out-Null
         Mudou 'passo síncrono registrado'
     }
@@ -165,30 +172,43 @@ $bom = $els | Where-Object { $_.tipo -eq 'subprocesso' -and $_.nome -eq 'Criar B
 if (-not $avaliacao -or -not $bom) { throw 'Não encontrei as etapas "Avaliação da DEIP" e "Criar B.O.M." no fluxo publicado.' }
 $mudouFluxo = $false
 $tarefa = $els | Where-Object { $_.tipo -eq 'tarefaSistema' -and $_.script -and $_.script.acaoNativa -eq 'criarOportunidadeCigam' } | Select-Object -First 1
+function Centro($e, [string]$lado) {
+    $p = $e.posicao
+    if ($lado -eq 'saida') { return [pscustomobject]@{ x = [int]($p.x + $p.largura); y = [int]($p.y + $p.altura / 2) } }
+    return [pscustomobject]@{ x = [int]$p.x; y = [int]($p.y + $p.altura / 2) }
+}
 if ($tarefa) {
     Info "tarefa '$($tarefa.nome)' já existe"
     if ([string]$tarefa.script.parametros.usuario -ne $UsuarioCigam) { $tarefa.script.parametros.usuario = $UsuarioCigam; $mudouFluxo = $true; Mudou 'usuário de integração atualizado na tarefa' }
 } else {
+    $pa = $avaliacao.posicao; $pb = $bom.posicao
     $tarefa = [pscustomobject][ordered]@{
-        id = 'criarOportunidadeCigam'; tipo = 'tarefaSistema'; nome = 'Criar oportunidade no CIGAM'; acaoSistema = 'executarScript'
+        id = 'criarOportunidadeCigam'; tipo = 'tarefaSistema'; nome = 'Criar oportunidade no CIGAM'
         descricao = 'Cria a oportunidade no CIGAM com cliente, contato e representante vindos do CRM. Se faltar algum código, a aprovação da DEIP não é concluída e a mensagem diz o que corrigir.'
+        responsaveis = @(); acoes = @(); campos = @(); acaoSistema = 'executarScript'
+        posicao = [pscustomobject]@{ x = [int](($pa.x + $pb.x) / 2); y = [int]([Math]::Max($pa.y + $pa.altura, $pb.y + $pb.altura) + 60); largura = 170; altura = 70 }
         script = [pscustomobject][ordered]@{ acaoNativa = 'criarOportunidadeCigam'; parametros = [pscustomobject][ordered]@{ usuario = $UsuarioCigam; situacao = $Situacao; unidadeNegocio = $UnidadeNegocio; eventoGerador = 'LEAD' }; codigo = ''; camposSaida = @('cigamOportunidade') }
-    }
-    if ($bom.PSObject.Properties.Name -contains 'x' -and $avaliacao.PSObject.Properties.Name -contains 'x') {
-        $tarefa | Add-Member -NotePropertyName x -NotePropertyValue ([int](($avaliacao.x + $bom.x) / 2))
-        $tarefa | Add-Member -NotePropertyName y -NotePropertyValue ([int]$bom.y + 90)
     }
     [void]$els.Insert($els.IndexOf($bom), $tarefa)
     $def.elementos = @($els)
     $mudouFluxo = $true; Mudou "tarefa 'Criar oportunidade no CIGAM' antes de 'Criar B.O.M.'"
 }
-$transicoes = @($def.transicoes)
-$aprovada = $transicoes | Where-Object { $_.de -eq $avaliacao.id -and $_.para -eq $bom.id } | Select-Object -First 1
-if ($aprovada) { $aprovada.para = $tarefa.id; $mudouFluxo = $true; Mudou "Avaliação da DEIP (aprovada) → $($tarefa.nome)" }
-if (-not ($transicoes | Where-Object { $_.de -eq $tarefa.id -and $_.para -eq $bom.id })) {
-    $def.transicoes = @($transicoes) + @([pscustomobject]@{ de = $tarefa.id; para = $bom.id })
+$transicoes = [System.Collections.ArrayList]@($def.transicoes)
+$aprovada = $transicoes | Where-Object { $_.origemId -eq $avaliacao.id -and $_.destinoId -eq $bom.id } | Select-Object -First 1
+if ($aprovada) {
+    $aprovada.destinoId = $tarefa.id
+    $aprovada.pontos = @((Centro $avaliacao 'saida'), (Centro $tarefa 'entrada'))
+    if ($aprovada.PSObject.Properties.Name -contains 'rotuloPosicao') { $aprovada.PSObject.Properties.Remove('rotuloPosicao') }
+    $mudouFluxo = $true; Mudou "Avaliação da DEIP ($(if ($aprovada.rotulo) { $aprovada.rotulo } else { 'aprovada' })) → $($tarefa.nome)"
+} elseif (-not ($transicoes | Where-Object { $_.origemId -eq $avaliacao.id -and $_.destinoId -eq $tarefa.id })) {
+    throw "Não encontrei a seta Avaliação da DEIP → Criar B.O.M. no fluxo publicado. Ligue pelo editor: Avaliação da DEIP (Aprovada) → Criar oportunidade no CIGAM → Criar B.O.M."
+}
+if (-not ($transicoes | Where-Object { $_.origemId -eq $tarefa.id -and $_.destinoId -eq $bom.id })) {
+    [void]$transicoes.Add([pscustomobject][ordered]@{ id = 't_cigam_bom'; origemId = $tarefa.id; destinoId = $bom.id; tipoCondicao = 'sempre'; padrao = $false; excecao = $false
+        pontos = @((Centro $tarefa 'saida'), (Centro $bom 'entrada')) })
     $mudouFluxo = $true; Mudou "$($tarefa.nome) → Criar B.O.M."
 }
+$def.transicoes = @($transicoes)
 $maps = [System.Collections.ArrayList]@($bom.subprocesso.mapeamentos)
 foreach ($k in 'cigamCliente', 'cigamOportunidade', 'cigamRepresentante') {
     if ($maps | Where-Object { $_.destino -eq $k }) { Info "B.O.M. já recebe $k"; continue }
