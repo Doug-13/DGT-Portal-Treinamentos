@@ -1,0 +1,448 @@
+diff --git a/src/webparts/portalTreinamentosWebPart/components/fluxo/CampoArquivoFluxo.tsx b/src/webparts/portalTreinamentosWebPart/components/fluxo/CampoArquivoFluxo.tsx
+new file mode 100644
+index 0000000..4ab29e7
+--- /dev/null
++++ b/src/webparts/portalTreinamentosWebPart/components/fluxo/CampoArquivoFluxo.tsx
+@@ -0,0 +1,168 @@
++import * as React from 'react';
++
++import {
++  AnexosAmbienteService,
++  segmentoSeguro
++} from '../../services/ambientes/AnexosAmbienteService';
++
++import {
++  gravarValorArquivo,
++  lerValorArquivo
++} from '../../services/fluxo/valorArquivo';
++
++// ============================================================
++// CAMPO DO TIPO "ARQUIVO"
++//
++// Envia o arquivo para o SharePoint (pasta dos anexos do registro) e
++// grava no campo o nome e o endereço (valorArquivo.ts). Trocar envia o
++// novo arquivo; o anterior continua na pasta (aparece nos Anexos).
++// ============================================================
++
++export interface ICampoArquivoFluxoProps {
++  id: string;
++  rotulo: string;
++  valor: string;
++  desabilitado?: boolean;
++  onAlterar: (valor: string) => void;
++  // Onde salvar. Sem ele, o campo só mostra o arquivo já enviado.
++  destino?: {
++    servico: AnexosAmbienteService;
++    pasta: string;
++  };
++}
++
++const LIMITE_MB = 250;
++
++const CampoArquivoFluxo: React.FC<ICampoArquivoFluxoProps> = (props) => {
++
++  const entrada = React.useRef<HTMLInputElement>(null);
++  const [enviando, setEnviando] = React.useState('');
++  const [erro, setErro] = React.useState('');
++
++  const atual = lerValorArquivo(props.valor);
++
++  const escolher = async (arquivo: File | undefined): Promise<void> => {
++    if (!arquivo || !props.destino) {
++      return;
++    }
++    setErro('');
++    if (arquivo.size > LIMITE_MB * 1048576) {
++      setErro(`O arquivo tem mais de ${LIMITE_MB} MB.`);
++      return;
++    }
++    setEnviando(`Enviando ${arquivo.name}...`);
++    try {
++      // Mesmo nome do arquivo atual do campo: substitui (o SharePoint
++      // guarda a versão anterior). Nome diferente: não sobrescreve
++      // outro anexo do registro.
++      // O SharePoint recebe o nome sem caracteres proibidos.
++      const nomeNoSharePoint = segmentoSeguro(arquivo.name) || 'arquivo';
++      const substituir = !!atual && atual.nome.toLowerCase() === nomeNoSharePoint.toLowerCase();
++      await props.destino.servico.enviar(props.destino.pasta, arquivo, substituir);
++      const enviados = await props.destino.servico.listar(props.destino.pasta);
++      const enviado =
++        enviados.find(item => item.nome.toLowerCase() === nomeNoSharePoint.toLowerCase());
++      if (!enviado) {
++        throw new Error('O arquivo foi enviado, mas não apareceu na pasta. Recarregue a página.');
++      }
++      props.onAlterar(gravarValorArquivo({ nome: enviado.nome, caminho: enviado.caminho, url: enviado.url }));
++    } catch (falha) {
++      setErro(falha instanceof Error ? falha.message : String(falha));
++    } finally {
++      setEnviando('');
++      if (entrada.current) {
++        entrada.current.value = '';
++      }
++    }
++  };
++
++  const podeEnviar = !!props.destino && !props.desabilitado && !enviando;
++
++  const botao: React.CSSProperties = {
++    padding: '7px 12px',
++    border: '1px solid #202A44',
++    borderRadius: '8px',
++    background: '#FFFFFF',
++    color: '#202A44',
++    fontSize: '12.5px',
++    fontWeight: 700,
++    cursor: 'pointer'
++  };
++
++  return (
++    <div>
++      <div
++        style={{
++          display: 'flex',
++          alignItems: 'center',
++          gap: '10px',
++          flexWrap: 'wrap',
++          padding: '8px 10px',
++          border: '1px dashed #94A3B8',
++          borderRadius: '8px',
++          background: '#FFFFFF',
++          minHeight: '40px'
++        }}
++      >
++        {atual ? (
++          <a
++            href={atual.url}
++            target="_blank"
++            rel="noopener noreferrer"
++            title="Abrir no SharePoint"
++            style={{ flex: '1 1 160px', minWidth: 0, color: '#0B5CAB', fontWeight: 600, fontSize: '13.5px', overflowWrap: 'anywhere' }}
++          >
++            📄 {atual.nome}
++          </a>
++        ) : (
++          <span style={{ flex: '1 1 160px', color: '#64748B', fontSize: '13px' }}>
++            {enviando || (props.destino ? 'Nenhum arquivo enviado.' : '—')}
++          </span>
++        )}
++
++        {props.destino && !props.desabilitado && (
++          <>
++            <input
++              ref={entrada}
++              id={props.id}
++              type="file"
++              aria-label={`Arquivo: ${props.rotulo}`}
++              style={{ display: 'none' }}
++              onChange={evento => { escolher(evento.target.files ? evento.target.files[0] : undefined).catch(() => undefined); }}
++            />
++            <button
++              type="button"
++              disabled={!podeEnviar}
++              onClick={evento => { evento.preventDefault(); if (entrada.current) { entrada.current.click(); } }}
++              style={{ ...botao, opacity: podeEnviar ? 1 : 0.6, cursor: podeEnviar ? 'pointer' : 'default' }}
++            >
++              {enviando ? 'Enviando...' : atual ? 'Trocar arquivo' : 'Anexar arquivo'}
++            </button>
++            {atual && !enviando && (
++              <button
++                type="button"
++                onClick={evento => { evento.preventDefault(); props.onAlterar(''); }}
++                title="Tira o arquivo do campo (ele continua na pasta de anexos)"
++                style={{ ...botao, borderColor: '#CBD5E1', color: '#64748B' }}
++              >
++                Limpar
++              </button>
++            )}
++          </>
++        )}
++      </div>
++
++      {erro && (
++        <div role="alert" style={{ marginTop: '4px', fontSize: '12px', color: '#B42318' }}>{erro}</div>
++      )}
++
++      {!props.destino && !props.desabilitado && (
++        <div style={{ marginTop: '4px', fontSize: '12px', color: '#B54708' }}>
++          Envio de arquivo indisponível nesta tela (sem biblioteca do SharePoint configurada).
++        </div>
++      )}
++    </div>
++  );
++};
++
++export default CampoArquivoFluxo;
+diff --git a/src/webparts/portalTreinamentosWebPart/models/Fluxo.ts b/src/webparts/portalTreinamentosWebPart/models/Fluxo.ts
+index 867459d..659a47f 100644
+--- a/src/webparts/portalTreinamentosWebPart/models/Fluxo.ts
++++ b/src/webparts/portalTreinamentosWebPart/models/Fluxo.ts
+@@ -244,7 +244,10 @@ export type TipoCampoFluxo =
+   | 'documentos'
+   // Área cadastrada no portal (dgt_area). Valor gravado como JSON
+   // {id, nome, sigla} — ver services/fluxo/valorArea.ts.
+-  | 'area';
++  | 'area'
++  // Arquivo enviado ao SharePoint (pasta dos anexos do registro). Valor
++  // gravado como JSON {nome, caminho, url} — ver services/fluxo/valorArquivo.ts.
++  | 'arquivo';
+ 
+ // Tipos permitidos numa coluna de tabela: os mesmos dos metadados,
+ // exceto tabela dentro de tabela. Em 'documento(s)', as opções da
+diff --git a/src/webparts/portalTreinamentosWebPart/pages/Ambientes/AmbientePage.tsx b/src/webparts/portalTreinamentosWebPart/pages/Ambientes/AmbientePage.tsx
+index 7f14e50..c8c152f 100644
+--- a/src/webparts/portalTreinamentosWebPart/pages/Ambientes/AmbientePage.tsx
++++ b/src/webparts/portalTreinamentosWebPart/pages/Ambientes/AmbientePage.tsx
+@@ -914,6 +914,14 @@ const AmbientePage: React.FC<IAmbientePageProps> = (props) => {
+       podeAgir={podeAgir}
+       onResolverReferencias={resolverReferencias}
+       onAbrirReferencia={abrirReferencia}
++      destinoArquivos={
++        servicoAnexos && props.siteUrl
++          ? {
++            servico: servicoAnexos,
++            pasta: pastaDoRegistro(ambiente.bibliotecaAnexos || bibliotecaPadrao(props.siteUrl), ambiente.chave, registro.codigo)
++          }
++          : undefined
++      }
+       anexos={
+         servicoAnexos && ambiente.permiteAnexos && props.siteUrl
+           ? {
+diff --git a/src/webparts/portalTreinamentosWebPart/pages/Ambientes/RegistroAmbiente.tsx b/src/webparts/portalTreinamentosWebPart/pages/Ambientes/RegistroAmbiente.tsx
+index bf72b64..a3bb4f9 100644
+--- a/src/webparts/portalTreinamentosWebPart/pages/Ambientes/RegistroAmbiente.tsx
++++ b/src/webparts/portalTreinamentosWebPart/pages/Ambientes/RegistroAmbiente.tsx
+@@ -135,6 +135,12 @@ export interface IRegistroAmbienteProps {
+   // para abri-la (registro de ambiente ou documento).
+   onResolverReferencias?: (ids: string[]) => Promise<IReferenciaResolvida[]>;
+   onAbrirReferencia?: (referencia: IReferenciaResolvida) => void;
++  // Campos do tipo Arquivo: onde salvar no SharePoint (pasta dos
++  // anexos do registro), mesmo sem o quadro de anexos ligado.
++  destinoArquivos?: {
++    servico: AnexosAmbienteService;
++    pasta: string;
++  };
+   // Anexos do registro (ambiente com "Permitir anexar arquivos").
+   anexos?: {
+     servico: AnexosAmbienteService;
+@@ -757,6 +763,7 @@ const RegistroAmbiente: React.FC<IRegistroAmbienteProps> = (props) => {
+                 modoCompacto={true}
+                 ocultarHistorico={true}
+                 dataverseService={props.dataverseService}
++                destinoArquivos={props.destinoArquivos}
+               />
+               </div>
+             </div>
+@@ -790,6 +797,7 @@ const RegistroAmbiente: React.FC<IRegistroAmbienteProps> = (props) => {
+           diagramaAberto={layout.registro.mostrarDiagrama}
+           ocultarHistorico={!layout.registro.mostrarHistorico}
+           dataverseService={props.dataverseService}
++          destinoArquivos={props.destinoArquivos}
+         />
+       )}
+ 
+diff --git a/src/webparts/portalTreinamentosWebPart/pages/Orcamento/PainelFluxoOrcamento.tsx b/src/webparts/portalTreinamentosWebPart/pages/Orcamento/PainelFluxoOrcamento.tsx
+index fb8ba27..924d619 100644
+--- a/src/webparts/portalTreinamentosWebPart/pages/Orcamento/PainelFluxoOrcamento.tsx
++++ b/src/webparts/portalTreinamentosWebPart/pages/Orcamento/PainelFluxoOrcamento.tsx
+@@ -45,6 +45,15 @@ import CampoComponenteFluxo from '../../components/fluxo/CampoComponenteFluxo';
+ import CampoAvaliacaoFluxo from '../../components/fluxo/CampoAvaliacaoFluxo';
+ import TabelaCampoFluxo from '../../components/fluxo/TabelaCampoFluxo';
+ import CampoUsuarioFluxo from '../../components/fluxo/CampoUsuarioFluxo';
++import CampoArquivoFluxo from '../../components/fluxo/CampoArquivoFluxo';
++
++import {
++  AnexosAmbienteService
++} from '../../services/ambientes/AnexosAmbienteService';
++
++import {
++  lerValorArquivo
++} from '../../services/fluxo/valorArquivo';
+ 
+ import {
+   COR,
+@@ -98,6 +107,12 @@ export interface IPainelFluxoOrcamentoProps {
+   onCancelarEdicaoAdmin?: () => void;
+   // Campos do tipo Componente (dados do Dataverse).
+   dataverseService?: DataverseService;
++  // Campos do tipo Arquivo: onde salvar no SharePoint (pasta dos
++  // anexos do registro). Sem ele, o campo só mostra o arquivo.
++  destinoArquivos?: {
++    servico: AnexosAmbienteService;
++    pasta: string;
++  };
+   // Módulo com telas próprias (Arquitetura de Soluções): valores dos
+   // campos lidos das telas do módulo — entram na validação e na
+   // exibição, mas são preenchidos lá, não no painel.
+@@ -316,6 +331,19 @@ const PainelFluxoOrcamento: React.FC<IPainelFluxoOrcamentoProps> = (props) => {
+       );
+     }
+ 
++    if (item.tipo === 'arquivo') {
++      return (
++        <CampoArquivoFluxo
++          id={`orcamento-campo-${item.chave}`}
++          rotulo={item.rotulo}
++          valor={valor}
++          desabilitado={somenteLeitura || props.processando}
++          destino={props.destinoArquivos}
++          onAlterar={alterar}
++        />
++      );
++    }
++
+     if (somenteLeitura) {
+       return <div style={{ fontSize: '13.5px', color: COR.azul }}>{formatarValorCampo(item.tipo, valor) || '—'}</div>;
+     }
+@@ -486,7 +514,13 @@ const PainelFluxoOrcamento: React.FC<IPainelFluxoOrcamentoProps> = (props) => {
+                             {item.ajuda && <AjudaCampo texto={item.ajuda} id={`ajuda-${item.chave}`} />}
+                           </div>
+                           <div style={{ fontSize: '13.5px', color: COR.azul, fontWeight: 500 }}>
+-                            <ValorLeitura texto={formatarValorCampo(item.tipo, valoresConsolidados[item.chave] || '')} />
++                            {(() => {
++                              // Arquivo: link para abrir no SharePoint.
++                              const arquivo = item.tipo === 'arquivo' ? lerValorArquivo(valoresConsolidados[item.chave]) : undefined;
++                              return arquivo
++                                ? <a href={arquivo.url} target="_blank" rel="noopener noreferrer" style={{ color: '#0B5CAB', fontWeight: 600, overflowWrap: 'anywhere' }}>📄 {arquivo.nome}</a>
++                                : <ValorLeitura texto={formatarValorCampo(item.tipo, valoresConsolidados[item.chave] || '')} />;
++                            })()}
+                           </div>
+                         </div>
+                       ))}
+diff --git a/src/webparts/portalTreinamentosWebPart/pages/Processos/PainelMetadados.tsx b/src/webparts/portalTreinamentosWebPart/pages/Processos/PainelMetadados.tsx
+index 98cc822..893c47f 100644
+--- a/src/webparts/portalTreinamentosWebPart/pages/Processos/PainelMetadados.tsx
++++ b/src/webparts/portalTreinamentosWebPart/pages/Processos/PainelMetadados.tsx
+@@ -157,7 +157,9 @@ const TIPOS: Array<{ valor: TipoCampoFluxo; rotulo: string }> = [
+   { valor: 'usuario', rotulo: 'Usuário (busca na plataforma)' },
+   { valor: 'documento', rotulo: 'Documento referenciado' },
+   { valor: 'documentos', rotulo: 'Documentos referenciados (vários)' },
+-  { valor: 'area', rotulo: 'Área (cadastradas no portal)' }
++  { valor: 'area', rotulo: 'Área (cadastradas no portal)' },
++  // Arquivo salvo no SharePoint, na pasta dos anexos do registro.
++  { valor: 'arquivo', rotulo: 'Arquivo (anexo salvo no SharePoint)' }
+ ];
+ 
+ // Colunas da tabela: os mesmos tipos dos metadados (exceto Tabela).
+diff --git a/src/webparts/portalTreinamentosWebPart/services/fluxo/FluxoEngine.ts b/src/webparts/portalTreinamentosWebPart/services/fluxo/FluxoEngine.ts
+index 5c743ec..fc9e796 100644
+--- a/src/webparts/portalTreinamentosWebPart/services/fluxo/FluxoEngine.ts
++++ b/src/webparts/portalTreinamentosWebPart/services/fluxo/FluxoEngine.ts
+@@ -37,6 +37,10 @@ import {
+   validarTabela
+ } from './valoresTabela';
+ 
++import {
++  formatarValorArquivo
++} from './valorArquivo';
++
+ import {
+   formatarValorUsuario,
+   validarValorUsuario
+@@ -415,6 +419,10 @@ export const formatarValorCampo = (
+     return formatarValorUsuario(valor);
+   }
+ 
++  if (tipo === 'arquivo') {
++    return formatarValorArquivo(valor);
++  }
++
+   if (ehTipoDocumento(tipo)) {
+     return formatarValorDocumentos(valor);
+   }
+diff --git a/src/webparts/portalTreinamentosWebPart/services/fluxo/valorArquivo.test.ts b/src/webparts/portalTreinamentosWebPart/services/fluxo/valorArquivo.test.ts
+new file mode 100644
+index 0000000..72fbeb0
+--- /dev/null
++++ b/src/webparts/portalTreinamentosWebPart/services/fluxo/valorArquivo.test.ts
+@@ -0,0 +1,15 @@
++import { formatarValorArquivo, gravarValorArquivo, lerValorArquivo } from './valorArquivo';
++
++describe('valorArquivo', () => {
++  it('grava e lê o arquivo do campo', () => {
++    const texto = gravarValorArquivo({ nome: 'Diagnóstico.docx', caminho: '/sites/p/Shared Documents/a/Diagnóstico.docx', url: 'https://x/Diagnóstico.docx?web=1' });
++    expect(lerValorArquivo(texto)).toEqual({ nome: 'Diagnóstico.docx', caminho: '/sites/p/Shared Documents/a/Diagnóstico.docx', url: 'https://x/Diagnóstico.docx?web=1' });
++    expect(formatarValorArquivo(texto)).toBe('Diagnóstico.docx');
++  });
++
++  it('ignora vazio e texto livre', () => {
++    expect(lerValorArquivo('')).toBeUndefined();
++    expect(lerValorArquivo('qualquer texto')).toBeUndefined();
++    expect(gravarValorArquivo(undefined)).toBe('');
++  });
++});
+diff --git a/src/webparts/portalTreinamentosWebPart/services/fluxo/valorArquivo.ts b/src/webparts/portalTreinamentosWebPart/services/fluxo/valorArquivo.ts
+new file mode 100644
+index 0000000..844a127
+--- /dev/null
++++ b/src/webparts/portalTreinamentosWebPart/services/fluxo/valorArquivo.ts
+@@ -0,0 +1,57 @@
++// ============================================================
++// METADADO DO TIPO "ARQUIVO"
++//
++// O arquivo vai para o SharePoint, na mesma pasta dos anexos do
++// registro (Shared Documents/Anexos de Ambientes/<ambiente>/<código>).
++// No campo fica gravado só o JSON com o nome e o endereço:
++//
++//   {"nome":"Diagnóstico.docx","caminho":"/sites/.../Diagnóstico.docx",
++//    "url":"https://.../Diagnóstico.docx?web=1"}
++// ============================================================
++
++export interface IValorArquivo {
++  nome: string;
++  // Caminho relativo ao servidor (para substituir/remover).
++  caminho: string;
++  // Endereço para abrir no navegador.
++  url: string;
++}
++
++export const lerValorArquivo = (
++  valor?: string
++): IValorArquivo | undefined => {
++
++  const texto = (valor || '').trim();
++
++  if (!texto || texto.charAt(0) !== '{') {
++    return undefined;
++  }
++
++  try {
++    const dado = JSON.parse(texto) as Partial<IValorArquivo>;
++
++    if (dado && typeof dado === 'object' && dado.nome && (dado.url || dado.caminho)) {
++      return {
++        nome: String(dado.nome),
++        caminho: String(dado.caminho || ''),
++        url: String(dado.url || '')
++      };
++    }
++  } catch {
++    // texto livre antigo: inválido
++  }
++
++  return undefined;
++};
++
++export const gravarValorArquivo = (
++  arquivo?: IValorArquivo
++): string =>
++  arquivo ? JSON.stringify({ nome: arquivo.nome, caminho: arquivo.caminho, url: arquivo.url }) : '';
++
++export const formatarValorArquivo = (
++  valor?: string
++): string => {
++  const arquivo = lerValorArquivo(valor);
++  return arquivo ? arquivo.nome : (valor || '');
++};
+diff --git a/src/webparts/portalTreinamentosWebPart/services/pacoteProcesso/pacoteProcesso.ts b/src/webparts/portalTreinamentosWebPart/services/pacoteProcesso/pacoteProcesso.ts
+index a0081a5..c61d617 100644
+--- a/src/webparts/portalTreinamentosWebPart/services/pacoteProcesso/pacoteProcesso.ts
++++ b/src/webparts/portalTreinamentosWebPart/services/pacoteProcesso/pacoteProcesso.ts
+@@ -264,7 +264,7 @@ export interface IResultadoInterpretacao {
+ // Listas aceitas
+ // ------------------------------------------------------------
+ 
+-const TIPOS_CAMPO: TipoCampoFluxo[] = ['avaliacao', 'componente', 'simNao', 'texto', 'textoLongo', 'numero', 'data', 'lista', 'tabela', 'usuario', 'documento', 'documentos', 'area'];
++const TIPOS_CAMPO: TipoCampoFluxo[] = ['avaliacao', 'componente', 'simNao', 'texto', 'textoLongo', 'numero', 'data', 'lista', 'tabela', 'usuario', 'documento', 'documentos', 'area', 'arquivo'];
+ const TIPOS_COLUNA: TipoColunaTabela[] = ['texto', 'textoLongo', 'numero', 'data', 'simNao', 'lista', 'usuario', 'documento', 'documentos', 'area'];
+ const TIPOS_ELEMENTO: TipoElementoFluxo[] = ['inicio', 'fim', 'tarefaHumana', 'tarefaSistema', 'gateway', 'eventoRevisao', 'eventoNotificacao', 'subprocesso'];
+ const TIPOS_RESPONSAVEL = ['autorRevisao', 'gestorArea', 'area', 'cargoArea', 'nivelHierarquico', 'usuario', 'campoUsuario'];

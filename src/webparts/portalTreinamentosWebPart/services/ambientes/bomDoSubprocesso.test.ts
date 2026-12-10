@@ -42,6 +42,16 @@ describe('B.O.M. do subprocesso', () => {
     expect(executivoId).toBe('');
   });
 
+  it('leva os códigos do CIGAM vindos do CRM; vazios não vão', () => {
+    const { corpo } = corpoDemandaBom(dados({ cigamCliente: ' 000001 ', cigamOportunidade: '123', cigamRepresentante: '000002' }), '2026-12-08');
+    expect(corpo.dgt_bom_codigocigam).toBe('000001');
+    expect(corpo.dgt_bom_oportunidadecigam).toBe('123');
+    expect(corpo.dgt_bom_representantecigam).toBe('000002');
+    const vazio = corpoDemandaBom(dados({}), '2026-12-08').corpo;
+    expect(vazio.dgt_bom_codigocigam).toBeUndefined();
+    expect(vazio.dgt_bom_oportunidadecigam).toBeUndefined();
+  });
+
   it('etapa do B.O.M. → situação do "aguardar"', () => {
     expect(situacaoDoBom('Aprovado', true)).toBe('concluido');
     expect(situacaoDoBom('Encerrado (NO-GO)', true)).toBe('cancelado');

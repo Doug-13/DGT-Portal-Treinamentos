@@ -26,6 +26,7 @@
     <Compile Include="..\DGT.Treinamentos.Plugins\FichaClicksignEnvio.cs" Link="Regras\FichaClicksignEnvio.cs" />
     <Compile Include="..\DGT.Treinamentos.Plugins\SugestaoDocumentoIa.cs" Link="Regras\SugestaoDocumentoIa.cs" />
     <Compile Include="..\DGT.Treinamentos.Plugins\IntegracaoConector.cs" Link="Regras\IntegracaoConector.cs" />
+    <Compile Include="..\DGT.Treinamentos.Plugins\OportunidadeCigam.cs" Link="Regras\OportunidadeCigam.cs" />
   </ItemGroup>
 
   <ItemGroup>

@@ -314,6 +314,24 @@ const RegistroAmbiente: React.FC<IRegistroAmbienteProps> = (props) => {
   //   fluxo     → fluxograma
   const [visaoDireita, setVisaoDireita] = React.useState<'dados' | 'historico' | 'fluxo'>('dados');
   const [sequenciaVisivel, setSequenciaVisivel] = React.useState(true);
+  // Coluna da esquerda recolhida (botão ‹ / ›). Guardado no navegador
+  // para a próxima vez; se o navegador não deixar, só vale nesta tela.
+  const [painelRecolhido, setPainelRecolhido] = React.useState<boolean>(() => {
+    try {
+      return window.localStorage.getItem('dgt-registro-painel-recolhido') === '1';
+    } catch {
+      return false;
+    }
+  });
+  const alternarPainel = (): void => {
+    const novo = !painelRecolhido;
+    setPainelRecolhido(novo);
+    try {
+      window.localStorage.setItem('dgt-registro-painel-recolhido', novo ? '1' : '0');
+    } catch {
+      // sem armazenamento: segue só nesta tela
+    }
+  };
   // "Editar como administrador" (menu ⋮).
   const [modoAdmin, setModoAdmin] = React.useState(false);
   // "Executar ação como administrador" (menu ⋮).
@@ -542,6 +560,7 @@ const RegistroAmbiente: React.FC<IRegistroAmbienteProps> = (props) => {
                         {etapa.rotulo}
                       </strong>
                       <span style={{ display: 'block', marginTop: '2px', fontSize: '11px', fontWeight: 700, color: atual ? '#D6E7FB' : concluida ? ESCURO.verde : ESCURO.texto2 }}>
+                        {etapa.elemento.tipo === 'subprocesso' ? '⊞ Subprocesso · ' : ''}
                         {concluida ? 'Concluída' : atual ? 'Etapa atual' : 'A fazer'}
                       </span>
                     </span>
@@ -593,7 +612,13 @@ const RegistroAmbiente: React.FC<IRegistroAmbienteProps> = (props) => {
           {etapaSelecionada.elemento.instrucoes && (
             <div style={{ fontSize: '12.5px', color: COR.texto2, marginBottom: '10px', whiteSpace: 'pre-line' }}>{etapaSelecionada.elemento.instrucoes}</div>
           )}
-          {camposDaEtapa(etapaSelecionada.elemento)}
+          {etapaSelecionada.elemento.tipo === 'subprocesso'
+            ? (
+              <div style={{ fontSize: '12.5px', color: COR.texto2 }}>
+                Subprocesso: esta etapa cria registro(s) em outro fluxo, sem campos para preencher aqui. Os registros criados aparecem em Documentos relacionados.
+              </div>
+            )
+            : camposDaEtapa(etapaSelecionada.elemento)}
         </div>
       )}
 
@@ -602,9 +627,23 @@ const RegistroAmbiente: React.FC<IRegistroAmbienteProps> = (props) => {
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: '12px', alignItems: 'flex-start' }}>
 
             {/* ESQUERDA: dados do registro */}
-            <div style={{ flex: '0 1 340px', minWidth: '260px', display: 'flex', flexDirection: 'column', gap: '12px' }}>
+            <div style={{ flex: painelRecolhido ? '0 0 52px' : '0 1 340px', minWidth: painelRecolhido ? '52px' : '260px', display: 'flex', flexDirection: 'column', gap: '12px' }}>
               {/* Menu: escolhe o que aparece no painel da direita */}
               <nav aria-label="Seções do registro" style={{ ...cartao, marginBottom: 0, padding: '6px' }}>
+                <button
+                  type="button"
+                  aria-label={painelRecolhido ? 'Expandir os dados do documento' : 'Recolher os dados do documento'}
+                  aria-expanded={!painelRecolhido}
+                  title={painelRecolhido ? 'Expandir' : 'Recolher'}
+                  onClick={alternarPainel}
+                  style={{
+                    display: 'flex', alignItems: 'center', justifyContent: painelRecolhido ? 'center' : 'flex-end', width: '100%',
+                    padding: '4px 8px', marginBottom: '2px', border: 0, borderRadius: '6px', background: 'transparent',
+                    color: ESCURO.texto2, cursor: 'pointer', fontFamily: FONTE, fontSize: '16px', fontWeight: 800, lineHeight: '18px'
+                  }}
+                >
+                  {painelRecolhido ? '›' : '‹'}
+                </button>
                 {([
                   { chave: 'dados', icone: '☰', rotulo: 'Dados do documento', contador: undefined as number | undefined, visivel: true },
                   { chave: 'historico', icone: '⟲', rotulo: 'Histórico', contador: instancia ? instancia.historico.length : undefined, visivel: layout.registro.mostrarHistorico !== false },
@@ -618,17 +657,19 @@ const RegistroAmbiente: React.FC<IRegistroAmbienteProps> = (props) => {
                         key={item.chave}
                         type="button"
                         aria-pressed={ativo}
+                        aria-label={item.rotulo}
+                        title={painelRecolhido ? item.rotulo : undefined}
                         onClick={() => setVisaoDireita(item.chave)}
                         style={{
-                          display: 'flex', alignItems: 'center', gap: '10px', width: '100%', padding: '9px 10px', margin: '1px 0',
+                          display: 'flex', alignItems: 'center', justifyContent: painelRecolhido ? 'center' : undefined, gap: '10px', width: '100%', padding: painelRecolhido ? '9px 0' : '9px 10px', margin: '1px 0',
                           border: 0, borderRadius: '8px', cursor: 'pointer', textAlign: 'left', fontFamily: FONTE,
                           background: ativo ? ESCURO.azul : 'transparent', color: ativo ? '#FFFFFF' : ESCURO.texto,
                           fontSize: '13.5px', fontWeight: 700
                         }}
                       >
                         <span aria-hidden="true" style={{ width: '18px', textAlign: 'center', opacity: ativo ? 1 : 0.7 }}>{item.icone}</span>
-                        <span style={{ flex: 1 }}>{item.rotulo}</span>
-                        {item.contador !== undefined && (
+                        {!painelRecolhido && <span style={{ flex: 1 }}>{item.rotulo}</span>}
+                        {!painelRecolhido && item.contador !== undefined && (
                           <span style={{ minWidth: '22px', padding: '1px 7px', borderRadius: '999px', fontSize: '11.5px', textAlign: 'center', background: ativo ? 'rgba(255,255,255,.22)' : '#EEF2F7', color: ativo ? '#FFFFFF' : ESCURO.texto2 }}>
                             {item.contador}
                           </span>
@@ -638,6 +679,7 @@ const RegistroAmbiente: React.FC<IRegistroAmbienteProps> = (props) => {
                   })}
               </nav>
 
+              {!painelRecolhido && (<>
               {/* Resumo do registro */}
               <div style={{ ...cartao, marginBottom: 0, padding: 0, overflow: 'hidden' }}>
 
@@ -726,6 +768,7 @@ const RegistroAmbiente: React.FC<IRegistroAmbienteProps> = (props) => {
                   onAbrir={props.onAbrirReferencia}
                 />
               )}
+              </>)}
             </div>
 
             {/* DIREITA: campos da etapa */}
