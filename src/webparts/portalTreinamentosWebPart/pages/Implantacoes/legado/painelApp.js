@@ -10581,8 +10581,14 @@ export function iniciarPainelLegado(window, document, fetch) {
       return;
     }
     if (db) loadCarteira();
+    // aba Fluxo de caixa (Financeiro): só com carteira e financeiro; sem permissão, volta ao Administrativo
+    if (cartTab === "fc" && !fcPode()) cartTab = "adm";
     if (cartTab === "ctl") {
       renderCtl(v);
+      return;
+    }
+    if (cartTab === "fc") {
+      renderFc(v);
       return;
     }
     const C = CART.filter((x) => !x.encerrado);
@@ -11182,7 +11188,8 @@ export function iniciarPainelLegado(window, document, fetch) {
   });
   let cartTab = (() => {
     try {
-      return localStorage.getItem("pmo-hibrido-carttab") === "ctl" ? "ctl" : "adm";
+      const t = localStorage.getItem("pmo-hibrido-carttab");
+      return t === "ctl" || t === "fc" ? t : "adm";
     } catch (e) {
       return "adm";
     }
@@ -11190,11 +11197,13 @@ export function iniciarPainelLegado(window, document, fetch) {
   function cartHeader() {
     return `<header class="top cart-top"><div class="title-block"><h1 class="cart-h">Painel da carteira${window.__sync ? ` <span class="livetag ${window.__sync.erro ? "err" : ""}" role="status"><i></i><span>${esc(window.__sync.txt)}</span></span>` : ""}</h1><p class="subtitle">Posição em ${fmtD(todayISO())} · ${(() => {
       const T = CART || [];
-      const n = cartTab === "ctl" ? T.length : T.filter((x) => !x.encerrado).length;
+      // Controladoria e Fluxo de caixa contam os encerrados (incluídos); o Administrativo, não
+      const inc = cartTab === "ctl" || cartTab === "fc";
+      const n = inc ? T.length : T.filter((x) => !x.encerrado).length;
       const e = T.filter((x) => x.encerrado).length;
-      return `${n} projeto${n === 1 ? "" : "s"}${e ? (cartTab === "ctl" ? ` · ${e} encerrado${e === 1 ? "" : "s"} incluído${e === 1 ? "" : "s"}` : ` · ${e} encerrado${e === 1 ? "" : "s"} fora da lista`) : ""}`;
-    })()}</p></div>${cartTab === "ctl" ? `<button class="btn primary" data-xlsx>Exportar Excel</button>` : `<button class="btn primary" data-cartpdf>Exportar relatório executivo</button>`}</header>
-  <nav class="ctabs"><button class="${cartTab === "adm" ? "on" : ""}" data-ctab="adm">Administrativo</button><button class="${cartTab === "ctl" ? "on" : ""}" data-ctab="ctl">Controladoria</button></nav>`;
+      return `${n} projeto${n === 1 ? "" : "s"}${e ? (inc ? ` · ${e} encerrado${e === 1 ? "" : "s"} incluído${e === 1 ? "" : "s"}` : ` · ${e} encerrado${e === 1 ? "" : "s"} fora da lista`) : ""}`;
+    })()}</p></div>${cartTab === "ctl" ? `<button class="btn primary" data-xlsx>Exportar Excel</button>` : cartTab === "fc" ? (PODE("carteira", "exportar") ? `<button class="btn primary" data-fcxlsx>Exportar Excel</button>` : "") : `<button class="btn primary" data-cartpdf>Exportar relatório executivo</button>`}</header>
+  <nav class="ctabs"><button class="${cartTab === "adm" ? "on" : ""}" data-ctab="adm">Administrativo</button><button class="${cartTab === "ctl" ? "on" : ""}" data-ctab="ctl">Controladoria</button>${fcPode() ? `<button class="${cartTab === "fc" ? "on" : ""}" data-ctab="fc">Fluxo de caixa</button>` : ""}</nav>`;
   }
   const CTL = {
     proj: "",
@@ -11549,6 +11558,456 @@ export function iniciarPainelLegado(window, document, fetch) {
         data: new Blob([out], {
           type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
         }),
+      });
+    } catch (err) {
+      toast("Não foi possível exportar: " + ((err && err.message) || err));
+    }
+  }
+  /* ---------- Painel da carteira › Fluxo de caixa (Financeiro) ----------
+     Quando cada projeto começa a gerar recebimento, e quanto, por MÊS DE RECEBIMENTO. Lê só o que a
+     carteira já carrega (CART[i].fin: R0 planejado, RV vigente e RA realizado, todos por competência
+     e mês de faturamento). Sem gravação e sem cálculo novo de previsto. Doação fica de fora; projeto
+     sem previsto digitado não entra nos totais (aparece no aviso). */
+  const fcPode = () => PODE("carteira") && PODE("financeiro");
+  /* NF e recebimento de uma competência: a MESMA regra do Acompanhamento mensal (nfDate/recDate):
+     NF até o dia 10 do mês de faturamento (dia útil anterior, se cair em fim de semana ou feriado)
+     e recebimento no 1º dia útil do mês seguinte ao da NF. Não existe hoje prazo de recebimento por
+     contrato: quando existir, entra AQUI (x = projeto da carteira) e vale para a aba, o gráfico e o
+     Excel de uma vez. */
+  function recebimentoDe(x, comp) {
+    const nf = nfDate(comp);
+    const receb = recDate(nf);
+    return { bill: ymAdd(comp, 1), nf, receb, mes: ymOf(receb) };
+  }
+  const FC = {
+    cli: "",
+    proj: "",
+    nat: "",
+    sit: "andamento",
+    de: "",
+    ate: "",
+    all: false,
+    base: "vig", // vig = previsto vigente · plan = previsto planejado · vxp = vigente x planejado
+    novas: false,
+    mes: "", // mês de recebimento escolhido no gráfico (filtra as tabelas)
+  };
+  const FC_SIT = { n: "Pendente", o: "Em liberação", c: "Realizado" };
+  // lançamentos do projeto com NF, recebimento e mês de recebimento (cache por snapshot da carteira)
+  const fcCache = new WeakMap();
+  function fcLanc(x) {
+    let r = fcCache.get(x);
+    if (r) return r;
+    const mk = (L) =>
+      (L || [])
+        .filter((e) => e && e.comp && (+e.v || 0) > 0.004)
+        .map((e) => {
+          const rc = recebimentoDe(x, e.comp);
+          return { comp: e.comp, bill: e.bill || rc.bill, nf: rc.nf, rec: rc.receb, rm: rc.mes, v: +e.v, sit: e.sit };
+        })
+        .sort((a, b) => (a.comp < b.comp ? -1 : a.comp > b.comp ? 1 : 0));
+    r = { R0: mk(x.fin.R0), RV: mk(x.fin.RV), RA: mk(x.fin.RA) };
+    fcCache.set(x, r);
+    return r;
+  }
+  // situação de uma competência: mesma regra do Acompanhamento mensal (boletins da competência)
+  function fcSit(x, comp) {
+    // snapshot sem o filtro de valor: boletim que cobre a competência conta mesmo sem valor
+    const L = (x.fin.RA || []).filter((e) => e && e.comp === comp);
+    if (!L.length) return "n";
+    return L.every((e) => (e.sit || "liberado") === "liberado") ? "c" : "o";
+  }
+  const fcCli = (x) => x.cliente || x.clienteLista || "";
+  const fcNome = (x) => x.nome || x.nomeLista || "Projeto";
+  const fcSemPrev = (x) => !x.fin.R0.length && !x.fin.RV.length;
+  // projetos dos filtros (sem doação), antes de separar os sem previsto
+  function fcBase() {
+    return (CART || []).filter(
+      (x) =>
+        !x.doa &&
+        (!FC.cli || fcCli(x) === FC.cli) &&
+        (!FC.proj || x.id === FC.proj) &&
+        (!FC.nat || (FC.nat === "aq" ? !!x.aq : !x.aq)) &&
+        (FC.sit === "todos" || (FC.sit === "concl" ? x.cat === "concl" : x.cat !== "concl")),
+    );
+  }
+  const fcPrimeiro = (x, k) => fcLanc(x)[k][0];
+  // projetos que entram nos totais (com previsto digitado e, se marcado, só as entradas novas)
+  function fcSet() {
+    const mv = ymOf(todayISO());
+    return fcBase().filter((x) => {
+      if (fcSemPrev(x)) return false;
+      if (!FC.novas) return true;
+      const p = fcPrimeiro(x, "RV");
+      return !!p && p.rm >= mv;
+    });
+  }
+  function fcRange(P) {
+    const mv = ymOf(todayISO());
+    if (FC.all) {
+      const ms = (P || fcSet())
+        .flatMap((x) => {
+          const L = fcLanc(x);
+          return [...L.R0, ...L.RV, ...L.RA].map((e) => e.rm);
+        })
+        .sort();
+      if (ms.length) return { de: ms[0], ate: ms[ms.length - 1] };
+    }
+    const de = FC.de || mv;
+    const ate = FC.ate || ymAdd(de, 11);
+    return { de, ate: ate < de ? de : ate };
+  }
+  // sem corte em 60 meses (a matriz rola): cards, gráfico, matriz e Excel cobrem o mesmo intervalo
+  function fcMonths(de, ate) {
+    const L = [];
+    for (let m = de; m <= ate && L.length < 240; m = ymAdd(m, 1)) L.push(m);
+    return L.length ? L : [de];
+  }
+  // tabela "Início de recebimento por projeto": mesmas linhas e ordem na tela e no Excel
+  function fcLinhasIni(P, K) {
+    return P.filter((x) => !FC.mes || fcVal(x, K, FC.mes) > 0.004)
+      .map((x) => ({ x, pv: fcPrimeiro(x, "RV"), p0: fcPrimeiro(x, "R0") }))
+      .sort((a, b) => {
+        const ka = a.pv ? a.pv.rec : "9999",
+          kb = b.pv ? b.pv.rec : "9999";
+        return ka < kb ? -1 : ka > kb ? 1 : fcNome(a.x).localeCompare(fcNome(b.x), "pt-BR");
+      });
+  }
+  // valor do projeto no mês de recebimento: k = "RV" | "R0" | "RA"
+  const fcVal = (x, k, m) => fcLanc(x)[k].reduce((a, e) => a + (e.rm === m ? e.v : 0), 0);
+  // base escolhida: vigente (padrão e no modo vigente x planejado) ou planejado
+  const fcK = () => (FC.base === "plan" ? "R0" : "RV");
+  const fcMesesPara = (a, b) => {
+    // meses de a até b (negativo quando b vem antes)
+    return (+b.slice(0, 4) - +a.slice(0, 4)) * 12 + (+b.slice(5, 7) - +a.slice(5, 7));
+  };
+  function renderFc(v) {
+    const mv = ymOf(todayISO());
+    const B = fcBase();
+    const semPrev = B.filter(fcSemPrev);
+    const P = fcSet();
+    const { de, ate } = fcRange(P);
+    if (FC.mes && (FC.mes < de || FC.mes > ate)) FC.mes = "";
+    const ms = fcMonths(de, ate);
+    const inR = (m) => m >= de && m <= ate;
+    const K = fcK();
+    const tot = (L, k, f) => L.reduce((a, x) => a + fcLanc(x)[k].reduce((s, e) => s + (f(e) ? e.v : 0), 0), 0);
+    const aReceber = tot(P, K, (e) => inR(e.rm));
+    const prox = ymAdd(mv, 1);
+    const noProx = tot(P, K, (e) => e.rm === prox);
+    const vigPer = tot(P, "RV", (e) => inR(e.rm)),
+      planPer = tot(P, "R0", (e) => inR(e.rm));
+    const esc2 = vigPer - planPer;
+    // entradas novas: 1º recebimento vigente no período e a partir do mês vigente
+    const NV = P.map((x) => [x, fcPrimeiro(x, "RV")]).filter(([, p]) => p && p.rm >= mv && inR(p.rm));
+    const nvVal = NV.reduce((a, [x, p]) => a + fcVal(x, "RV", p.rm), 0);
+    const per = FC.all ? `(todo o período · ${ymLbl(de)} a ${ymLbl(ate)})` : de === ate ? ymLbl(de) : `${ymLbl(de)} a ${ymLbl(ate)}`;
+    const baseTxt = FC.base === "plan" ? "previsto planejado" : "previsto vigente";
+    const opt = (val, l, sel) => `<option value="${esc(val)}" ${sel ? "selected" : ""}>${esc(l)}</option>`;
+    const C = (CART || []).filter((x) => !x.doa);
+    const clientes = [...new Set(C.map(fcCli).filter(Boolean))].sort((a, b) => a.localeCompare(b, "pt-BR"));
+    const projs = C.filter((x) => !FC.cli || fcCli(x) === FC.cli);
+    const allM = [
+      ...new Set(
+        C.flatMap((x) => {
+          const L = fcLanc(x);
+          return [...L.R0, ...L.RV, ...L.RA].map((e) => e.rm);
+        }).concat(fcMonths(mv, ymAdd(mv, 11))),
+      ),
+    ].sort();
+    const mOpts = (sel) => allM.map((m) => opt(m, ymLbl(m) + (m === mv ? " · vigente" : ""), m === sel)).join("");
+    const filt = `<div class="ctlbar"><h2>Recebimentos da carteira</h2><span class="sp"></span>
+    <label>Cliente<select data-fc="cli">${opt("", `Todos (${clientes.length})`, !FC.cli)}${clientes.map((c) => opt(c, c, FC.cli === c)).join("")}</select></label>
+    <label>Projeto<select data-fc="proj">${opt("", `Todos (${projs.length})`, !FC.proj)}${projs.map((x) => opt(x.id, fcNome(x), FC.proj === x.id)).join("")}</select></label>
+    <label>Natureza<select data-fc="nat">${opt("", "Todas", !FC.nat)}${opt("loc", "Locação", FC.nat === "loc")}${opt("aq", "Aquisição", FC.nat === "aq")}</select></label>
+    <label>Situação<select data-fc="sit">${opt("andamento", "Em andamento", FC.sit === "andamento")}${opt("concl", "Concluídos", FC.sit === "concl")}${opt("todos", "Todos", FC.sit === "todos")}</select></label>
+    <label>Recebimento de<select data-fc="de" ${FC.all ? "disabled" : ""}>${mOpts(de)}</select></label><label>até<select data-fc="ate" ${FC.all ? "disabled" : ""}>${mOpts(ate)}</select></label><label class="chk"><input type="checkbox" data-fc="all" ${FC.all ? "checked" : ""}><span>Todo o período</span></label>
+    <label>Base<select data-fc="base">${opt("vig", "Previsto vigente", FC.base === "vig")}${opt("plan", "Previsto planejado", FC.base === "plan")}${opt("vxp", "Vigente x planejado", FC.base === "vxp")}</select></label>
+    <label class="chk" title="Projetos cujo 1º recebimento vigente é no mês vigente ou depois"><input type="checkbox" data-fc="novas" ${FC.novas ? "checked" : ""}><span>Só entradas novas</span></label>
+    <button class="btn ghost" data-fcclear>Limpar filtros</button></div>`;
+    const aviso = semPrev.length
+      ? `<div class="ctlaviso" role="status"><b>${semPrev.length} projeto${semPrev.length === 1 ? "" : "s"} sem previsto digitado</b><span>Fora dos totais até o previsto ser digitado no Físico x financeiro do projeto (“Editar previsto”): ${semPrev
+          .slice(0, 12)
+          .map((x) => esc(fcNome(x)))
+          .join("; ")}${semPrev.length > 12 ? ` e mais ${semPrev.length - 12}` : ""}.</span></div>`
+      : "";
+    const cards = `<div class="ctlcards">
+    <div class="ccard"><span class="cl"><i style="background:var(--scrum)"></i>A receber ${per}</span><b class="cv" style="color:var(--scrum)">${BRL(aReceber)}</b><small>${baseTxt} · ${P.filter((x) => fcLanc(x)[K].some((e) => inR(e.rm))).length} projeto(s) com recebimento no período</small></div>
+    <div class="ccard"><span class="cl"><i style="background:var(--scrum)"></i>A receber em ${ymLbl(prox)}</span><b class="cv">${BRL(noProx)}</b><small>${baseTxt} · próximo mês</small></div>
+    <div class="ccard crec"><span class="cl"><i style="background:var(--wf)"></i>Entradas novas ${per}</span><b class="cv">${NV.length}<span class="cvs">projeto${NV.length === 1 ? "" : "s"}</span></b><small>${NV.length ? `1º recebimento somado: ${BRL(nvVal)}` : "nenhum projeto começa a receber no período"}</small></div>
+    <div class="ccard"><span class="cl"><i style="background:${esc2 < -0.005 ? "var(--alert)" : "var(--ok)"}"></i>Vigente − planejado ${per}</span><b class="cv" style="color:${esc2 < -0.005 ? "var(--alert)" : esc2 > 0.005 ? "var(--ok)" : "var(--ink)"}">${esc2 > 0.005 ? "+" : esc2 < -0.005 ? "−" : ""}${BRL(Math.abs(esc2))}</b><small>${Math.abs(esc2) <= 0.005 ? "vigente igual ao planejado" : esc2 < 0 ? "recebimento escorregou para depois do período (ou diminuiu)" : "vigente acima do planejado no período"} · planejado ${BRL(planPer)}</small></div></div>`;
+    const chip = FC.mes ? `<div class="fcchip" role="status">Tabelas filtradas por <b>${ymLbl(FC.mes)}</b> <button class="btn ghost" data-fcmes="">Limpar mês ×</button></div>` : "";
+    const graf = `<section class="panel"><div class="panel-h"><h2>Recebimento previsto · carteira</h2><span class="note">Por mês de recebimento · ${baseTxt}${FC.base === "plan" ? "" : " · linha: previsto planejado"} · clique numa barra para filtrar as tabelas</span></div><div class="chart fcchart" id="chFc"></div><div id="chFc-lg"></div></section>`;
+    // ---- tabela "Início de recebimento por projeto"
+    const linhas = fcLinhasIni(P, K);
+    const desl = (pv, p0) => {
+      if (!pv || !p0) return '<span class="mut">–</span>';
+      const d = fcMesesPara(p0.rm, pv.rm);
+      if (!d) return '<span class="mut">–</span>';
+      return `<span style="color:${d > 0 ? "var(--alert)" : "var(--ok)"};font-weight:650">${d > 0 ? "+" : "−"}${Math.abs(d)} ${Math.abs(d) === 1 ? "mês" : "meses"}</span>`;
+    };
+    const ini = `<section class="panel"><div class="panel-h"><h2>Início de recebimento por projeto</h2><span class="note">ordenado pelo 1º recebimento vigente${FC.mes ? ` · só projetos com recebimento em ${ymLbl(FC.mes)}` : ""}</span></div>${chip}
+    <div class="ctlscroll"><table class="ctltb fcini"><thead><tr><th class="pn2">Projeto</th><th>Cliente</th><th>Natureza</th><th title="1º lançamento do previsto vigente com valor">1ª competência (vigente)</th><th>Mês de faturamento</th><th>NF até</th><th>1º recebimento (vigente)</th><th class="mn">Valor do 1º recebimento</th><th class="mn" title="Parcela mensal cheia do contrato (locação)">Valor mensal cheio</th><th title="Mesmo cálculo sobre o previsto planejado">1º recebimento (planejado)</th><th title="Meses entre o 1º recebimento planejado e o vigente">Deslocamento</th><th>Situação</th></tr></thead><tbody>
+    ${
+      linhas.length
+        ? linhas
+            .map(({ x, pv, p0 }) => {
+              const st = pv ? fcSit(x, pv.comp) : "";
+              return `<tr class="child"><td class="pn2"><button class="lnk" data-proj="${esc(x.id)}">${esc(fcNome(x))}</button></td><td>${esc(fcCli(x) || "–")}</td><td>${x.aq ? "Aquisição" : "Locação"}</td><td class="dts">${pv ? ymLbl(pv.comp) : '<span class="mut">sem vigente</span>'}</td><td class="dts">${pv ? ymLbl(pv.bill) : "–"}</td><td class="dts">${pv ? fmtD(pv.nf) : "–"}</td><td class="dts"><b>${pv ? fmtD(pv.rec) : "–"}</b></td><td class="mn">${pv ? BRL(fcVal(x, "RV", pv.rm)) : '<span class="mut">–</span>'}</td><td class="mn">${!x.aq && x.M ? BRL(x.M) : '<span class="mut">–</span>'}</td><td class="dts">${p0 ? fmtD(p0.rec) : '<span class="mut">sem planejado</span>'}</td><td>${desl(pv, p0)}</td><td>${st ? `<span class="stt s-${st}"><i></i>${FC_SIT[st]}</span>` : '<span class="mut">–</span>'}</td></tr>`;
+            })
+            .join("")
+        : `<tr><td class="pn2 mut" colspan="12">Nenhum projeto com recebimento ${FC.mes ? "em " + ymLbl(FC.mes) : "nos filtros"}.</td></tr>`
+    }</tbody></table></div>
+    <p class="hint" style="margin-top:8px">NF e recebimento pela regra do Acompanhamento mensal: NF até o dia 10 do mês de faturamento (dia útil anterior, se preciso) e recebimento no 1º dia útil do mês seguinte. Valor do 1º recebimento = previsto vigente que cai no mês desse recebimento (com T.A.D. parcial, é o valor parcial).</p></section>`;
+    // ---- matriz "Fluxo mensal por projeto"
+    const mm = FC.mes ? [FC.mes] : ms;
+    const PM = P.filter((x) => mm.some((m) => fcVal(x, "RV", m) > 0.004 || fcVal(x, "R0", m) > 0.004));
+    const compDo = (m) => {
+      const cs = [...new Set(P.flatMap((x) => [...fcLanc(x).RV, ...fcLanc(x).R0].filter((e) => e.rm === m).map((e) => e.comp)))].sort();
+      return cs.length ? cs.map(ymLbl).join(", ") : ymLbl(ymAdd(m, -2));
+    };
+    const cel = (vig, plan, m) => {
+      const main = FC.base === "plan" ? plan : vig;
+      const d = vig - plan;
+      return `<td class="mn mfirst ${m === mv ? "inr" : ""}">${main > 0.004 ? BRL(main) : '<span class="mut">–</span>'}${FC.base === "vxp" && Math.abs(d) > 0.004 ? `<small class="fcdif" style="color:${d < 0 ? "var(--alert)" : "var(--ok)"}">${d > 0 ? "+" : "−"}${BRL(Math.abs(d))}</small>` : ""}</td>`;
+    };
+    const somaM = (L, k, m) => L.reduce((a, x) => a + fcVal(x, k, m), 0);
+    const somaT = (L, k) => mm.reduce((a, m) => a + somaM(L, k, m), 0);
+    const mat = `<section class="panel"><div class="panel-h"><h2>Fluxo mensal por projeto</h2><span class="note">${baseTxt}${FC.base === "vxp" ? " · diferença para o planejado em linha pequena" : ""} · colunas por mês de recebimento</span></div>
+    <div class="ctlscroll"><table class="ctltb"><thead><tr><th class="pn2" rowspan="2">Projeto</th>${mm.map((m) => `<th class="mn mfirst ${m === mv ? "inr" : ""}">${ymLbl(m)}${m === mv ? " · vigente" : ""}</th>`).join("")}<th class="mn mfirst" rowspan="2">Total</th></tr>
+    <tr>${mm.map((m) => `<th class="mn mfirst ${m === mv ? "inr" : ""}">comp. ${compDo(m)}</th>`).join("")}</tr></thead>
+    <tbody><tr class="ptot"><td class="pn2">Total</td>${mm.map((m) => cel(somaM(PM, "RV", m), somaM(PM, "R0", m), m)).join("")}${cel(somaT(PM, "RV"), somaT(PM, "R0"), "")}</tr>
+    ${
+      PM.length
+        ? PM.map((x) => `<tr class="child prow" data-proj="${esc(x.id)}"><td class="pn2">${esc(fcNome(x))}<span class="sub">${esc(fcCli(x) || "–")} · ${x.aq ? "Aquisição" : "Locação"}</span></td>${mm.map((m) => cel(fcVal(x, "RV", m), fcVal(x, "R0", m), m)).join("")}${cel(mm.reduce((a, m) => a + fcVal(x, "RV", m), 0), mm.reduce((a, m) => a + fcVal(x, "R0", m), 0), "")}</tr>`).join("")
+        : `<tr><td class="pn2 mut" colspan="${mm.length + 2}">Nenhum recebimento no período.</td></tr>`
+    }</tbody></table></div></section>`;
+    v.innerHTML = cartHeader() + filt + aviso + cards + graf + ini + mat;
+    requestAnimationFrame(() => drawFc($("#chFc"), $("#chFc-lg"), P, ms, mv));
+  }
+  /* gráfico "Recebimento previsto · carteira": barras = total da base por mês de recebimento (meses
+     passados: realizado, quando houver); linha em degrau tracejada = previsto planejado (ou o vigente,
+     quando a base é o planejado). Mesmo traço e cores do drawRec, mais alto e sem rótulos encavalados. */
+  function drawFc(host, lg, P, ms, mv) {
+    if (!host) return;
+    const K = fcK();
+    const outra = K === "RV" ? "R0" : "RV";
+    const tot = (k, m) => P.reduce((a, x) => a + fcVal(x, k, m), 0);
+    const D = ms.map((m) => {
+      const base = tot(K, m),
+        lin = tot(outra, m),
+        real = m < mv ? tot("RA", m) : 0;
+      return { m, base, lin, real, vig: tot("RV", m), plan: tot("R0", m) };
+    });
+    const ymaxV = Math.max(0, ...D.map((d) => Math.max(d.base, d.lin, d.real)));
+    if (!P.length || ymaxV <= 0.004) {
+      host.innerHTML = `<div class="chart-empty">Nenhum recebimento previsto nos filtros e no período.</div>`;
+      if (lg) lg.innerHTML = "";
+      return;
+    }
+    const W = Math.max(320, host.clientWidth || 600),
+      H = Math.round(Math.min(440, Math.max(380, W * 0.42)));
+    const m = { l: 72, r: 14, t: 22, b: 30 };
+    const iw = W - m.l - m.r,
+      ih = H - m.t - m.b;
+    const ymax = ymaxV * 1.12;
+    const cw = iw / ms.length;
+    const X = (k) => m.l + k * cw,
+      Y = (v) => m.t + ih - (Math.min(v, ymax) / ymax) * ih;
+    let g = "";
+    for (let k = 0; k <= 4; k++) {
+      const val = (ymaxV * k) / 4;
+      g += `<line class="grid" x1="${m.l}" x2="${W - m.r}" y1="${Y(val)}" y2="${Y(val)}"/><text class="ax" x="${m.l - 6}" y="${Y(val) + 4}" text-anchor="end">${BRLc(val)}</text>`;
+    }
+    const st = Math.max(1, Math.ceil(ms.length / Math.max(2, Math.floor(iw / 58))));
+    let bars = "",
+      lab = "";
+    // rótulo só quando cabe (coluna larga o bastante); sem isso, o valor fica no tooltip
+    const labOk = cw >= 64;
+    // planejado = --base, vigente = --scrum (como no drawRec)
+    const barCor = K === "R0" ? "var(--base)" : "var(--scrum)";
+    D.forEach((d, k) => {
+      if (!(k % st)) g += `<text class="ax" x="${X(k) + cw / 2}" y="${H - 8}" text-anchor="middle">${ymLbl(d.m)}</text>`;
+      if (d.m === mv) g += `<rect x="${X(k)}" y="${m.t}" width="${cw}" height="${ih}" fill="var(--scrum)" fill-opacity=".07"/>`;
+      if (FC.mes === d.m) g += `<rect x="${X(k)}" y="${m.t}" width="${cw}" height="${ih}" fill="none" stroke="var(--scrum)" stroke-width="1.5" stroke-dasharray="3 3"/>`;
+      const bw = Math.max(4, cw * 0.56),
+        bx = X(k) + (cw - bw) / 2;
+      const passado = d.m < mv && d.real > 0.004;
+      const val = passado ? d.real : d.base;
+      if (val > 0.004) {
+        bars += `<rect x="${bx}" y="${Y(val)}" width="${bw}" height="${Y(0) - Y(val)}" fill="${passado ? "var(--ok)" : barCor}" fill-opacity="${passado ? ".85" : ".75"}" rx="2"/>`;
+        if (labOk) lab += `<text class="ax" x="${bx + bw / 2}" y="${Y(val) - 5}" text-anchor="middle" style="fill:${passado ? "var(--ok)" : barCor};font-weight:600">${BRLc(val)}</text>`;
+      }
+    });
+    let dPath = "";
+    D.forEach((d, k) => {
+      const y = Y(d.lin).toFixed(1);
+      dPath += (k ? `L${X(k).toFixed(1)},${y}` : `M${X(k).toFixed(1)},${y}`) + `L${X(k + 1).toFixed(1)},${y}`;
+    });
+    const linCor = outra === "R0" ? "var(--base)" : "var(--scrum)";
+    host.innerHTML = `<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="Recebimento previsto da carteira por mês">${g}${bars}<path d="${dPath}" fill="none" stroke="${linCor}" stroke-width="2" stroke-dasharray="6 4" stroke-linejoin="round"/>${lab}<line class="hair" x1="0" x2="0" y1="${m.t}" y2="${m.t + ih}" style="display:none"/><rect class="hit" x="${m.l}" y="${m.t}" width="${iw}" height="${ih}" fill="transparent" style="cursor:pointer"/></svg><div class="tip"></div>`;
+    const svg = host.querySelector("svg"),
+      tip = host.querySelector(".tip"),
+      hair = svg.querySelector(".hair"),
+      hit = svg.querySelector(".hit");
+    const kDe = (ev) => {
+      const r = svg.getBoundingClientRect();
+      const sx = ((ev.clientX - r.left) * W) / r.width;
+      return Math.max(0, Math.min(ms.length - 1, Math.floor((sx - m.l) / cw)));
+    };
+    hit.addEventListener("mousemove", (ev) => {
+      const k = kDe(ev);
+      const d = D[k];
+      const xc = X(k) + cw / 2;
+      hair.setAttribute("x1", xc);
+      hair.setAttribute("x2", xc);
+      hair.style.display = "";
+      // competência e faturamento correspondentes (da regra de recebimento)
+      const comps = [...new Set(P.flatMap((x) => [...fcLanc(x).RV, ...fcLanc(x).R0].filter((e) => e.rm === d.m).map((e) => e.comp)))].sort();
+      const compTxt = comps.length ? comps.map(ymLbl).join(", ") : ymLbl(ymAdd(d.m, -2));
+      const fatTxt = comps.length ? [...new Set(comps.map((c) => ymAdd(c, 1)))].map(ymLbl).join(", ") : ymLbl(ymAdd(d.m, -1));
+      const L = P.map((x) => [x, fcVal(x, K, d.m)])
+        .filter((y) => y[1] > 0.004)
+        .sort((a, b) => b[1] - a[1]);
+      tip.innerHTML = `<div style="color:var(--muted);margin-bottom:2px">Recebimento ${ymLbl(d.m)} · competência ${compTxt} · faturamento ${fatTxt}</div><div><span class="sw" style="background:var(--scrum)"></span>Previsto vigente: <b>${BRL(d.vig)}</b></div><div><span class="sw" style="background:var(--base)"></span>Previsto planejado: <b>${BRL(d.plan)}</b></div>${d.real > 0.004 ? `<div><span class="sw" style="background:var(--ok)"></span>Realizado: <b>${BRL(d.real)}</b></div>` : ""}${L.length ? `<div style="margin-top:4px;border-top:1px solid var(--line);padding-top:4px">${L.slice(0, 8)
+        .map((y) => `<div>${esc(fcNome(y[0]))}: <b>${BRL(y[1])}</b></div>`)
+        .join("")}${L.length > 8 ? `<div class="mut">+${L.length - 8} outro${L.length - 8 === 1 ? "" : "s"}</div>` : ""}</div>` : ""}`;
+      tip.style.display = "block";
+      const hw = host.clientWidth,
+        tw = tip.offsetWidth,
+        px = (xc / W) * hw;
+      tip.style.left = Math.max(0, Math.min(hw - tw, px + 12 > hw - tw ? px - tw - 12 : px + 12)) + "px";
+      tip.style.top = "8px";
+    });
+    hit.addEventListener("mouseleave", () => {
+      hair.style.display = "none";
+      tip.style.display = "none";
+    });
+    // clique numa barra filtra as tabelas por aquele mês; clicar de novo limpa
+    hit.addEventListener("click", (ev) => {
+      const mes = ms[kDe(ev)];
+      FC.mes = FC.mes === mes ? "" : mes;
+      render();
+    });
+    if (lg)
+      lg.innerHTML = `<div class="legend"><span><i style="background:${barCor};opacity:.75"></i>${K === "R0" ? "Previsto planejado" : "Previsto vigente"} (a receber)</span><span><i style="background:var(--ok)"></i>Realizado (meses passados)</span><span><i class="ln" style="border-color:${linCor}"></i>${outra === "R0" ? "Previsto planejado" : "Previsto vigente"}</span></div>`;
+  }
+  document.addEventListener("change", (e) => {
+    const t = e.target;
+    if (!t || !t.dataset || !t.dataset.fc) return;
+    const k = t.dataset.fc;
+    const val = t.type === "checkbox" ? t.checked : t.value;
+    if ((k === "de" || k === "ate") && !FC.de) {
+      const R = fcRange();
+      FC.de = R.de;
+      FC.ate = R.ate;
+    }
+    FC[k] = val;
+    if (k === "cli") FC.proj = "";
+    if (k === "de" && FC.ate && FC.ate < val) FC.ate = val;
+    if (k === "ate" && FC.de && val < FC.de) FC.de = val;
+    render();
+  });
+  document.addEventListener("click", (e) => {
+    if (e.target.closest("[data-fcclear]")) {
+      Object.assign(FC, { cli: "", proj: "", nat: "", sit: "andamento", de: "", ate: "", all: false, base: "vig", novas: false, mes: "" });
+      render();
+      return;
+    }
+    const fm = e.target.closest("[data-fcmes]");
+    if (fm) {
+      FC.mes = fm.dataset.fcmes || "";
+      render();
+      return;
+    }
+    if (e.target.closest("[data-fcxlsx]")) exportFcXlsx();
+  });
+  /* Excel do Fluxo de caixa (respeita os filtros da tela): "Início de recebimento" (uma linha por
+     projeto) e "Fluxo de caixa" (projeto × competência, com NF e recebimento) */
+  async function exportFcXlsx() {
+    if (!downloads) {
+      toast("Exportação indisponível neste ambiente.");
+      return;
+    }
+    if (!PODE("carteira", "exportar")) {
+      toast("Sem permissão para exportar a carteira.");
+      return;
+    }
+    try {
+      await loadJS("https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js");
+      const P = fcSet();
+      const { de, ate } = fcRange(P);
+      const inR = (m) => (FC.mes ? m === FC.mes : m >= de && m <= ate);
+      const K = fcK();
+      const D = (s) => (s ? new Date(+s.slice(0, 4), +s.slice(5, 7) - 1, s.length > 7 ? +s.slice(8, 10) : 1) : null);
+      const R2 = (n) => Math.round((+n || 0) * 100) / 100;
+      const MOEDA = '"R$" #,##0.00';
+      const wb = new window.ExcelJS.Workbook();
+      // aba 1: início de recebimento
+      const ws1 = wb.addWorksheet("Início de recebimento");
+      ws1.columns = [
+        { header: "Projeto", width: 38 },
+        { header: "Cliente", width: 30 },
+        { header: "Natureza", width: 11 },
+        { header: "1ª competência (vigente)", width: 14, style: { numFmt: "mmm/yy" } },
+        { header: "Mês de faturamento", width: 14, style: { numFmt: "mmm/yy" } },
+        { header: "NF até", width: 12, style: { numFmt: "dd/mm/yyyy" } },
+        { header: "1º recebimento (vigente)", width: 14, style: { numFmt: "dd/mm/yyyy" } },
+        { header: "Valor do 1º recebimento", width: 18, style: { numFmt: MOEDA } },
+        { header: "Valor mensal cheio", width: 18, style: { numFmt: MOEDA } },
+        { header: "1º recebimento (planejado)", width: 14, style: { numFmt: "dd/mm/yyyy" } },
+        { header: "Deslocamento (meses)", width: 12 },
+        { header: "Situação", width: 14 },
+      ];
+      fcLinhasIni(P, K).forEach(({ x, pv, p0 }) =>
+          ws1.addRow([
+            fcNome(x),
+            fcCli(x),
+            x.aq ? "Aquisição" : "Locação",
+            pv ? D(pv.comp) : null,
+            pv ? D(pv.bill) : null,
+            pv ? D(pv.nf) : null,
+            pv ? D(pv.rec) : null,
+            pv ? R2(fcVal(x, "RV", pv.rm)) : null,
+            !x.aq && x.M ? R2(x.M) : null,
+            p0 ? D(p0.rec) : null,
+            pv && p0 ? fcMesesPara(p0.rm, pv.rm) : null,
+            pv ? FC_SIT[fcSit(x, pv.comp)] : "",
+          ]),
+        );
+      // aba 2: fluxo de caixa por projeto × competência (recebimento dentro do período/mês da tela)
+      const ws2 = wb.addWorksheet("Fluxo de caixa");
+      ws2.columns = [
+        { header: "Projeto", width: 38 },
+        { header: "Cliente", width: 30 },
+        { header: "Contrato", width: 16 },
+        { header: "Natureza", width: 11 },
+        { header: "Competência", width: 12, style: { numFmt: "mmm/yy" } },
+        { header: "Mês de faturamento", width: 14, style: { numFmt: "mmm/yy" } },
+        { header: "NF até", width: 12, style: { numFmt: "dd/mm/yyyy" } },
+        { header: "Recebimento", width: 12, style: { numFmt: "dd/mm/yyyy" } },
+        { header: "Previsto planejado", width: 18, style: { numFmt: MOEDA } },
+        { header: "Previsto vigente", width: 18, style: { numFmt: MOEDA } },
+        { header: "Realizado", width: 18, style: { numFmt: MOEDA } },
+        { header: "Situação", width: 14 },
+      ];
+      P.forEach((x) => {
+        const L = fcLanc(x);
+        const comps = [...new Set([...L.R0, ...L.RV, ...L.RA].map((e) => e.comp))].sort();
+        comps.forEach((c) => {
+          const rc = recebimentoDe(x, c);
+          if (!inR(rc.mes)) return;
+          const s = (k) => L[k].reduce((a, e) => a + (e.comp === c ? e.v : 0), 0);
+          ws2.addRow([fcNome(x), fcCli(x), x.contrato || "", x.aq ? "Aquisição" : "Locação", D(c), D(rc.bill), D(rc.nf), D(rc.receb), R2(s("R0")) || null, R2(s("RV")) || null, R2(s("RA")) || null, FC_SIT[fcSit(x, c)]]);
+        });
+      });
+      [ws1, ws2].forEach((ws) => {
+        ws.getRow(1).font = { bold: true };
+        ws.views = [{ state: "frozen", ySplit: 1 }];
+      });
+      const out = await wb.xlsx.writeBuffer();
+      await downloads.save({
+        filename: `Fluxo de caixa - carteira - ${todayISO()}.xlsx`,
+        data: new Blob([out], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }),
       });
     } catch (err) {
       toast("Não foi possível exportar: " + ((err && err.message) || err));

@@ -274,3 +274,83 @@ cada projeto; o Físico x financeiro, de um projeto.
   stakeholders, para uma gravação de contatos não apagar o previsto. A gravação
   entra no Histórico de atividades ("config/previsto").
 - O realizado é sempre o faturado dos boletins (liberados e em liberação).
+
+## 13. Fluxo de caixa (Financeiro)
+
+Aba **Fluxo de caixa** do Painel da carteira, ao lado de Administrativo e
+Controladoria. Mostra, para a revisão semanal do fluxo de caixa projetado,
+**quando** cada projeto começa a gerar recebimento e **quanto**, por **mês de
+recebimento**, sem abrir os projetos um por um. A Controladoria continua igual.
+
+- **Dados:** só o que a carteira já carrega de cada projeto: previsto
+  planejado e vigente digitados no Físico x financeiro (seção 12) e o realizado
+  dos boletins. Não grava nada e não calcula previsto novo.
+- **Regra de NF e recebimento**, a mesma do Acompanhamento mensal do projeto:
+  - competência → mês de faturamento = competência + 1;
+  - NF até o dia 10 do mês de faturamento (dia útil anterior, se cair em fim de
+    semana ou feriado);
+  - recebimento no 1º dia útil do mês seguinte ao da NF. O mês de recebimento é
+    o mês dessa data.
+
+  Exemplo: competência jan/27 → faturamento fev/27 → NF até 10/02/27 →
+  recebimento 01/03/27 → entra em mar/27.
+
+  Hoje **não existe prazo de recebimento por contrato**: todos os projetos
+  usam essa regra. A regra está numa função só (`recebimentoDe` em
+  `painelApp.js`), usada pela aba, pelo gráfico e pelo Excel. Um prazo por
+  contrato, se for criado, entra nela.
+- **Fora dos totais:** doações, e projetos sem previsto digitado. Estes aparecem
+  no aviso "N projeto(s) sem previsto digitado", com a lista.
+- **Filtros:**
+  - cliente;
+  - projeto;
+  - natureza (todas, locação, aquisição);
+  - situação (em andamento, concluídos, todos, com os encerrados incluídos);
+  - período por mês de recebimento (padrão: do mês vigente até 12 meses à
+    frente, ou todo o período);
+  - base (previsto vigente, previsto planejado, vigente x planejado);
+  - **Só entradas novas**: projetos cujo 1º recebimento vigente é no mês vigente
+    ou depois.
+- **Cards:**
+  - a receber no período;
+  - a receber no próximo mês;
+  - entradas novas no período (quantos projetos e o 1º recebimento somado);
+  - vigente − planejado no período (vermelho quando negativo: o recebimento
+    escorregou para fora do período ou diminuiu).
+- **Gráfico "Recebimento previsto · carteira":**
+  - barras por mês de recebimento com o total da base, e realizado nos meses
+    passados;
+  - linha em degrau tracejada com o previsto planejado (ou o vigente, quando a
+    base é o planejado);
+  - faixa no mês vigente.
+
+  O tooltip traz a competência e o faturamento do mês, os totais vigente e
+  planejado e os projetos do mês, dos maiores para os menores. Clicar numa barra
+  filtra as tabelas por aquele mês, e clicar de novo limpa.
+- **Início de recebimento por projeto:** uma linha por projeto, ordenada pelo 1º
+  recebimento vigente.
+  - 1ª competência vigente, mês de faturamento, NF até e 1º recebimento;
+  - valor do 1º recebimento (com T.A.D. parcial, o valor parcial);
+  - valor mensal cheio (locação);
+  - 1º recebimento planejado e deslocamento em meses (vermelho quando escorregou);
+  - situação da 1ª competência (Pendente, Em liberação ou Realizado, pela mesma
+    regra do Acompanhamento mensal).
+
+  Clicar no projeto abre a confirmação de sempre para sair da carteira.
+- **Fluxo mensal por projeto:** matriz projeto × mês de recebimento, com
+  "comp. mmm/aa" no cabeçalho, linha e coluna de total e o mês vigente destacado.
+  No modo vigente x planejado, a diferença aparece em linha pequena.
+- **Permissões** (Configurações › Perfis e permissões):
+  - a aba aparece com Painel da carteira › Ver **e** Faturamento (físico x
+    financeiro) › Ver;
+  - o botão **Exportar Excel** precisa de Painel da carteira › Exportar. O perfil
+    de consulta (Financeiro, Controladoria) vem só com Ver: para exportar,
+    acrescente Exportar ao perfil.
+- **Excel** (`Fluxo de caixa - carteira - AAAA-MM-DD.xlsx`), com os filtros da
+  tela:
+  - aba "Início de recebimento", com as colunas da tabela;
+  - aba "Fluxo de caixa", com uma linha por projeto × competência: projeto,
+    cliente, contrato, natureza, competência, mês de faturamento, NF até,
+    recebimento, previsto planejado, previsto vigente, realizado e situação.
+
+  Datas saem como data e valores como moeda.
