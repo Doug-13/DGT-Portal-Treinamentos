@@ -207,6 +207,65 @@ namespace DGT.Treinamentos.Plugins
             return texto.Length > TamanhoMaximoParecer ? texto.Substring(0, TamanhoMaximoParecer - 1) + "…" : texto;
         }
 
+        // {historico}: o que aconteceu no portal no último passo (as entradas do histórico do fluxo
+        // gravadas junto com a mais recente, até 2 minutos antes dela), da mais antiga para a mais
+        // nova: "10/12 16:47 · Fulano: Aprovar DEIP (Avaliação da DEIP) — parecer". Horário de Brasília.
+        internal const string MarcadorHistorico = "historico";
+        internal const int TamanhoMaximoHistorico = 3000;
+
+        internal static bool UsaMarcador(IEnumerable<string> modelos, string nome)
+        {
+            return modelos.Any(modelo => Marcador.Matches(modelo ?? string.Empty).Cast<Match>().Any(achado => achado.Groups[1].Value.Trim() == nome));
+        }
+
+        internal static string HistoricoRecente(string fluxoEstadoJson)
+        {
+            if (string.IsNullOrWhiteSpace(fluxoEstadoJson)) { return string.Empty; }
+            Newtonsoft.Json.Linq.JArray historico;
+            try
+            {
+                using (var leitor = new Newtonsoft.Json.JsonTextReader(new System.IO.StringReader(fluxoEstadoJson)) { DateParseHandling = Newtonsoft.Json.DateParseHandling.None })
+                {
+                    historico = Newtonsoft.Json.Linq.JObject.Load(leitor)["historico"] as Newtonsoft.Json.Linq.JArray;
+                }
+            }
+            catch (Newtonsoft.Json.JsonException)
+            {
+                return string.Empty;
+            }
+            if (historico == null) { return string.Empty; }
+
+            var itens = new List<KeyValuePair<DateTime, Newtonsoft.Json.Linq.JObject>>();
+            foreach (var item in historico.OfType<Newtonsoft.Json.Linq.JObject>())
+            {
+                DateTime data;
+                if (DateTime.TryParse((string)item["data"] ?? string.Empty, System.Globalization.CultureInfo.InvariantCulture,
+                    System.Globalization.DateTimeStyles.AdjustToUniversal | System.Globalization.DateTimeStyles.AssumeUniversal, out data))
+                {
+                    itens.Add(new KeyValuePair<DateTime, Newtonsoft.Json.Linq.JObject>(data, item));
+                }
+            }
+            if (itens.Count == 0) { return string.Empty; }
+            var maisNova = itens.Max(item => item.Key);
+            var linhas = itens.Where(item => item.Key >= maisNova.AddMinutes(-2))
+                .OrderBy(item => item.Key)
+                .Select(item =>
+                {
+                    var j = item.Value;
+                    var quem = ((string)j["executadoPorNome"] ?? string.Empty).Trim();
+                    var acao = ((string)j["acaoRotulo"] ?? string.Empty).Trim();
+                    var etapa = ((string)j["elementoNome"] ?? string.Empty).Trim();
+                    var comentario = Regex.Replace(((string)j["comentario"] ?? string.Empty).Trim(), "\\s+", " ");
+                    var texto = item.Key.AddHours(-3).ToString("dd/MM HH:mm", System.Globalization.CultureInfo.InvariantCulture)
+                        + " · " + (quem.Length > 0 ? quem : "Sistema") + ": " + (acao.Length > 0 ? acao : "ação")
+                        + (etapa.Length > 0 ? " (" + etapa + ")" : string.Empty)
+                        + (comentario.Length > 0 ? " — " + comentario : string.Empty);
+                    return texto;
+                });
+            var resultado = string.Join("\n", linhas);
+            return resultado.Length > TamanhoMaximoHistorico ? resultado.Substring(0, TamanhoMaximoHistorico - 1) + "…" : resultado;
+        }
+
         private static string SemAcento(string texto)
         {
             var decomposto = (texto ?? string.Empty).Normalize(System.Text.NormalizationForm.FormD);

@@ -14,16 +14,11 @@ import {
   IFluxoMetadado,
   IFluxoResponsavel,
   IFluxoTransicao,
-  LarguraCampo,
   StatusDocumentoEtapa,
   TipoCampoFluxo,
   TipoColunaTabela,
   TipoElementoFluxo
 } from '../../models/Fluxo';
-
-import {
-  LARGURAS_CAMPO
-} from '../fluxo/larguraCampo';
 
 // Tipo do evento de revisão (mesmo do campo IFluxoElemento.tipoRevisao).
 type TipoEventoRevisao = NonNullable<IFluxoElemento['tipoRevisao']>;
@@ -39,8 +34,7 @@ import {
 } from '../fluxo/assinaturaFluxo';
 
 import {
-  IConfigScript,
-  ehAcaoNativa
+  IConfigScript
 } from '../fluxo/scriptFluxo';
 
 import {
@@ -270,7 +264,7 @@ export interface IResultadoInterpretacao {
 // Listas aceitas
 // ------------------------------------------------------------
 
-const TIPOS_CAMPO: TipoCampoFluxo[] = ['avaliacao', 'componente', 'simNao', 'texto', 'textoLongo', 'numero', 'data', 'lista', 'tabela', 'usuario', 'documento', 'documentos', 'area', 'arquivo', 'titulo'];
+const TIPOS_CAMPO: TipoCampoFluxo[] = ['avaliacao', 'componente', 'simNao', 'texto', 'textoLongo', 'numero', 'data', 'lista', 'tabela', 'usuario', 'documento', 'documentos', 'area', 'arquivo'];
 const TIPOS_COLUNA: TipoColunaTabela[] = ['texto', 'textoLongo', 'numero', 'data', 'simNao', 'lista', 'usuario', 'documento', 'documentos', 'area'];
 const TIPOS_ELEMENTO: TipoElementoFluxo[] = ['inicio', 'fim', 'tarefaHumana', 'tarefaSistema', 'gateway', 'eventoRevisao', 'eventoNotificacao', 'subprocesso'];
 const TIPOS_RESPONSAVEL = ['autorRevisao', 'gestorArea', 'area', 'cargoArea', 'nivelHierarquico', 'usuario', 'campoUsuario'];
@@ -535,7 +529,6 @@ export const interpretarPacote = (
       exibirQuando: meta.exibirQuando && meta.exibirQuando.campo
         ? { campo: texto(meta.exibirQuando.campo), valor: texto(meta.exibirQuando.valor) }
         : undefined,
-      largura: LARGURAS_CAMPO.indexOf(meta.largura as LarguraCampo) > 0 ? meta.largura : undefined,
       ajuda: texto(meta.ajuda) || undefined
     });
   });
@@ -586,6 +579,30 @@ export const interpretarPacote = (
         ? { x: item.posicao.x, y: item.posicao.y, largura: item.posicao.largura || (TAMANHOS[tipo] || TAMANHOS.tarefaHumana).largura, altura: item.posicao.altura || (TAMANHOS[tipo] || TAMANHOS.tarefaHumana).altura }
         : { x: 0, y: 0, largura: 0, altura: 0 }
     };
+
+    // Fim: campos só para consulta no registro concluído.
+    if (tipo === 'fim') {
+      (item.campos || []).forEach((campo, c) => {
+        const chave = texto(campo.chave);
+        const meta = metadado(chave);
+        if (!meta) {
+          erros.push(`${onde} (${idOriginal}).campos[${c}]: o campo "${chave}" não está em "metadados". Declare-o lá primeiro.`);
+          return;
+        }
+        elemento.campos.push({
+          chave,
+          rotulo: texto(campo.rotulo) || meta.rotulo,
+          tipo: meta.tipo,
+          obrigatorio: false,
+          somenteLeitura: true,
+          opcoes: meta.opcoes,
+          colunas: meta.colunas,
+          avaliacao: meta.avaliacao,
+          componente: meta.componente,
+          ajuda: meta.ajuda
+        });
+      });
+    }
 
     if (tipo === 'tarefaHumana') {
       if (item.prazoDiasUteis !== undefined) {
@@ -764,7 +781,7 @@ export const interpretarPacote = (
         if (item.acaoSistema === 'executarScript') {
           const script = item.script || ({} as IConfigScript);
           elemento.script = {
-            acaoNativa: ehAcaoNativa(script.acaoNativa) ? script.acaoNativa : undefined,
+            acaoNativa: script.acaoNativa === 'lancarBomCigam' ? script.acaoNativa : undefined,
             parametros: script.parametros && typeof script.parametros === 'object'
               ? Object.keys(script.parametros).reduce((saida: Record<string, string>, chave) => {
                 saida[chave] = texto((script.parametros as Record<string, unknown>)[chave]);
@@ -1084,6 +1101,9 @@ export const exportarPacote = (
       if (el.descricao) { saida.descricao = el.descricao; }
       if (el.instrucoes) { saida.instrucoes = el.instrucoes; }
       if (el.subtitulo) { saida.subtitulo = el.subtitulo; }
+      if (el.tipo === 'fim' && el.campos.length > 0) {
+        saida.campos = el.campos.map(c => ({ chave: c.chave, obrigatorio: false, somenteLeitura: true }));
+      }
       if (el.tipo === 'tarefaHumana') {
         if (el.prazoDiasUteis !== undefined) { saida.prazoDiasUteis = el.prazoDiasUteis; }
         saida.responsaveis = el.responsaveis.map(r => {

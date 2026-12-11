@@ -529,7 +529,6 @@ const camposSincronizados = (
           colunas: metadado.colunas,
           avaliacao: metadado.avaliacao,
           componente: metadado.componente,
-          largura: metadado.largura,
           ajuda: metadado.ajuda
         });
       }
@@ -674,7 +673,13 @@ export const montarDefinicao = (
           prazoDiasUteis: humana ? config.prazoDiasUteis : undefined,
           responsaveis: humana ? config.responsaveis : [],
           acoes: humana ? (config.acoes as IFluxoAcao[]) : [],
-          campos: humana ? camposSincronizados(config.campos, dados.metadados) : [],
+          // Fim: campos só para consulta (nunca editáveis nem obrigatórios).
+          campos: humana
+            ? camposSincronizados(config.campos, dados.metadados)
+            : tipo === 'fim'
+              ? camposSincronizados(config.campos || [], dados.metadados)
+                .map(campo => ({ ...campo, obrigatorio: false, somenteLeitura: true, obrigatorioQuando: undefined, mostrarQuando: undefined, validarNosResultados: undefined }))
+              : [],
           acaoSistema: tipo === 'tarefaSistema' ? config.acaoSistema : undefined,
           statusDocumento: humana ? config.statusDocumento : undefined,
           // Retreinamento da etapa "Vigente": decidido pelo fluxo

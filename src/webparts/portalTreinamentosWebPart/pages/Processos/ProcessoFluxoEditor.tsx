@@ -1400,6 +1400,16 @@ const ProcessoFluxoEditor: React.FC<IProcessoFluxoEditorProps> = ({
           conteudo: painel('caminhos')
         }
       ]
+      : tipoSelecionado === 'fim' && configSelecionado
+        ? [
+          { id: 'geral', rotulo: 'Geral', conteudo: painel('geral') },
+          {
+            id: 'campos',
+            rotulo: 'Metadados (consulta)',
+            indicador: String((configSelecionado.campos || []).length),
+            conteudo: painel('campos')
+          }
+        ]
       : tipoSelecionado === 'eventoNotificacao' && configSelecionado
         ? [
           { id: 'notificacao', rotulo: 'Notificação', conteudo: editorNotificacoes('evento') },

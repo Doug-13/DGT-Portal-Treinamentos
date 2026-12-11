@@ -30,7 +30,7 @@ export const METODOS_SAIDA = ['PATCH', 'POST', 'PUT'];
 // Marcadores aceitos nas saídas (url e corpo). {campo:<chave>} lê um
 // campo do registro (metadado do fluxo).
 export const MARCADORES_SAIDA = [
-  'codigo', 'titulo', 'situacao', 'situacaoChave', 'etapaAtual', 'evento',
+  'codigo', 'titulo', 'situacao', 'situacaoChave', 'etapaAtual', 'evento', 'historico',
   'agora', 'link', 'registroId', 'url', 'ambiente', 'pastaAnexos'
 ];
 

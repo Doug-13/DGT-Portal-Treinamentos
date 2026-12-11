@@ -144,6 +144,11 @@ namespace DGT.Treinamentos.Plugins
                         nomeMarcador.Substring(IntegracaoConector.PrefixoParecerEtapa.Length));
                 }
 
+                if (IntegracaoConector.UsaMarcador(modelos, IntegracaoConector.MarcadorHistorico))
+                {
+                    marcadores[IntegracaoConector.MarcadorHistorico] = IntegracaoConector.HistoricoRecente(pos.GetAttributeValue<string>("dgt_fluxoestado"));
+                }
+
                 foreach (var saida in saidas)
                 {
                     Enviar(sistema, tracing, nome, integracao.GetAttributeValue<string>("dgt_segredo") ?? string.Empty, regras["autenticacao"] as JObject, saida, evento, marcadores, campos);

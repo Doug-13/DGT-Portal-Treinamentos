@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using DGT.Treinamentos.Plugins;
 using Xunit;
@@ -145,5 +145,17 @@ namespace DGT.Treinamentos.Plugins.Tests
             Assert.Equal(string.Empty, IntegracaoConector.Substituir("{campo:id.url}", null, campos, false));
             Assert.NotEmpty(IntegracaoConector.ValidarRegras("{\"saidas\":[{\"chave\":\"aa\",\"ambiente\":\"<chave>\",\"eventos\":[\"etapa\"],\"url\":\"{url}\"}]}"));
         }
-    }
+    
+        [Fact]
+        public void Historico_UltimoPasso_EmHorarioDeBrasilia()
+        {
+            var json = "{\"historico\":[" +
+                "{\"data\":\"2026-12-10T19:47:30Z\",\"executadoPorNome\":\"Sistema\",\"acaoRotulo\":\"Script executado\",\"elementoNome\":\"Tarefa\",\"sistema\":true}," +
+                "{\"data\":\"2026-12-10T19:47:10Z\",\"executadoPorNome\":\"Pessoa Teste\",\"acaoRotulo\":\"Aprovar\",\"elementoNome\":\"Avaliação\",\"comentario\":\"ok\"}," +
+                "{\"data\":\"2026-12-10T19:00:00Z\",\"executadoPorNome\":\"Antigo\",\"acaoRotulo\":\"Antes\",\"elementoNome\":\"E\"}]}";
+            var texto = IntegracaoConector.HistoricoRecente(json);
+            Assert.Equal("10/12 16:47 · Pessoa Teste: Aprovar (Avaliação) — ok\n10/12 16:47 · Sistema: Script executado (Tarefa)", texto);
+            Assert.True(IntegracaoConector.UsaMarcador(new[] { "x {historico}" }, IntegracaoConector.MarcadorHistorico));
+        }
+}
 }

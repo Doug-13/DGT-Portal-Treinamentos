@@ -27,6 +27,10 @@ começando por "- Novo:", "- Melhoria:" ou "- Correção:". No próximo
 - Novo: Contratos — botão "Criar oportunidade" (Dynamics para público, RD Station para privado) já na tela, desabilitado até a fase 4 ("Disponível na fase 4").
 - Script: rodar criar-tabelas-contratos.ps1 (tabelas dgt_contrato com a chave alternativa dgt_chave_contrato, dgt_contratooportunidade e dgt_contratosincronizacao).
 
+## [1.4.40] - 2026-12-10
+
+- Melhoria: ajustes e correções internas.
+
 ## [1.4.39] - 2026-12-08
 
 - Melhoria: ajustes e correções internas.
@@ -36,6 +40,7 @@ começando por "- Novo:", "- Melhoria:" ou "- Correção:". No próximo
 - Melhoria: ajustes e correções internas.
 
 ## [1.4.37] - 2026-12-08
+
 
 - Novo: Integrações › entrada do tipo "avançar" — um sistema de fora conclui a etapa de espera ("Aguardando …") de um registro que já existe, achado por um campo (ex.: idOportunidadeCrm), gravando os dados recebidos; o servidor confere o recebimento antes de aceitar. Novo marcador {pastaAnexos} nas saídas (link da pasta de anexos do registro). Usado pela Proposta Técnica: o CRM avança as esperas "Aguardando CRM" ao enviar a DEIP e ao concluir a Apresentação de Soluções.
 
