@@ -75,7 +75,11 @@ export const situacaoDeclaracoes = (d?: IDeclaracoesFicha): ISituacaoDeclaracoes
     };
   }
   if (d.situacao === 'Aguardando assinatura') {
-    return { estado: 'aguardando', texto: 'Aguardando assinatura' };
+    const reenvio = /^(\d{4})-(\d{2})-(\d{2})/.exec(d.reenviadaEm || '');
+    return {
+      estado: 'aguardando',
+      texto: reenvio ? `Aguardando assinatura (reenviada em ${reenvio[3]}/${reenvio[2]})` : 'Aguardando assinatura'
+    };
   }
   if (d.aceitas) {
     return { estado: 'formulario', texto: 'Aceitas no formulário (ficha antiga, sem assinatura no Clicksign)' };

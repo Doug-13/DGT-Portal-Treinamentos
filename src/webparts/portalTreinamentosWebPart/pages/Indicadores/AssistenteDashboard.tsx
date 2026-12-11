@@ -35,6 +35,8 @@ export interface IAssistenteDashboardProps {
   dados: { [fonte: string]: Linha[] };
   dataverseService: DataverseService;
   ano?: number;
+  // Painel com intervalo de meses (no lugar do ano).
+  periodo?: string;
   areaNome?: string;
   // Área filtrada (o consumo da IA vai para ela; vazia = regra do plugin).
   areaId?: string;
@@ -66,7 +68,7 @@ const AssistenteDashboard: React.FC<IAssistenteDashboardProps> = (props) => {
   React.useEffect(() => {
     setHistorico([]);
     setErro('');
-  }, [props.ano, props.areaNome, props.dashboardId]);
+  }, [props.ano, props.periodo, props.areaNome, props.dashboardId]);
 
   React.useEffect(() => {
     if (fimRef.current && historico.length > 0) {
@@ -75,8 +77,8 @@ const AssistenteDashboard: React.FC<IAssistenteDashboardProps> = (props) => {
   }, [historico.length, enviando]);
 
   const contexto: IContextoMontado = React.useMemo(
-    () => montarContextoDados(props.definicao, props.dados, { ano: props.ano, areaNome: props.areaNome }),
-    [props.definicao, props.dados, props.ano, props.areaNome]
+    () => montarContextoDados(props.definicao, props.dados, { ano: props.ano, periodo: props.periodo, areaNome: props.areaNome }),
+    [props.definicao, props.dados, props.ano, props.periodo, props.areaNome]
   );
 
   const sugestoes = perguntasSugeridas(props.definicao.assistente);

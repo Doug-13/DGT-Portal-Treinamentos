@@ -31,11 +31,18 @@ import {
   ALTURA_PX_MAX,
   ALTURA_PX_MIN,
   ordenarGrupos,
-  paginasDoDashboard
+  paginasDoDashboard,
+  IIntervaloMeses,
+  intervaloPadrao,
+  ajustarIntervalo,
+  anoMesValido,
+  limitesDoIntervalo,
+  rotuloAnoMes
 } from '../../services/dashboards/dashboardModelo';
 
 import {
   CATALOGO_DASHBOARD,
+  IContextoFonte,
   carregarFonte,
   rotuloMes
 } from '../../services/dashboards/fontesDashboard';
@@ -64,8 +71,9 @@ import {
 // DASHBOARD DO PORTAL (definição JSON da skill "dashboard-dgt")
 //
 // Busca ao vivo no Dataverse as fontes usadas pela definição, com o
-// filtro de ANO e de ÁREA (só as áreas que a pessoa pode ver; o
-// Administrador vê todas) e desenha cartões, gráficos e tabelas.
+// filtro de ANO (ou de intervalo de meses, filtros.intervalo) e de
+// ÁREA (só as áreas que a pessoa pode ver; o Administrador vê todas) e
+// desenha cartões, gráficos e tabelas.
 // ============================================================
 
 export interface IDashboardPortalViewProps {
@@ -394,6 +402,13 @@ const DashboardPortalView: React.FC<IDashboardPortalViewProps> = (props) => {
   // Filtros da tela (período e campos): só na consulta, não no salvo.
   const [mesInicio, setMesInicio] = React.useState(1);
   const [mesFim, setMesFim] = React.useState(12);
+  // filtros.intervalo: "De mês/ano até mês/ano" no lugar de ano e período.
+  // Abre nos últimos 12 meses; "texto" é o que está digitado nos campos
+  // (navegadores sem o seletor de mês mostram um campo de texto).
+  const intervaloAtivo = !!(props.definicao.filtros && props.definicao.filtros.intervalo === true);
+  const [intervalo, setIntervalo] = React.useState<IIntervaloMeses>(() => intervaloPadrao());
+  const [textoIntervalo, setTextoIntervalo] = React.useState<IIntervaloMeses>(intervalo);
+  const [avisoIntervalo, setAvisoIntervalo] = React.useState('');
   const [valoresCampo, setValoresCampo] = React.useState<{ [campo: string]: string }>({});
   const [dados, setDados] = React.useState<{ [fonte: string]: Linha[] }>({});
   const [carregando, setCarregando] = React.useState(true);
@@ -422,16 +437,23 @@ const DashboardPortalView: React.FC<IDashboardPortalViewProps> = (props) => {
     const fontes = fontesUsadas(props.definicao);
     // Um contexto por conjunto de áreas: fontes com a mesma regra
     // compartilham as consultas em comum (áreas, vínculos, atribuições).
-    const contextos: { [chave: string]: { dataverse: DataverseService; ano: number; areaIds?: string[] } } = {};
-    const contextoDa = (fonte: string): { dataverse: DataverseService; ano: number; areaIds?: string[] } => {
+    // Com intervalo: inicio/fim (fim exclusivo) para as fontes que sabem
+    // filtrar por eles (ia.consumo) e, para as demais, o ano do mês inicial.
+    // TODO: intervalo nas demais fontes (e nas embutidas com "ano").
+    const limites = intervaloAtivo ? limitesDoIntervalo(intervalo) : undefined;
+    const anoConsulta = limites ? limites.inicio.getFullYear() : ano;
+    const contextos: { [chave: string]: IContextoFonte } = {};
+    const contextoDa = (fonte: string): IContextoFonte => {
       const areaIds = areasDaFonte(fonte, area, props.areasPermitidas, props.modulosAdministrados);
       const chave = areaIds ? areaIds.join(',') || '(nenhuma)' : '(todas)';
-      contextos[chave] = contextos[chave] || { dataverse: props.dataverseService, ano, areaIds };
+      contextos[chave] = contextos[chave] || (limites
+        ? { dataverse: props.dataverseService, ano: anoConsulta, areaIds, inicio: limites.inicio, fim: limites.fim }
+        : { dataverse: props.dataverseService, ano, areaIds });
       return contextos[chave];
     };
     Promise.all(fontes.map(fonte => {
       // Fonte embutida no JSON: os dados já estão na definição.
-      const embutidas = linhasEmbutidas(props.definicao, fonte, ano);
+      const embutidas = linhasEmbutidas(props.definicao, fonte, anoConsulta);
       return embutidas
         ? Promise.resolve({ fonte, linhas: embutidas })
         : carregarFonte(fonte, contextoDa(fonte)).then(linhas => ({ fonte, linhas }));
@@ -450,15 +472,57 @@ const DashboardPortalView: React.FC<IDashboardPortalViewProps> = (props) => {
     return () => { ativo = false; };
   // As áreas de cada fonte derivam de area, areasPermitidas e modulosAdministrados.
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [props.definicao, props.dataverseService, ano, area, (props.areasPermitidas || []).join(','), (props.modulosAdministrados || []).join(',')]);
+  }, [props.definicao, props.dataverseService, ano, intervaloAtivo, intervalo.inicio, intervalo.fim, area, (props.areasPermitidas || []).join(','), (props.modulosAdministrados || []).join(',')]);
 
   const filtrosDef = definicao.filtros || {};
   const camposFiltro = (filtrosDef.campos || []).slice(0, 4);
+  // Com intervalo, o seletor de período some: mesInicio/mesFim não valem.
   const dadosFiltrados = React.useMemo(
-    () => aplicarFiltrosTela(dados, { mesInicio, mesFim, campos: valoresCampo }, catalogoPainel),
-    [dados, mesInicio, mesFim, valoresCampo]
+    () => aplicarFiltrosTela(dados, intervaloAtivo ? { campos: valoresCampo } : { mesInicio, mesFim, campos: valoresCampo }, catalogoPainel),
+    [dados, intervaloAtivo, mesInicio, mesFim, valoresCampo]
   );
-  const filtroAtivo = mesInicio > 1 || mesFim < 12 || Object.keys(valoresCampo).some(campo => !!valoresCampo[campo]);
+  const filtroAtivo = (!intervaloAtivo && (mesInicio > 1 || mesFim < 12)) || Object.keys(valoresCampo).some(campo => !!valoresCampo[campo]);
+
+  // Mudança num dos lados do intervalo: só consulta com um mês válido,
+  // já ajustado (fim ≥ início, no máximo 24 meses).
+  // O input type="month" dispara um evento a cada segmento digitado (ao
+  // digitar "11", o primeiro "1" já vira janeiro). Por isso o ajuste parte
+  // sempre da base guardada no foco do campo, não do último valor
+  // intermediário: os passos no meio não ficam gravados e o aviso no fim
+  // corresponde ao estado final. A consulta espera a digitação parar.
+  const baseIntervalo = React.useRef<IIntervaloMeses>(intervalo);
+  const intervaloPendente = React.useRef<IIntervaloMeses>(intervalo);
+  const esperaIntervalo = React.useRef<number | undefined>(undefined);
+  React.useEffect(() => () => { window.clearTimeout(esperaIntervalo.current); }, []);
+  const aplicarIntervaloPendente = (): void => {
+    window.clearTimeout(esperaIntervalo.current);
+    esperaIntervalo.current = undefined;
+    setIntervalo(intervaloPendente.current);
+  };
+  const focarIntervalo = (): void => {
+    baseIntervalo.current = intervaloPendente.current;
+  };
+  const sairIntervalo = (): void => {
+    if (esperaIntervalo.current !== undefined) {
+      aplicarIntervaloPendente();
+    }
+    baseIntervalo.current = intervaloPendente.current;
+    setTextoIntervalo(intervaloPendente.current);
+  };
+  const mudarIntervalo = (lado: 'inicio' | 'fim', valor: string): void => {
+    const digitado = { ...textoIntervalo, [lado]: valor };
+    if (!anoMesValido(valor)) {
+      setTextoIntervalo(digitado);
+      return;
+    }
+    const ajustado = ajustarIntervalo({ ...baseIntervalo.current, [lado]: valor }, lado);
+    const novo = { inicio: ajustado.inicio, fim: ajustado.fim };
+    intervaloPendente.current = novo;
+    setTextoIntervalo(novo);
+    setAvisoIntervalo(ajustado.aviso || '');
+    window.clearTimeout(esperaIntervalo.current);
+    esperaIntervalo.current = window.setTimeout(aplicarIntervaloPendente, 400);
+  };
 
   // Opções de cada campo: valores que existem nos dados carregados.
   const opcoesCampo = (campo: string): string[] => {
@@ -582,7 +646,36 @@ const DashboardPortalView: React.FC<IDashboardPortalViewProps> = (props) => {
           <div style={{ fontSize: '18px', fontWeight: 700 }}>{definicao.titulo}</div>
           {definicao.descricao && <div style={{ fontSize: '12px', opacity: 0.8, marginTop: '3px' }}>{definicao.descricao}</div>}
         </div>
-        {filtros.ano !== false && (
+        {intervaloAtivo && (
+          <label style={{ fontSize: '12px', display: 'flex', alignItems: 'center', gap: '6px' }}>
+            De
+            <input
+              type="month"
+              aria-label="Mês inicial do período"
+              placeholder="AAAA-MM"
+              value={textoIntervalo.inicio}
+              onFocus={focarIntervalo}
+              onChange={e => mudarIntervalo('inicio', e.target.value)}
+              onBlur={sairIntervalo}
+              style={{ padding: '5px 8px', borderRadius: '8px', border: 0, fontSize: '13px' }}
+            />
+            até
+            <input
+              type="month"
+              aria-label="Mês final do período"
+              placeholder="AAAA-MM"
+              value={textoIntervalo.fim}
+              onFocus={focarIntervalo}
+              onChange={e => mudarIntervalo('fim', e.target.value)}
+              onBlur={sairIntervalo}
+              style={{ padding: '5px 8px', borderRadius: '8px', border: 0, fontSize: '13px' }}
+            />
+          </label>
+        )}
+        {intervaloAtivo && avisoIntervalo && (
+          <span role="status" style={{ fontSize: '11px', opacity: 0.85, maxWidth: '260px' }}>{avisoIntervalo}</span>
+        )}
+        {!intervaloAtivo && filtros.ano !== false && (
           <label style={{ fontSize: '12px', display: 'flex', alignItems: 'center', gap: '6px' }}>
             Ano
             <select value={ano} onChange={e => setAno(Number(e.target.value))} style={{ padding: '6px 8px', borderRadius: '8px', border: 0, fontSize: '13px' }}>
@@ -599,7 +692,7 @@ const DashboardPortalView: React.FC<IDashboardPortalViewProps> = (props) => {
             </select>
           </label>
         )}
-        {filtrosDef.periodo && (
+        {!intervaloAtivo && filtrosDef.periodo && (
           <label style={{ fontSize: '12px', display: 'flex', alignItems: 'center', gap: '6px' }}>
             Período
             <select aria-label="Mês inicial" value={mesInicio} onChange={e => { const v = Number(e.target.value); setMesInicio(v); if (v > mesFim) { setMesFim(v); } }} style={{ padding: '6px 8px', borderRadius: '8px', border: 0, fontSize: '13px' }}>
@@ -761,7 +854,8 @@ const DashboardPortalView: React.FC<IDashboardPortalViewProps> = (props) => {
             definicao={definicao}
             dados={dadosFiltrados}
             dataverseService={props.dataverseService}
-            ano={filtros.ano !== false ? ano : undefined}
+            ano={!intervaloAtivo && filtros.ano !== false ? ano : undefined}
+            periodo={intervaloAtivo ? `${rotuloAnoMes(intervalo.inicio)} até ${rotuloAnoMes(intervalo.fim)}` : undefined}
             areaNome={area ? (props.areas.filter(item => item.id === area)[0] || { nome: area }).nome : undefined}
             areaId={area || undefined}
           />

@@ -561,6 +561,82 @@ const SolicitarDocumentosModal: React.FC<{
   );
 };
 
+// Administrador do módulo: reenvia a ficha para assinatura no Clicksign
+// (recusa, e-mail errado ou dado corrigido em "Editar dados da ficha").
+// O e-mail do representante não é guardado no portal: começa com o
+// "E-mail para pedidos / NF" e vai só nesta chamada.
+const MOTIVOS_REENVIO = ['Recusa da assinatura', 'Dado corrigido na ficha', 'E-mail do signatário errado'];
+
+const ReenviarAssinaturaModal: React.FC<{
+  fornecedor: IFornecedor;
+  fechar: () => void;
+  enviar: (nome: string, email: string, motivo: string) => Promise<void>;
+}> = ({ fornecedor, fechar, enviar }) => {
+  const [nome, setNome] = React.useState((fornecedor.declaracoes && fornecedor.declaracoes.representante) || '');
+  const [email, setEmail] = React.useState(destinatarioPedido(fornecedor));
+  const [motivo, setMotivo] = React.useState('');
+  const [confirmado, setConfirmado] = React.useState(false);
+  const [gravando, setGravando] = React.useState(false);
+  const [erro, setErro] = React.useState('');
+
+  const emailOk = emailValido(email);
+  const pode = !gravando && !!nome.trim() && emailOk && !!motivo.trim() && confirmado && !!fornecedor.protocolo;
+
+  const confirmar = async (): Promise<void> => {
+    setGravando(true);
+    setErro('');
+    try {
+      await enviar(nome.trim(), email.trim(), motivo.trim());
+    } catch (e) {
+      setErro(String((e as Error)?.message || e));
+      setGravando(false);
+    }
+  };
+
+  return (
+    <Modal
+      titulo="Reenviar a ficha para assinatura"
+      subtitulo="Gera a ficha de novo pelo modelo do Clicksign, com os dados atuais do cadastro, e envia ao representante e a Suprimentos."
+      aoFechar={() => { if (!gravando) { fechar(); } }}
+      largura={640}
+      rodape={(
+        <>
+          <button type="button" style={botao('secundario', gravando)} disabled={gravando} onClick={fechar}>Cancelar</button>
+          <button type="button" style={botao('principal', !pode)} disabled={!pode} onClick={() => { confirmar().catch(() => undefined); }}>
+            {gravando ? 'Enviando…' : 'Reenviar para assinatura'}
+          </button>
+        </>
+      )}
+    >
+      {erro && <Aviso tipo="alerta">{erro}</Aviso>}
+      {!fornecedor.protocolo && <Aviso tipo="alerta">Fornecedor sem protocolo: o retorno do Clicksign não teria como ser vinculado a ele.</Aviso>}
+
+      <label style={rotulo} htmlFor="ra-nome">Nome do signatário (representante)</label>
+      <input id="ra-nome" style={campo} value={nome} onChange={e => setNome(e.target.value)} disabled={gravando} />
+      <div style={ajuda}>Nome e sobrenome. Com uma palavra só, o Clicksign recebe &quot;{nome.trim() || 'Nome'} Representante&quot;.</div>
+
+      <label style={rotulo} htmlFor="ra-email">E-mail do signatário</label>
+      <input id="ra-email" style={campo} value={email} onChange={e => setEmail(e.target.value)} disabled={gravando} />
+      {email && !emailOk && <div style={{ ...ajuda, color: COR.indigo, fontWeight: 600 }}>E-mail inválido.</div>}
+      <div style={ajuda}>Começa com o &quot;E-mail para pedidos / NF&quot;: o e-mail do representante não é guardado no portal nem no histórico.</div>
+
+      <label style={rotulo} htmlFor="ra-motivo">Motivo (vai para o histórico)</label>
+      <select id="ra-motivo-sugestao" style={{ ...campo, marginBottom: '6px' }} value="" disabled={gravando}
+        onChange={e => { if (e.target.value) { setMotivo(e.target.value); } }}>
+        <option value="">Escolher um motivo comum…</option>
+        {MOTIVOS_REENVIO.map(m => <option key={m} value={m}>{m}</option>)}
+      </select>
+      <textarea id="ra-motivo" style={{ ...campo, resize: 'vertical' }} rows={2} value={motivo} onChange={e => setMotivo(e.target.value)} disabled={gravando} />
+      <div style={ajuda}>Não escreva CPF, CNPJ, e-mail ou dados bancários.</div>
+
+      <label style={{ display: 'flex', gap: '8px', alignItems: 'flex-start', fontSize: '13.5px', marginTop: '12px' }}>
+        <input type="checkbox" checked={confirmado} onChange={e => setConfirmado(e.target.checked)} disabled={gravando} />
+        <span>Confirmo o reenvio. Se houver um envelope anterior ainda em andamento, ele é cancelado, e as declarações voltam para &quot;Aguardando assinatura&quot;.</span>
+      </label>
+    </Modal>
+  );
+};
+
 // ------------------------------------------------------------
 // Ficha
 // ------------------------------------------------------------
@@ -575,7 +651,7 @@ const FichaFornecedorView: React.FC<{
   aoAlterar: (aviso?: string) => Promise<void>;
 }> = ({ servico, fornecedor, usuarioNome, administra, documentosPendentes, aoAlterar }) => {
 
-  const [editar, setEditar] = React.useState<'' | 'questionario' | 'quadro' | 'bancario' | 'dados' | 'pedido'>('');
+  const [editar, setEditar] = React.useState<'' | 'questionario' | 'quadro' | 'bancario' | 'dados' | 'pedido' | 'reenvio'>('');
   const [mostrarCpf, setMostrarCpf] = React.useState(false);
   const [mostrarConta, setMostrarConta] = React.useState(false);
 
@@ -756,7 +832,15 @@ const FichaFornecedorView: React.FC<{
         <Linha titulo="Detalhamento das respostas positivas">{f.detalhamentoPositivas}</Linha>
       </Bloco>
 
-      <Bloco numero="8" titulo="Declarações e compromissos">
+      <Bloco
+        numero="8"
+        titulo="Declarações e compromissos"
+        acao={administra && (
+          <button type="button" style={botao('secundario', !recebeEnvios(f))} disabled={!recebeEnvios(f)}
+            title={recebeEnvios(f) ? 'Gera a ficha de novo no Clicksign e envia ao representante e a Suprimentos' : MOTIVO_SEM_ENVIO}
+            onClick={() => setEditar('reenvio')}>Reenviar para assinatura</button>
+        )}
+      >
         {!f.declaracoes
           ? <div style={ajuda}>Ainda não recebidas.</div>
           : (
@@ -844,6 +928,18 @@ const FichaFornecedorView: React.FC<{
             await servico.solicitarDocumentos(f, documentos, observacao, usuarioNome);
             setEditar('');
             await aoAlterar('Pedido de documentos colocado na fila de e-mails (registrado no histórico).');
+          }}
+        />
+      )}
+
+      {editar === 'reenvio' && administra && (
+        <ReenviarAssinaturaModal
+          fornecedor={f}
+          fechar={() => setEditar('')}
+          enviar={async (nome, email, motivo) => {
+            const r = await servico.reenviarFichaAssinatura(f, { nome, email }, motivo);
+            setEditar('');
+            await aoAlterar(['Ficha reenviada para assinatura no Clicksign (registrado no histórico).', ...r.avisos].join(' '));
           }}
         />
       )}

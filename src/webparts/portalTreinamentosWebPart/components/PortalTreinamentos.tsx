@@ -101,6 +101,8 @@ import { CONTROLE_DOCUMENTAL, controleDocumentalHabilitado } from '../constants/
 import { IAmbiente, IEdicaoAmbiente } from '../models/Ambiente';
 import { AmbienteService, ambienteLiberado, podeCriarAmbiente, registrarAmbientesNoPortal } from '../services/ambientes/AmbienteService';
 import { solicitarAberturaRegistro } from '../services/ambientes/aberturaRegistro';
+import { solicitarAberturaContratos } from '../services/contratos/aberturaContratos';
+import { moduloLiberado } from '../utils/modulosPortal';
 import { IntegracaoEntradaService } from '../services/integracoes/IntegracaoEntradaService';
 import { solicitarAberturaProcesso as abrirProcessoNoEditor } from '../services/processos/ProcessoService';
 import AmbienteFormModal from '../pages/Ambientes/AmbienteFormModal';
@@ -896,6 +898,34 @@ const PortalTreinamentos:
         setPaginaAtual('ambiente');
       },
       [autorizacao.contexto, ambientes]
+    );
+
+    // ?pagina=contratos&contrato=<código> (e-mail do aviso D-70 dos
+    // Contratos): abre a página e o detalhe do contrato. Só com o módulo
+    // "contratos" liberado; uso único por carga; não mexe no link de
+    // ambientes acima.
+    const linkContratosUsado =
+      React.useRef(false);
+
+    React.useEffect(
+      () => {
+        const contexto = autorizacao.contexto;
+        if (linkContratosUsado.current || !contexto) {
+          return;
+        }
+        linkContratosUsado.current = true;
+        const parametros = new URLSearchParams(window.location.search);
+        if ((parametros.get('pagina') || '').trim() !== 'contratos' ||
+          !moduloLiberado(contexto.perfil, contexto.modulosPermitidos, 'contratos')) {
+          return;
+        }
+        const codigo = (parametros.get('contrato') || '').trim();
+        if (codigo) {
+          solicitarAberturaContratos({ contrato: codigo });
+        }
+        setPaginaAtual('contratos');
+      },
+      [autorizacao.contexto]
     );
 
     React.useEffect(
@@ -4122,6 +4152,24 @@ const PortalTreinamentos:
 
           pagina:
             'fornecedores',
+
+          modulo:
+            'outro',
+
+          novo:
+            true
+        },
+
+        // Contratos — visível só com o módulo "contratos" liberado.
+        {
+          label:
+            'Contratos',
+
+          icon:
+            'fileText' as IconeChave,
+
+          pagina:
+            'contratos',
 
           modulo:
             'outro',

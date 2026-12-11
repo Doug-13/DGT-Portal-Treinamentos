@@ -118,7 +118,7 @@ describe('Ponte do componente HTML', () => {
   it('só filtra colunas liberadas e escapa os valores', () => {
     const ok = montarConsultaFonte(fonte, { dgt_codigo: "31'00", dgt_chave: 'x' });
     expect(ok.erros).toEqual([]);
-    expect(ok.consulta).toBe("$select=dgt_codigo,dgt_name,dgt_categoria,dgt_chave&$filter=(dgt_ativo eq true) and dgt_codigo eq '31''00' and dgt_chave eq 'x'&$orderby=dgt_ordem asc");
+    expect(ok.consulta).toBe("$select=dgt_codigo,dgt_name,dgt_categoria,dgt_chave&$filter=(dgt_ativo eq true and (dgt_tipo eq null or dgt_tipo ne 'software')) and dgt_codigo eq '31''00' and dgt_chave eq 'x'&$orderby=dgt_ordem asc");
     expect(montarConsultaFonte(fonte, { dgt_senha: 'x' }).erros.join(' ')).toMatch(/não está liberada/);
   });
 

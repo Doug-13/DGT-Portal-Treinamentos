@@ -258,9 +258,15 @@ export interface IDefinicaoDashboard {
   // (ex.: 2026). Sem ele: painéis só de orçamento abrem no ano seguinte a
   // partir de julho (planejamento); os demais, no ano atual.
   // periodo: seletor "de mês / até mês" (vale para as fontes com "mes").
+  // intervalo: seletor "De mês/ano até mês/ano" (dois campos de mês) NO
+  // LUGAR dos seletores de ano e de período; pode atravessar a virada do
+  // ano (ex.: nov/2026 a fev/2027). Abre nos últimos 12 meses (com o mês
+  // atual); no máximo 24 meses. Só "ia.consumo" filtra pelo intervalo
+  // (use o campo "anoMes" para agrupar por mês); as demais fontes usam o
+  // ano do mês inicial.
   // campos: até 4 listas de seleção (ex.: status, tipo, responsável) que
   // filtram todas as fontes que têm o campo.
-  filtros?: { ano?: boolean; area?: boolean; anoPadrao?: 'atual' | 'proximo' | number; periodo?: boolean; campos?: string[] };
+  filtros?: { ano?: boolean; area?: boolean; anoPadrao?: 'atual' | 'proximo' | number; periodo?: boolean; intervalo?: boolean; campos?: string[] };
   secoes: ISecaoDashboard[];
   assistente?: IAssistenteDashboard;
   // Dados que vêm no próprio JSON (ids "planilha.…").
@@ -344,6 +350,107 @@ export const anoInicialDoDashboard = (definicao: IDefinicaoDashboard, hoje: Date
   const fontes = fontesUsadas(definicao);
   const soOrcamento = fontes.length > 0 && fontes.every(id => id.indexOf('orcamento.') === 0);
   return soOrcamento && hoje.getMonth() >= 6 ? atual + 1 : atual;
+};
+
+// ------------------------------------------------------------
+// Intervalo de meses (filtros.intervalo): "De mês/ano até mês/ano".
+// Meses no formato "AAAA-MM" (o mesmo do <input type="month">), que
+// ordena corretamente como texto. Limites no horário LOCAL, como a tela
+// Administrar IA (IaAdminService.consumoDoMes).
+// ------------------------------------------------------------
+
+export const LIMITE_MESES_INTERVALO = 24;
+export const MESES_INTERVALO_PADRAO = 12;
+// Fontes que sabem filtrar pelo intervalo; as demais usam o ano do mês inicial.
+export const FONTES_COM_INTERVALO = ['ia.consumo'];
+
+export interface IIntervaloMeses {
+  inicio: string;
+  fim: string;
+}
+
+const NOMES_MESES_INTERVALO = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
+
+// "2026-12" a partir de uma data (horário local).
+export const anoMesDe = (data: Date): string => `${data.getFullYear()}-${('0' + (data.getMonth() + 1)).slice(-2)}`;
+
+const lerAnoMes = (texto: string): { ano: number; mes: number } | undefined => {
+  const partes = /^(\d{4})-(\d{2})$/.exec(String(texto || '').trim());
+  if (!partes) {
+    return undefined;
+  }
+  const ano = Number(partes[1]);
+  const mes = Number(partes[2]);
+  return mes >= 1 && mes <= 12 && ano >= 2000 && ano <= 2100 ? { ano, mes } : undefined;
+};
+
+export const anoMesValido = (texto: string): boolean => !!lerAnoMes(texto);
+
+// Mês "AAAA-MM" somado de n meses (n pode ser negativo).
+const somarMeses = (texto: string, n: number): string => {
+  const lido = lerAnoMes(texto) as { ano: number; mes: number };
+  return anoMesDe(new Date(lido.ano, lido.mes - 1 + n, 1));
+};
+
+// Quantidade de meses do intervalo, contando o inicial e o final.
+export const mesesNoIntervalo = (intervalo: IIntervaloMeses): number => {
+  const a = lerAnoMes(intervalo.inicio);
+  const b = lerAnoMes(intervalo.fim);
+  return a && b ? (b.ano * 12 + b.mes) - (a.ano * 12 + a.mes) + 1 : 0;
+};
+
+// Padrão ao abrir: os últimos 12 meses, incluindo o mês atual.
+export const intervaloPadrao = (hoje: Date = new Date()): IIntervaloMeses => ({
+  inicio: anoMesDe(new Date(hoje.getFullYear(), hoje.getMonth() - (MESES_INTERVALO_PADRAO - 1), 1)),
+  fim: anoMesDe(new Date(hoje.getFullYear(), hoje.getMonth(), 1))
+});
+
+export const rotuloAnoMes = (texto: string): string => {
+  const lido = lerAnoMes(texto);
+  return lido ? `${NOMES_MESES_INTERVALO[lido.mes - 1]}/${lido.ano}` : texto;
+};
+
+// Ajusta o intervalo depois que a pessoa mudou um dos lados: o fim não
+// pode ser anterior ao início e o total não passa de 24 meses. O lado
+// que a pessoa NÃO mexeu é o que se move. Valores inválidos voltam ao
+// padrão (últimos 12 meses).
+export const ajustarIntervalo = (
+  intervalo: IIntervaloMeses,
+  alterado: 'inicio' | 'fim',
+  hoje: Date = new Date()
+): IIntervaloMeses & { aviso?: string } => {
+  if (!anoMesValido(intervalo.inicio) || !anoMesValido(intervalo.fim)) {
+    return { ...intervaloPadrao(hoje), aviso: 'Mês inválido: voltou para os últimos 12 meses.' };
+  }
+  let { inicio, fim } = intervalo;
+  let aviso: string | undefined;
+  if (mesesNoIntervalo({ inicio, fim }) < 1) {
+    if (alterado === 'inicio') {
+      fim = inicio;
+    } else {
+      inicio = fim;
+    }
+    aviso = 'O fim não pode ser anterior ao início: o período foi ajustado.';
+  }
+  if (mesesNoIntervalo({ inicio, fim }) > LIMITE_MESES_INTERVALO) {
+    if (alterado === 'inicio') {
+      fim = somarMeses(inicio, LIMITE_MESES_INTERVALO - 1);
+    } else {
+      inicio = somarMeses(fim, -(LIMITE_MESES_INTERVALO - 1));
+    }
+    aviso = `No máximo ${LIMITE_MESES_INTERVALO} meses: o período foi ajustado para ${rotuloAnoMes(inicio)} até ${rotuloAnoMes(fim)}.`;
+  }
+  return aviso ? { inicio, fim, aviso } : { inicio, fim };
+};
+
+// Datas da consulta (horário local): início = 1º dia do mês inicial;
+// fim EXCLUSIVO = 1º dia do mês seguinte ao mês final. Passa de novo
+// pelo ajuste: nunca sai uma consulta de mais de 24 meses.
+export const limitesDoIntervalo = (intervalo: IIntervaloMeses, hoje: Date = new Date()): { inicio: Date; fim: Date } => {
+  const valido = ajustarIntervalo(intervalo, 'inicio', hoje);
+  const a = lerAnoMes(valido.inicio) as { ano: number; mes: number };
+  const b = lerAnoMes(valido.fim) as { ano: number; mes: number };
+  return { inicio: new Date(a.ano, a.mes - 1, 1), fim: new Date(b.ano, b.mes, 1) };
 };
 
 
@@ -527,6 +634,25 @@ export const validarDashboard = (
   }
   if (bruto.filtros && bruto.filtros.periodo !== undefined && typeof bruto.filtros.periodo !== 'boolean') {
     erros.push('filtros.periodo deve ser true ou false.');
+  }
+  if (bruto.filtros && bruto.filtros.intervalo !== undefined && typeof bruto.filtros.intervalo !== 'boolean') {
+    erros.push('filtros.intervalo deve ser true ou false.');
+  }
+  if (bruto.filtros && bruto.filtros.intervalo === true) {
+    if (bruto.filtros.periodo === true) {
+      avisos.push('filtros.periodo é ignorado quando filtros.intervalo é true (o seletor "De … até" substitui ano e período).');
+    }
+    // TODO: intervalo nas demais fontes; por ora usam o ano do mês inicial.
+    const soAno: string[] = [];
+    bruto.secoes.forEach(secao => (secao && Array.isArray(secao.itens) ? secao.itens : []).forEach(item => {
+      const id = item && typeof item.fonte === 'string' ? item.fonte : '';
+      if (id && FONTES_COM_INTERVALO.indexOf(id) < 0 && soAno.indexOf(id) < 0) {
+        soAno.push(id);
+      }
+    }));
+    if (soAno.length > 0) {
+      avisos.push(`filtros.intervalo: só ${FONTES_COM_INTERVALO.join(', ')} segue o período "De … até"; ${soAno.join(', ')} usa(m) o ano do mês inicial.`);
+    }
   }
 
   bruto.secoes.forEach((secao, s) => {

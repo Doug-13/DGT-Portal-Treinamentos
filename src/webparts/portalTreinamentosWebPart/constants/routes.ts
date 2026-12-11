@@ -45,6 +45,9 @@ export type Pagina =
   | 'calculoHH'
   // Fornecedores: homologação e gestão (Suprimentos)
   | 'fornecedores'
+  // Contratos: contratos de cobrança do CIGAM vencendo (aviso D-70 e
+  // oportunidade no CRM)
+  | 'contratos'
   // Implantações: painel de gestão de implantações (carteira,
   // cronogramas, físico x financeiro, PMO e equipes de campo)
   | 'implantacoes'
@@ -97,6 +100,7 @@ export const ROTAS = {
   KITS: 'kits',
   CALCULO_HH: 'calculoHH',
   FORNECEDORES: 'fornecedores',
+  CONTRATOS: 'contratos',
   IMPLANTACOES: 'implantacoes',
   RH_PESSOAS: 'rhPessoas',
   PLANEJAMENTO_ORCAMENTARIO: 'planejamentoOrcamentario',

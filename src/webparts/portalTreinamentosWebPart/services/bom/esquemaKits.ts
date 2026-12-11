@@ -14,6 +14,8 @@
 // DESATIVADA (dgt_ativo = Não) e a alteração fica registrada.
 // ============================================================
 
+import { IDadosSoftware } from './catalogoSoftwares';
+
 export const TABELAS_KITS = {
   item: 'dgt_kititem',
   kit: 'dgt_kitkit',
@@ -129,7 +131,12 @@ export type TipoItemKit =
   // cálculo por faixa e opção, e a ficha de cada software (premissas
   // e alertas). Não aparecem em Equipamentos e itens.
   | 'servidor'
-  | 'servidorSoftware';
+  | 'servidorSoftware'
+  // Softwares Bridgefy (GO, Ela Segura, Data): aba Softwares, só
+  // consulta e sem preço. Não aparecem em Equipamentos e itens nem nas
+  // composições; o montador os usa só no bloco "Softwares do projeto"
+  // (catalogoSoftwares.ts, softwaresBridgefyBom.ts).
+  | 'software';
 
 export const TIPOS_SERVIDOR: TipoItemKit[] = ['servidor', 'servidorSoftware'];
 
@@ -163,4 +170,6 @@ export interface IAtributosItemKit {
   // Servidores: os dados da linha do memorial ou da ficha do
   // software (formato em catalogoServidores.ts).
   servidor?: unknown;
+  // Softwares: dados da linha da planilha de Suprimentos.
+  software?: IDadosSoftware;
 }

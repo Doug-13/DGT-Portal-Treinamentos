@@ -18,6 +18,20 @@ import {
   guidIa
 } from '../../services/ia/IaAdminService';
 
+import {
+  ehMes,
+  limitesConsumoPeriodo,
+  periodoMesAtual,
+  rotuloPeriodo
+} from '../../services/ia/consumoPeriodoIa';
+
+import {
+  IIntervaloMeses,
+  anoMesDe
+} from '../../services/dashboards/dashboardModelo';
+
+import SeletorPeriodoMeses from './SeletorPeriodoMeses';
+
 // ============================================================
 // ADMINISTRAR IA (menu do usuário › Administrar IA, só Administrador)
 //
@@ -25,7 +39,9 @@ import {
 //                A chave NUNCA volta para a tela: só o final (…a1B2).
 //  Preços ...... US$ por milhão de tokens, por modelo, e cotação do
 //                dólar (para o custo em R$).
-//  Limites ..... consumo do mês por área e limite mensal (US$).
+//  Limites ..... consumo por área no período escolhido (padrão: mês
+//                atual; até 24 meses) e limite mensal (US$). O limite e o
+//                uso do limite são sempre do mês atual.
 //  Áreas ....... área de cada funcionalidade (regra a) e área principal
 //                de quem tem várias áreas (regra b, reserva).
 // ============================================================
@@ -68,7 +84,11 @@ const AdministrarIaModal: React.FC<IAdministrarIaModalProps> = (props) => {
 
   const [aba, setAba] = React.useState<Aba>('chave');
   const [areasCarregadas, setAreasCarregadas] = React.useState<Array<{ id: string; nome: string }>>([]);
+  // Lista de áreas lida? (sem ela, não dá para dizer que uma área está
+  // "fora da lista").
+  const [areasOk, setAreasOk] = React.useState(false);
   const areas = props.areas || areasCarregadas;
+  const listaAreasOk = !!props.areas || areasOk;
 
   React.useEffect(() => {
     if (props.areas) {
@@ -81,10 +101,23 @@ const AdministrarIaModal: React.FC<IAdministrarIaModalProps> = (props) => {
           .map(area => ({ id: guidIa(area.id), nome: area.sigla ? `${area.sigla} · ${area.nome}` : area.nome }))
           .sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'))
       ))
-      .catch(() => setAreasCarregadas([]));
+      .then(() => setAreasOk(true))
+      .catch(() => { setAreasCarregadas([]); setAreasOk(false); });
   }, [props.dataverseService, props.areas]);
   const [config, setConfig] = React.useState<IConfiguracaoIa | undefined>(undefined);
   const [consumo, setConsumo] = React.useState<IConsumoArea[]>([]);
+  // Consumo no período escolhido (sem período diferente do mês atual,
+  // vale o consumo do mês).
+  const [periodo, setPeriodo] = React.useState<IIntervaloMeses>(() => periodoMesAtual());
+  // Mês a que o consumo do mês (e o uso do limite) se refere: o da
+  // última carga. Se o mês virar com a janela aberta, o período desse
+  // mês continua mostrando os dados certos.
+  const [mesCarregado, setMesCarregado] = React.useState<string>(() => anoMesDe(new Date()));
+  const [consumoPeriodo, setConsumoPeriodo] = React.useState<IConsumoArea[] | undefined>(undefined);
+  const [periodoTruncado, setPeriodoTruncado] = React.useState(false);
+  const [carregandoPeriodo, setCarregandoPeriodo] = React.useState(false);
+  const [erroPeriodo, setErroPeriodo] = React.useState('');
+  const consultaPeriodo = React.useRef(0);
   const [modelosSemPreco, setModelosSemPreco] = React.useState<string[]>([]);
   const [usuarios, setUsuarios] = React.useState<IUsuarioVariasAreas[]>([]);
   const [carregando, setCarregando] = React.useState(true);
@@ -118,8 +151,10 @@ const AdministrarIaModal: React.FC<IAdministrarIaModalProps> = (props) => {
     setErro('');
     try {
       aplicarConfig(await servico.carregarConfiguracao());
+      const mesReferencia = anoMesDe(new Date());
       const mes = await servico.consumoDoMes();
       setConsumo(mes.porArea);
+      setMesCarregado(mesReferencia);
       setModelosSemPreco(mes.modelosSemPreco);
       setUsuarios(await servico.usuariosComVariasAreas());
     } catch (falha) {
@@ -130,6 +165,40 @@ const AdministrarIaModal: React.FC<IAdministrarIaModalProps> = (props) => {
   };
 
   React.useEffect(() => { carregar().catch(() => undefined); }, [servico]);
+
+  // Período diferente do mês atual: consulta o consumo dele. Respostas
+  // atrasadas de um período anterior são descartadas.
+  React.useEffect(() => {
+    const numero = ++consultaPeriodo.current;
+    setErroPeriodo('');
+    setPeriodoTruncado(false);
+    if (ehMes(periodo, mesCarregado)) {
+      setConsumoPeriodo(undefined);
+      setCarregandoPeriodo(false);
+      return;
+    }
+    const limitesPeriodo = limitesConsumoPeriodo(periodo);
+    setCarregandoPeriodo(true);
+    servico.consumoDoPeriodo(limitesPeriodo.inicio, limitesPeriodo.fim)
+      .then(resultado => {
+        if (numero === consultaPeriodo.current) {
+          setConsumoPeriodo(resultado.porArea);
+          setPeriodoTruncado(!!resultado.truncado);
+        }
+      })
+      .catch(falha => {
+        if (numero === consultaPeriodo.current) {
+          setConsumoPeriodo([]);
+          setErroPeriodo(falha instanceof Error ? falha.message : String(falha));
+        }
+      })
+      .then(() => {
+        if (numero === consultaPeriodo.current) {
+          setCarregandoPeriodo(false);
+        }
+      })
+      .catch(() => undefined);
+  }, [servico, periodo.inicio, periodo.fim, mesCarregado]);
 
   const executar = async (acao: () => Promise<string>, recarregar = true): Promise<void> => {
     setOcupado(true);
@@ -283,33 +352,75 @@ const AdministrarIaModal: React.FC<IAdministrarIaModalProps> = (props) => {
   );
 
   const abaLimites = (): React.ReactNode => {
+    const mesAtual = ehMes(periodo, mesCarregado);
+    // Falha na leitura do período: mostra "—", não zero.
+    const semDados = !mesAtual && !!erroPeriodo;
+    // Chamadas e consumo: do período escolhido. Uso do limite: sempre do
+    // mês atual (o limite é mensal).
+    const doPeriodo = mesAtual ? consumo : (consumoPeriodo || []);
     const linhas = areas.map(area => {
-      const usado = consumo.filter(item => guidIa(item.areaId) === guidIa(area.id))[0];
-      return { area, usado };
+      const usado = doPeriodo.filter(item => guidIa(item.areaId) === guidIa(area.id))[0];
+      const usadoMes = consumo.filter(item => guidIa(item.areaId) === guidIa(area.id))[0];
+      return { area, usado, usadoMes };
     });
-    const semArea = consumo.filter(item => !item.areaId)[0];
-    const total = consumo.reduce((soma, item) => soma + item.custoUsd, 0);
-    const totalBrl = consumo.reduce((soma, item) => soma + item.custoBrl, 0);
+    // Consumo de área que não está mais na lista de áreas ativas (ex.:
+    // área desativada) ainda aparece no período.
+    const outrasAreas = listaAreasOk
+      ? doPeriodo.filter(item => !!item.areaId && !areas.some(area => guidIa(area.id) === guidIa(item.areaId)))
+      : [];
+    const semArea = doPeriodo.filter(item => !item.areaId)[0];
+    const total = doPeriodo.reduce((soma, item) => soma + item.custoUsd, 0);
+    const totalBrl = doPeriodo.reduce((soma, item) => soma + item.custoBrl, 0);
+    const rotulo = rotuloPeriodo(periodo);
     return (
       <div>
-        <div style={{ fontSize: '12.5px', color: '#64748b', marginBottom: '10px' }}>
-          Consumo do mês atual e limite mensal por área (US$). Ao atingir o limite, a IA fica bloqueada para aquela área até o mês
-          seguinte. Deixe em branco para não limitar. Total do mês: <strong>{usd(total)}</strong>{totalBrl > 0 ? ` (${brl(totalBrl)})` : ''}.
+        <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap', marginBottom: '8px', fontSize: '12.5px', color: '#334155' }}>
+          <strong>Período do consumo</strong>
+          <SeletorPeriodoMeses valor={periodo} aoMudar={setPeriodo} desabilitado={ocupado} />
+          <button
+            type="button"
+            style={{ ...botao, padding: '5px 10px', fontSize: '12px', opacity: mesAtual || ocupado ? 0.5 : 1, cursor: mesAtual || ocupado ? 'default' : 'pointer' }}
+            disabled={mesAtual || ocupado}
+            title={mesAtual ? 'Já está no mês atual' : undefined}
+            onClick={() => setPeriodo(periodoMesAtual())}
+          >
+            Mês atual
+          </button>
+          {carregandoPeriodo && <span role="status" style={{ color: '#64748b' }}>Carregando…</span>}
         </div>
-        <div style={{ maxHeight: '380px', overflowY: 'auto' }}>
+        {erroPeriodo && <div role="alert" style={{ fontSize: '12.5px', color: '#b42318', marginBottom: '8px' }}>Não foi possível ler o consumo do período: {erroPeriodo}</div>}
+        {!mesAtual && periodoTruncado && !carregandoPeriodo && (
+          <div role="alert" style={{ fontSize: '12.5px', color: '#92400e', marginBottom: '8px' }}>
+            O período tem 25.000 chamadas ou mais: os totais podem estar incompletos. Escolha um período menor.
+          </div>
+        )}
+        <div style={{ fontSize: '12.5px', color: '#64748b', marginBottom: '10px' }}>
+          {mesAtual
+            ? <>Consumo do mês atual e limite mensal por área (US$). Ao atingir o limite, a IA fica bloqueada para aquela área até o mês
+              seguinte. Deixe em branco para não limitar. Total do mês: <strong>{usd(total)}</strong>{totalBrl > 0 ? ` (${brl(totalBrl)})` : ''}.</>
+            : <>Chamadas e consumo de <strong>{rotulo}</strong>. Total do período: <strong>{carregandoPeriodo ? '…' : semDados ? '—' : usd(total)}</strong>{!carregandoPeriodo && !semDados && totalBrl > 0 ? ` (${brl(totalBrl)})` : ''}.
+              O limite e o uso do limite são sempre do mês atual: ao atingir o limite, a IA fica bloqueada para a área até o mês seguinte.</>}
+        </div>
+        <div style={{ maxHeight: '380px', overflowY: 'auto', opacity: carregandoPeriodo ? 0.55 : 1 }}>
           <table style={{ width: '100%', borderCollapse: 'collapse' }}>
             <thead>
-              <tr><th style={cabecalho}>Área</th><th style={cabecalho}>Chamadas</th><th style={cabecalho}>Consumo do mês</th><th style={cabecalho}>Limite mensal (US$)</th><th style={cabecalho}>Uso do limite</th></tr>
+              <tr>
+                <th style={cabecalho}>Área</th>
+                <th style={cabecalho}>Chamadas{mesAtual ? '' : ' (período)'}</th>
+                <th style={cabecalho}>{mesAtual ? 'Consumo do mês' : 'Consumo no período'}</th>
+                <th style={cabecalho}>Limite mensal (US$)</th>
+                <th style={cabecalho}>{mesAtual ? 'Uso do limite' : 'Uso do limite (mês atual)'}</th>
+              </tr>
             </thead>
             <tbody>
-              {linhas.map(({ area, usado }) => {
+              {linhas.map(({ area, usado, usadoMes }) => {
                 const limite = Number(String(limites[guidIa(area.id)] || '').replace(',', '.')) || 0;
-                const percentual = limite > 0 && usado ? Math.min(100, Math.round((usado.custoUsd / limite) * 100)) : 0;
+                const percentual = limite > 0 && usadoMes ? Math.min(100, Math.round((usadoMes.custoUsd / limite) * 100)) : 0;
                 return (
                   <tr key={area.id}>
                     <td style={celula}>{area.nome}</td>
-                    <td style={celula}>{usado ? usado.chamadas : 0}</td>
-                    <td style={celula}>{usd(usado ? usado.custoUsd : 0)}{usado && usado.custoBrl > 0 ? ` · ${brl(usado.custoBrl)}` : ''}</td>
+                    <td style={celula}>{semDados ? '—' : usado ? usado.chamadas : 0}</td>
+                    <td style={celula}>{semDados ? '—' : <>{usd(usado ? usado.custoUsd : 0)}{usado && usado.custoBrl > 0 ? ` · ${brl(usado.custoBrl)}` : ''}</>}</td>
                     <td style={{ ...celula, width: '150px' }}>
                       <input
                         style={inputStyle}
@@ -330,6 +441,26 @@ const AdministrarIaModal: React.FC<IAdministrarIaModalProps> = (props) => {
                           </div>
                         )
                         : <span style={{ fontSize: '12px', color: '#94a3b8' }}>—</span>}
+                    </td>
+                  </tr>
+                );
+              })}
+              {outrasAreas.map(item => {
+                // Área desativada pode ter limite gravado, que continua valendo.
+                const limiteFora = Number(String(limites[guidIa(item.areaId)] || '').replace(',', '.')) || 0;
+                const usadoMesFora = consumo.filter(c => guidIa(c.areaId) === guidIa(item.areaId))[0];
+                const percentualFora = limiteFora > 0 ? Math.min(100, Math.round(((usadoMesFora ? usadoMesFora.custoUsd : 0) / limiteFora) * 100)) : 0;
+                return (
+                  <tr key={item.areaId}>
+                    <td style={{ ...celula, fontStyle: 'italic' }}>{item.areaNome} (área fora da lista atual)</td>
+                    <td style={celula}>{item.chamadas}</td>
+                    <td style={celula}>{usd(item.custoUsd)}{item.custoBrl > 0 ? ` · ${brl(item.custoBrl)}` : ''}</td>
+                    <td style={celula} colSpan={2}>
+                      <span style={{ fontSize: '12px', color: '#64748b' }}>
+                        {limiteFora > 0
+                          ? `Limite ${usd(limiteFora)} gravado (área fora da lista) · uso no mês atual: ${percentualFora}%`
+                          : 'Sem limite configurável aqui.'}
+                      </span>
                     </td>
                   </tr>
                 );
@@ -455,7 +586,7 @@ const AdministrarIaModal: React.FC<IAdministrarIaModalProps> = (props) => {
   const abas: Array<{ chave: Aba; rotulo: string }> = [
     { chave: 'chave', rotulo: '🔑 Chave' },
     { chave: 'precos', rotulo: 'Preços' },
-    { chave: 'limites', rotulo: 'Limites e consumo do mês' },
+    { chave: 'limites', rotulo: 'Limites e consumo' },
     { chave: 'areas', rotulo: 'Áreas' }
   ];
 

@@ -116,9 +116,10 @@ const desenhoAberto = (): boolean => /Fluxo de Auditoria · .+ · v3/.test(raiz.
 const itensSequencia = (): HTMLElement[] => Array.prototype.slice.call(raiz.querySelectorAll('[role="list"][aria-label="Sequência de atividades"] [role="listitem"]'));
 
 // Menu "Seções do registro" (painel esquerdo): cada botão tem ícone,
-// rótulo e, no Histórico, o contador de eventos.
+// rótulo e, no Histórico, o contador de eventos. O botão ‹ / › de
+// recolher o painel (aria-expanded) não é item do menu.
 const itensMenu = (): HTMLButtonElement[] =>
-  Array.prototype.slice.call(raiz.querySelectorAll('nav[aria-label="Seções do registro"] button'));
+  Array.prototype.slice.call(raiz.querySelectorAll('nav[aria-label="Seções do registro"] button[aria-pressed]'));
 const rotuloMenu = (botao: HTMLButtonElement): string =>
   ((botao.querySelectorAll('span')[1] as HTMLElement).textContent || '').trim();
 const contadorMenu = (botao: HTMLButtonElement): string | undefined => {

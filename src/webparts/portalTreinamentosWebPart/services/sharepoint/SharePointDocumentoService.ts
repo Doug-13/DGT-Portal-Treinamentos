@@ -165,6 +165,36 @@ export class SharePointDocumentoService {
     return this.siteUrl;
   }
 
+  // Leitura de um arquivo DESTE site pela sessão do usuário (ex.: a
+  // sugestão da IA no Conferir de Fornecedores). caminhoServidor =
+  // /sites/X/Biblioteca/.../arquivo.pdf. tamanho: Length informado pelo
+  // SharePoint (0 se não vier).
+  public async tamanhoArquivo(caminhoServidor: string): Promise<number> {
+    const resposta = await this.client.get(
+      `${this.siteUrl}/_api/web/GetFileByServerRelativePath(decodedurl='${encodeURIComponent(escaparOData(caminhoServidor))}')?$select=Length`,
+      SPHttpClient.configurations.v1,
+      { headers: { Accept: 'application/json;odata=nometadata' } }
+    );
+    if (!resposta.ok) {
+      throw new Error(resposta.status === 401 || resposta.status === 403
+        ? 'sem acesso ao arquivo no SharePoint'
+        : `o SharePoint não encontrou o arquivo (${resposta.status})`);
+    }
+    const dados = (await resposta.json()) as { Length?: string | number };
+    return Number(dados.Length || 0);
+  }
+
+  public async baixarArquivo(caminhoServidor: string): Promise<ArrayBuffer> {
+    const resposta = await this.client.get(
+      `${this.siteUrl}/_api/web/GetFileByServerRelativePath(decodedurl='${encodeURIComponent(escaparOData(caminhoServidor))}')/$value`,
+      SPHttpClient.configurations.v1
+    );
+    if (!resposta.ok) {
+      throw new Error(`não foi possível baixar o arquivo (${resposta.status})`);
+    }
+    return resposta.arrayBuffer();
+  }
+
   private async criarBibliotecaDocumentos():
     Promise<void> {
 

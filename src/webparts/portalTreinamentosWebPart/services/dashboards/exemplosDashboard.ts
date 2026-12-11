@@ -343,16 +343,16 @@ export const EXEMPLOS_DASHBOARD: { [nome: string]: IDefinicaoDashboard } = {
     "titulo": "Consumo de IA",
     "descricao": "Uso da IA do portal por área, usuário e funcionalidade: chamadas, tokens e custo",
     "filtros": {
-      "ano": true,
+      "intervalo": true,
       "area": true
     },
     "secoes": [
       {
-        "titulo": "Resumo do ano",
+        "titulo": "Resumo do período",
         "itens": [
           {
             "tipo": "cartao",
-            "titulo": "Custo no ano (US$)",
+            "titulo": "Custo no período (US$)",
             "fonte": "ia.consumo",
             "medida": "custoUsd",
             "agregacao": "soma",
@@ -360,7 +360,7 @@ export const EXEMPLOS_DASHBOARD: { [nome: string]: IDefinicaoDashboard } = {
           },
           {
             "tipo": "cartao",
-            "titulo": "Custo no ano (R$)",
+            "titulo": "Custo no período (R$)",
             "fonte": "ia.consumo",
             "medida": "custoBrl",
             "agregacao": "soma",
@@ -418,7 +418,7 @@ export const EXEMPLOS_DASHBOARD: { [nome: string]: IDefinicaoDashboard } = {
             "grafico": "barrasEmpilhadas",
             "titulo": "Custo mês a mês por área (US$)",
             "fonte": "ia.consumo",
-            "dimensao": "mes",
+            "dimensao": "anoMes",
             "serieDimensao": "area",
             "series": [
               {
@@ -426,6 +426,33 @@ export const EXEMPLOS_DASHBOARD: { [nome: string]: IDefinicaoDashboard } = {
                 "rotulo": "US$"
               }
             ],
+            "ordenar": "dimensao asc",
+            "formato": "numero",
+            "largura": 2
+          },
+          {
+            "tipo": "tabela",
+            "titulo": "Consumo por mês e área",
+            "fonte": "ia.consumo",
+            "dimensoes": [
+              "anoMes",
+              "area"
+            ],
+            "medidas": [
+              {
+                "medida": "custoUsd",
+                "rotulo": "Custo (US$)"
+              },
+              {
+                "medida": "custoBrl",
+                "rotulo": "Custo (R$)"
+              },
+              {
+                "medida": "chamadas",
+                "rotulo": "Chamadas"
+              }
+            ],
+            "ordenar": "dimensao asc",
             "formato": "numero",
             "largura": 2
           }

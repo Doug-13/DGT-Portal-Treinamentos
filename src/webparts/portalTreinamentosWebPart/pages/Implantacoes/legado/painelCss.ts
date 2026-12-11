@@ -9795,4 +9795,37 @@ header.top {
   border-radius: 0;
   min-height: 100%;
 }
+/* Painel da carteira › Fluxo de caixa (Financeiro) */
+.ctltb td .sub {
+  display: block;
+  font-size: 11px;
+  font-weight: 400;
+  color: var(--muted);
+}
+.ctltb .fcdif {
+  display: block;
+  font-size: 10.5px;
+  font-weight: 600;
+}
+table.fcini td,
+table.fcini th {
+  font-family: inherit;
+}
+/* cabeçalho de uma linha só (as regras de .ctltb são para o cabeçalho de duas linhas) */
+table.ctltb.fcini thead tr th {
+  border-bottom: 1px solid var(--line);
+  padding: 9px 12px;
+  font-size: 12px;
+}
+table.fcini td.dts,
+table.fcini td.mn {
+  font-family: ui-monospace, Menlo, Consolas, monospace;
+}
+.fcchip {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0 0 10px;
+  font-size: 13px;
+}
 `;

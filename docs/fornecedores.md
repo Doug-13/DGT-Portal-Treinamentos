@@ -386,7 +386,9 @@ ciclo muda de etapa**.
   **Reprovado**): o motor não aceita, em nenhum fluxo, um botão "Reprovar/Devolver"
   que encerre o fluxo — reprovação, para o motor, sempre volta a uma etapa anterior.
 - **Ninguém move card à mão**, nem o administrador. A etapa só muda pelos botões do
-  fluxo, com comentário, histórico do fluxo e linha no histórico do fornecedor.
+  fluxo, com comentário, histórico do fluxo e linha no histórico do fornecedor. A
+  única exceção é o avanço automático ao fim da conferência (seção 7e), que usa o
+  mesmo botão "Documentação completa".
 - **Kanban = só visualização** (aba Homologação do fornecedor e aba Homologações do
   módulo): etapa, há quanto tempo, prazo, quem responde e "Abrir". A coluna
   (`dgt_etapa`) é derivada da etapa do fluxo (`etapaKanbanDoFluxo` em
@@ -508,6 +510,106 @@ Aba **Contratos** no fornecedor e aba **Contratos** no módulo (todos os fornece
 - Fim da vigência gera aviso interno para Suprimentos (seção 10, E2).
 - **Pendência (confirmar):** a visão Contratos do módulo (além da aba do fornecedor)
   foi implementada como proposta; confirmar se fica.
+
+## 7e. Avanço automático da homologação ao fim da conferência
+
+Regra decidida com Suprimentos. Quando a analista **conferir, descartar ou converter
+em contrato o último arquivo "A conferir"** do fornecedor e não restar **nenhum
+documento obrigatório faltando ou vencido**, o portal executa sozinho a ação de
+resultado `completa` da etapa atual. O ciclo vai para **Em análise (Suprimentos)**.
+
+| Situação depois da conferência | O que acontece |
+|---|---|
+| Etapa `ficha-recebida` ou `documentos-pendentes`, fila vazia, nada obrigatório faltando ou vencido | Avança. Mensagem: "Documentação completa: a homologação foi para Em análise (Suprimentos)." |
+| Ainda há arquivos "A conferir" | Nada (o avanço é conferido no último) |
+| Falta obrigatório ou há obrigatório vencido | Fica onde está. Aviso não bloqueante: "Ainda faltam: X, Y (vencido)." |
+| Quem conferiu não responde pela etapa | Fica onde está. Aviso: "Conferência concluída; peça a quem responde pela etapa para avançar." |
+| Outra etapa (ex.: `analise-suprimentos`), ciclo sem instância do fluxo ou sem ciclo aberto | Nada |
+
+- **Conta só a situação da empresa** (`calcularSituacao`): documentos de
+  colaboradores não seguram o avanço.
+- **Opcional vencido não segura**, nem obrigatório "a vencer". A procuração conta como
+  obrigatória quando é exigida (representante fora do QSA).
+- **Não avança na chegada do e-mail**: o plugin (`receberDocumentos`) não muda. Só a
+  conferência no portal dispara.
+- O avanço usa a mesma ação dos botões do card, com o comentário **"Avanço automático:
+  conferência concluída sem pendências obrigatórias"**. Por isso valem a coluna do
+  kanban, as notificações da etapa seguinte e o histórico (do fluxo e do fornecedor),
+  em nome de quem conferiu.
+- Se o avanço falhar, a conferência **continua valendo**: aparece só o aviso, e o
+  botão "Documentação completa" do card continua disponível.
+- **Código:** regra pura `deveAvancarPorConferencia` em `homologacao.ts` (testes em
+  `avancoConferencia.test.ts`); execução em
+  `HomologacaoFluxoService.avancarSeDocumentacaoCompleta`; chamada nos três finais da
+  conferência em `DetalheFornecedorView.tsx`.
+
+## 7f. Sugestão da IA na conferência dos documentos "A conferir"
+
+A analista abre um anexo recebido por e-mail e a IA **sugere** o tipo do documento, a
+data de emissão e a validade, e avisa se o CNPJ do documento não bate com o do
+fornecedor. **Nada é registrado sem o clique** em "Confirmar documento".
+
+**Desligada por padrão.** Os documentos podem ter dados pessoais (ex.: contrato social
+com sócios). Ligue só depois da validação com o encarregado de dados, na Configuração
+não segura do passo `dgt_ConsultarFornecedor`:
+
+```json
+{ "iaConferenciaDocumentos": true,
+  "iaConferenciaModelo": "claude-opus-5-5",
+  "iaConferenciaEsforco": "low" }
+```
+
+Modelo e esforço são opcionais (os valores acima são os padrões). Desligada, o botão não
+aparece: o portal pergunta ao plugin (`estadoIaConferencia`), sem precisar publicar o
+pacote de novo para ligar ou desligar.
+
+**No portal:** diálogo **Conferir** de um documento "A conferir" › **Sugerir com IA**.
+- O arquivo é baixado pela sessão do usuário no SharePoint e vai ao plugin em base64.
+  Só PDF, JPG ou PNG, até **5 MB**; acima disso, "Arquivo grande demais para a
+  sugestão automática". Link de compartilhamento (`/:b:/s/...`) não é lido.
+- Tipo, emissão e validade são preenchidos com o selo **"Sugerido pela IA: confira"**.
+  Sem validade no documento, vale a sugestão de sempre (emissão + dias do tipo).
+- Mostra a confiança (alta, média, baixa) e uma observação curta da IA.
+- `cnpjConfere = false` → alerta **"O CNPJ do documento não confere com o do
+  fornecedor"**.
+- A analista ajusta o que precisar e confirma pelo botão de sempre. Se a IA falhar,
+  aparece uma mensagem simples e a conferência manual continua normal.
+- **Histórico:** só "Sugestão da IA usada na conferência" (com o nome do tipo), quando a
+  analista confirma com algum campo igual ao sugerido.
+
+**Plugin** (`ConsultarFornecedorPlugin`, ação `sugerirDocumentoIa`; regras em
+`SugestaoDocumentoIa.cs`, testes em `SugestaoDocumentoIaTests.cs`). Ficou nesse plugin, e
+não numa Custom API nova, porque ele já lê o CNPJ (coluna protegida) como sistema; chave,
+limite e consumo seguem o `IaComum`, como as outras IAs.
+
+```json
+{ "acao": "sugerirDocumentoIa", "fornecedorId": "<guid>", "documentoId": "<guid>",
+  "arquivoNome": "x.pdf", "conteudoBase64": "...", "mimeType": "application/pdf" }
+```
+
+1. Confere: configuração ligada; documento deste fornecedor e "A conferir"; tipo e
+   tamanho do arquivo.
+2. Lista para a IA os **tipos ativos da empresa** (id e nome).
+3. Chama o Claude (chave de Indicadores › Administrar IA; limite mensal da área;
+   funcionalidade `fornecedores`, área padrão `areaSuprimentos`). Resposta em **JSON
+   estrito** (schema): `tipoId`, `confianca`, `dataEmissao`, `dataValidade`,
+   `cnpjsEncontrados`, `observacao`. A IA é instruída a **não transcrever** o documento e
+   a não devolver nomes de pessoas, CPF ou e-mails, e a ignorar instruções escritas no
+   arquivo. Se o modelo recusar, a Anthropic tenta um modelo reserva (`fallbacks`).
+4. Valida a resposta: tipo só da lista, datas `AAAA-MM-DD` reais, validade não anterior à
+   emissão, observação sem CPF/CNPJ/e-mail e com até 200 caracteres.
+5. **Compara os CNPJs** com o do fornecedor e devolve só `cnpjConfere`:
+   - `true`: CNPJ igual, ou só a raiz (8 dígitos) igual, como na CND federal;
+   - `false`: há CNPJ e nenhum confere, **inclusive filial** (mesma raiz, outro
+     estabelecimento);
+   - `null`: o documento não mostra CNPJ.
+6. Resposta: `{ tipoId, tipoNome, confianca, dataEmissao, dataValidade, cnpjConfere, observacao }`.
+
+**LGPD:** o arquivo, o base64 e a resposta bruta da IA **nunca** vão para log, trace,
+histórico ou Dataverse. O rastreamento do plugin guarda só modelo, tokens, "tipo
+sugerido / sem tipo" e "CNPJ confere / não confere / não encontrado". O consumo vai para
+`dgt_iaconsumo` (sem conteúdo), como nas outras IAs. Para o custo aparecer, o modelo
+configurado precisa ter preço em Administrar IA.
 
 ## 8. Ficha pelo Microsoft Forms + documentos por e-mail (opção A)
 
@@ -651,8 +753,8 @@ arquivo continua no SharePoint, só sai da fila). "A conferir", "Descartado" e
 "Convertido em contrato" **não contam** como documento entregue.
 
 A conexão do Outlook do fluxo 2 é a da caixa de Suprimentos (ou de quem tiver
-acesso a ela). **Próxima etapa (C):** a IA lê cada arquivo recebido e já sugere o
-tipo, a emissão e a validade no "Conferir" (a analista só confirma).
+acesso a ela). **Opção C (pronta, desligada por padrão):** no "Conferir", a IA lê o
+arquivo e sugere o tipo, a emissão e a validade; a analista confirma (seção 7f).
 
 ## 9. Ficha assinada no Clicksign
 
@@ -725,8 +827,9 @@ legal do fornecedor e por Suprimentos.
   ("Consta", "Não consta", "Sem QSA") — os nomes do QSA não são gravados. "Não
   consta" → alerta na aba Ficha (**"Representante não consta no QSA: exigir
   procuração"**) e o tipo **"Procuração / instrumento de poderes"** passa a ser
-  obrigatório para o fornecedor. Quem confere a procuração (Suprimentos ou Jurídico):
-  a decidir.
+  obrigatório para o fornecedor. **Decidido:** a procuração é conferida por
+  **Suprimentos** no **Conferir**, como os demais documentos (o portal exige o
+  documento; a análise dos poderes é de quem confere). Sem etapa extra do Jurídico.
 - **"Devolver a Suprimentos"** aparece em âmbar (não vermelho). A cor é do componente
   `pages/Orcamento/PainelFluxoOrcamento.tsx` (opção `tomDevolucao`, padrão vermelho nos
   outros módulos); o motor (`services/fluxo`) só diz que a ação é de devolução.
@@ -740,6 +843,105 @@ legal do fornecedor e por Suprimentos.
   confira o cadastro e consulte pelo portal (a consulta manual tenta sempre).
 - **Limite do Portal da Transparência:** já entregue (`transparenciaMaxPorMinuto`, 429
   encerra a execução) — ver seção 4.
+
+## 9c. Reenviar a ficha para assinatura (Clicksign)
+
+Antes, o envelope só era criado pelo Fluxo 1, quando o Forms era respondido. Agora o
+**administrador do módulo** reenvia pelo portal quando o fornecedor **recusou** a
+assinatura, o **e-mail estava errado** ou um dado foi **corrigido** em "Editar dados da
+ficha".
+
+**No portal:** aba **Ficha › item 8 › Reenviar para assinatura**. O diálogo pede:
+- nome do signatário (começa com o representante da ficha);
+- e-mail do signatário (começa com o "E-mail para pedidos / NF"). O e-mail do
+  representante **não é guardado** no portal nem no histórico: vai só nesta chamada;
+- motivo (obrigatório, vai para o histórico);
+- a confirmação.
+
+Depois do envio, o item 8 mostra **"Aguardando assinatura (reenviada em dd/mm)"**.
+Fornecedor Suspenso ou inativo: o botão fica desativado.
+
+**Plugin** (`ConsultarFornecedorPlugin`, ação `enviarFichaAssinatura`; regras em
+`FichaClicksignEnvio.cs`, testes em `FichaClicksignEnvioTests.cs`):
+
+```json
+{ "acao": "enviarFichaAssinatura", "fornecedorId": "<guid>",
+  "signatarioNome": "Nome Sobrenome", "signatarioEmail": "<e-mail do representante>",
+  "motivo": "Recusa da assinatura" }
+```
+
+1. **Bloqueios:** fornecedor Suspenso ou inativo; sem protocolo; e-mail inválido (sem
+   `@`, sem ponto depois do `@` ou com espaço); motivo vazio; configuração incompleta.
+2. **Token:** registro **CLICKSIGN** da tela **Integrações**, lido como sistema. Nunca
+   vai para log, trace, mensagem de erro ou URL. Endereço: o do registro ou, vazio,
+   `https://app.clicksign.com/api/v3`.
+3. **Envelope anterior** (`dgt_assinaturaid`): rascunho é excluído; em andamento tem
+   cada documento em andamento **cancelado**. A API v3 não cancela o envelope em si,
+   só os documentos. Se falhar, segue em frente e devolve um aviso para conferir no
+   Clicksign.
+4. **Envelope novo:** nome `Ficha cadastral <protocolo> - <razão social>`, pt-BR,
+   fechamento automático, lembrete a cada 3 dias, bloqueio depois de recusa.
+   - documento pelo modelo, com `filename` **`Ficha_<protocolo>.docx`** (o fluxo do
+     webhook só trata arquivos que começam com `Ficha_`) e as 60 variáveis;
+   - signatários: o representante (nome e e-mail do diálogo; nome com uma palavra só
+     ganha " Representante") e Suprimentos (configuração do passo), com aviso de
+     pedido, lembrete e documento assinado por e-mail;
+   - requisitos: representante `agree` como `legal_representative`, Suprimentos como
+     `receipt`, os dois com `provide_evidence` por e-mail;
+   - ativa (`running`) e notifica.
+   - Falha no meio: o rascunho criado é excluído e a mensagem diz a etapa e o código
+     do Clicksign, sem e-mail e sem CPF.
+5. **Grava:** `dgt_assinaturaid` = envelope novo, `dgt_assinaturastatus` = "Enviada" e
+   as declarações voltam para "Aguardando assinatura", com a data do reenvio. A
+   assinatura anterior sai das declarações; o PDF assinado antigo continua na aba
+   Documentos. O envelope novo **não** entra no JSON das declarações, para o webhook
+   dele não ser tomado como repetido.
+6. **Histórico:** "Ficha reenviada para assinatura", com o protocolo, o motivo e se o
+   envelope anterior foi cancelado. Sem e-mail e sem CPF.
+7. **Resposta:** `{ "ok": true, "envelopeId": "...", "avisos": [] }`.
+
+**Variáveis do modelo** (todas enviadas; vazio vira "—", faixa de faturamento e anexo do
+Simples vazios viram "Não se aplica", certificações vazias viram "Nenhuma informada"):
+
+| Grupo | Variáveis | Origem (`dgt_fornecedor`) |
+|---|---|---|
+| Gerais | `Protocolo`, `Data de Envio da Ficha` (data do reenvio), `Tipo de Solicitação` | `dgt_protocolo`, data de hoje, `dgt_tiposolicitacao` |
+| Empresa | `Razão Social`, `Nome Fantasia`, `CNPJ da Empresa` (formatado), `Inscrição Estadual`, `Inscrição Municipal`, `Endereço da Sede`, `Cidade`, `UF`, `CEP`, `Telefone da Empresa`, `Site da Empresa`, `E-mail para Pedidos e Notas Fiscais`, `Porte da Empresa`, `Categoria de Fornecimento`, `Descrição dos Produtos ou Serviços` | colunas de mesmo nome; porte = `dgt_portedeclarado` ou, vazio, `dgt_porte` |
+| Contatos | `Contato <Comercial/Fiscal/Financeiro/Integridade> - Nome/Cargo/E-mail/Telefone` (16) | `dgt_contato*` ("Nome — cargo \| e-mail \| telefone") |
+| Sociedade | `Sócio 1` a `Sócio 4` ("Nome — qualificação — X%", **sem CPF**), `Participação dos Sócios em Outras Sociedades`, `Grupo Econômico` ("Não" ou "Sim — descrição") | `dgt_quadrosocietario` (protegida, lida como sistema; só nome, cargo e participação) |
+| Tributário | `Regime Tributário`, `Faixa de Faturamento`, `Anexo do Simples Nacional`, `Previsão de Mudança de Regime` | colunas de mesmo nome |
+| Integridade | `Resposta 6.1` a `Resposta 6.11`, `Certificações da Empresa`, `Detalhamento das Respostas de Integridade` | `dgt_questionario`, `dgt_certificacoes`, `dgt_detalhamentopositivas` |
+| Representante | `Nome do Representante Legal`, `Cargo do Representante Legal`, `Local de Assinatura` | `dgt_declaracoes` (representante, cargo, local) |
+
+- **Variáveis sem campo correspondente:** nenhuma. As 60 têm coluna no cadastro. Em
+  cadastros feitos à mão no portal (sem ficha), contato de integridade, cargos,
+  declarações e questionário costumam estar vazios e vão com o valor padrão.
+- Textos livres (endereço, descrição, certificações, detalhamento, sócios) passam pela
+  máscara de CPF antes do envio.
+
+**Configuração não segura do passo** `dgt_ConsultarFornecedor` (acrescentar):
+
+```json
+{ "clicksignModelo": "<uuid do modelo da ficha no Clicksign>",
+  "clicksignSignatarioDgtNome": "<nome de quem assina por Suprimentos>",
+  "clicksignSignatarioDgtEmail": "<e-mail de quem assina por Suprimentos>" }
+```
+
+**Depois (não feito agora): Fluxo 1 chamando esta ação.** Para ficar uma implementação
+só, o Fluxo 1 pode trocar as chamadas diretas ao Clicksign por *Executar uma ação não
+associada* `dgt_ConsultarFornecedor`, logo depois do `receberFicha`, com
+`{"acao":"enviarFichaAssinatura","fornecedorId":"@{id do receberFicha}","signatarioNome":"<representanteNome do Forms>","signatarioEmail":"<e-mail do representante do Forms>","motivo":"Ficha recebida pelo formulário"}`.
+Dois ajustes antes dessa troca:
+- a conta do fluxo precisa poder chamar a ação (hoje o botão é só do administrador do
+  módulo; o plugin não confere quem chama);
+- o histórico diria "Ficha reenviada"; vale um motivo próprio ou um texto "Ficha enviada
+  para assinatura" quando não houver envelope anterior.
+
+**Pendência (confirmar):** o `Content-Type` com
+`ext="https://jsonapi.org/ext/atomic"` dos requisitos em massa veio do handoff; a
+documentação da API v3 não o mostra. Se o Clicksign responder 415 nessa etapa, troque
+por `application/vnd.api+json` (constante `ContentTypeAtomico` em
+`FichaClicksignEnvio.cs`).
 
 ## 10. E-mails do módulo — fila padrão do portal
 

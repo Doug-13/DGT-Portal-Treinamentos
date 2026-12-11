@@ -272,6 +272,9 @@ import KitsPage from
 import FornecedoresPage from
   '../pages/Fornecedores/FornecedoresPage';
 
+import ContratosPage from
+  '../pages/Contratos/ContratosPage';
+
 import ImplantacoesPage from
   '../pages/Implantacoes/ImplantacoesPage';
 
@@ -3554,6 +3557,19 @@ const PortalRouter:
             contexto={props.contextoAcesso}
             spHttpClient={props.spHttpClient}
             siteUrl={props.siteUrl}
+          />
+        );
+
+      // ========================================================
+      // CONTRATOS (contratos de cobrança do CIGAM vencendo)
+      // ========================================================
+
+      case 'contratos':
+
+        return (
+          <ContratosPage
+            dataverseService={props.dataverseService}
+            contexto={props.contextoAcesso}
           />
         );
 

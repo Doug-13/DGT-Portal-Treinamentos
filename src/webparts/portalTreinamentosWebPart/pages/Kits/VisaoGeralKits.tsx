@@ -60,7 +60,8 @@ const VisaoGeralKits: React.FC<IVisaoGeralKitsProps> = ({ catalogo, abrirItem, a
 
   // Linhas de servidor contam à parte (aba Servidores).
   const servidores = catalogo.itens.filter(i => i.ativo && i.tipo === 'servidor');
-  const ativos = catalogo.itens.filter(i => i.ativo && !ehTipoServidor(i.tipo));
+  // Softwares (GO, Ela Segura, Data) têm aba própria, com as pendências deles.
+  const ativos = catalogo.itens.filter(i => i.ativo && !ehTipoServidor(i.tipo) && i.tipo !== 'software');
   const equipamentos = ativos.filter(i => i.tipo !== 'item');
   const itensKit = ativos.filter(i => i.tipo === 'item');
   const semCodigo = ativos.filter(i => !i.codigo.trim());

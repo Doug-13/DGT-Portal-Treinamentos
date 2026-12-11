@@ -22,6 +22,7 @@ namespace DGT.Treinamentos.Plugins
     {
         internal const string Tabela = "dgt_integracaoconfiguracao";
         internal const string CigamBom = "CIGAM-BOM";
+        internal const string Clicksign = "CLICKSIGN";
 
         internal sealed class Configuracao
         {

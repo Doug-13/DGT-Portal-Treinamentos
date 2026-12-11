@@ -4,6 +4,7 @@ using System.Globalization;
 using System.Linq;
 using System.Net;
 using System.Net.Http;
+using System.Net.Http.Headers;
 using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading;
@@ -76,6 +77,28 @@ namespace DGT.Treinamentos.Plugins
     //       não duplica. Devolve { ok, fornecedorId, documentoId, duplicado }.
     //   receberFicha sem "declaracoesAceitas" (a pergunta saiu do Forms):
     //       declarações "Aguardando assinatura".
+    //   { "acao": "enviarFichaAssinatura", "fornecedorId": "<guid>",
+    //     "signatarioNome": "...", "signatarioEmail": "...", "motivo": "..." }
+    //       Portal (administrador do módulo): reenvia a ficha para
+    //       assinatura no Clicksign (API v3) — cancela o envelope anterior
+    //       em andamento, gera a ficha pelo modelo (60 variáveis, sem CPF),
+    //       signatários representante + Suprimentos, ativa e notifica.
+    //       Token: registro CLICKSIGN em Integrações (lido como sistema).
+    //       Grava dgt_assinaturaid / dgt_assinaturastatus = "Enviada" e
+    //       volta as declarações para "Aguardando assinatura".
+    //       Devolve { ok, envelopeId, avisos[] }. Regras em FichaClicksignEnvio.cs.
+    //   { "acao": "estadoIaConferencia" }  →  { "ativo": false }
+    //       O portal mostra o botão "Sugerir com IA" só com ativo = true.
+    //   { "acao": "sugerirDocumentoIa", "fornecedorId": "<guid>", "documentoId": "<guid>",
+    //     "arquivoNome": "x.pdf", "conteudoBase64": "...", "mimeType": "application/pdf" }
+    //       Conferência de um documento "A conferir": a IA (Claude) sugere tipo,
+    //       emissão e validade; o plugin compara os CNPJs do documento com o do
+    //       fornecedor e devolve só cnpjConfere. PDF, JPG ou PNG até 5 MB.
+    //       Desligada por padrão ("iaConferenciaDocumentos"). Chave, limite e
+    //       consumo da IA: IaComum (Indicadores › Administrar IA), funcionalidade
+    //       "fornecedores". Nada do arquivo nem da resposta é gravado ou registrado.
+    //       Devolve { tipoId, tipoNome, confianca, dataEmissao, dataValidade,
+    //       cnpjConfere, observacao }. Regras em SugestaoDocumentoIa.cs.
     //
     // ResultadoJson: ver cada ação (Responder*).
     //
@@ -101,7 +124,15 @@ namespace DGT.Treinamentos.Plugins
     //         "rotasTrt":        { "RS": "tribunal/trt4/ceat" },
     //         "rotaCnjImprobidade": "cnj/improbidade",   (vazio = sem cobertura)
     //         "areaSuprimentos": "SUY",           (sigla da área da 1ª etapa da homologação)
-    //         "linkPortal": "https://..." }       (link no e-mail "Ficha recebida"; opcional)
+    //         "linkPortal": "https://...",        (link no e-mail "Ficha recebida"; opcional)
+    //         "clicksignModelo": "<uuid do modelo da ficha>",       (reenvio da ficha)
+    //         "clicksignSignatarioDgtNome": "<nome de quem assina por Suprimentos>",
+    //         "clicksignSignatarioDgtEmail": "<e-mail de quem assina por Suprimentos>",
+    //         "iaConferenciaDocumentos": false,    (sugestão da IA no Conferir; padrão desligada)
+    //         "iaConferenciaModelo": "claude-opus-5-5",
+    //         "iaConferenciaEsforco": "low" }      (low | medium | high)
+    //   O token do Clicksign NÃO fica aqui: é o registro CLICKSIGN da tela
+    //   Integrações (dgt_integracaoconfiguracao, lido como sistema).
     //   rotasTrt (CEAT): TRT da sede do fornecedor, por UF ("RS") ou por
     //   cidade ("SP/CAMPINAS", para UF com mais de um TRT). Padrão: só RS
     //   (TRT4, rota confirmada). UF sem rota: "Sem cobertura".
@@ -203,6 +234,23 @@ namespace DGT.Treinamentos.Plugins
         };
         // Certidão de improbidade (CNJ): rota da Infosimples, consultada só por CNPJ.
         private readonly string _rotaCnjImprobidade = "cnj/improbidade";
+        // Reenvio da ficha (Clicksign): modelo e quem assina por Suprimentos.
+        private readonly string _clicksignModelo = string.Empty;
+        private readonly string _clicksignDgtNome = string.Empty;
+        private readonly string _clicksignDgtEmail = string.Empty;
+        private const string UrlClicksignPadrao = "https://app.clicksign.com/api/v3";
+        // Sugestão da IA na conferência: DESLIGADA por padrão (LGPD: os
+        // documentos podem ter dados pessoais). Liga com
+        // "iaConferenciaDocumentos": true na Configuração não segura.
+        private readonly bool _iaConferencia;
+        private readonly string _iaModelo = SugestaoDocumentoIa.ModeloPadrao;
+        private readonly string _iaEsforco = SugestaoDocumentoIa.EsforcoPadrao;
+        private const string UrlClaude = "https://api.anthropic.com/v1/messages";
+        private const string VersaoApiClaude = "2023-06-01";
+
+        // Leitura de PDF/imagem pela IA: até ~1,5 min (o Dataverse encerra em 2).
+        private static readonly HttpClient HttpIa =
+            new HttpClient { Timeout = TimeSpan.FromSeconds(95) };
 
         public ConsultarFornecedorPlugin(string unsecureConfig, string secureConfig)
         {
@@ -245,6 +293,12 @@ namespace DGT.Treinamentos.Plugins
                     LerRotas(config["rotasMunicipais"] as JObject, _rotasMunicipais);
                     LerRotas(config["rotasTrt"] as JObject, _rotasTrt);
                     if (config["rotaCnjImprobidade"] != null) { _rotaCnjImprobidade = Texto(config["rotaCnjImprobidade"], string.Empty).Trim(); }
+                    _clicksignModelo = Texto(config["clicksignModelo"], string.Empty).Trim();
+                    _clicksignDgtNome = Texto(config["clicksignSignatarioDgtNome"], string.Empty).Trim();
+                    _clicksignDgtEmail = Texto(config["clicksignSignatarioDgtEmail"], string.Empty).Trim();
+                    _iaConferencia = (bool?)config["iaConferenciaDocumentos"] == true;
+                    _iaModelo = Texto(config["iaConferenciaModelo"], _iaModelo).Trim();
+                    _iaEsforco = SugestaoDocumentoIa.Esforco(Texto(config["iaConferenciaEsforco"], _iaEsforco));
                 }
                 catch (JsonException)
                 {
@@ -325,9 +379,21 @@ namespace DGT.Treinamentos.Plugins
                     resultado = ReceberFichaAssinada(sistema, payload, usuario);
                     break;
 
+                case "enviarfichaassinatura":
+                    resultado = EnviarFichaAssinatura(sistema, tracing, payload, usuario);
+                    break;
+
+                case "estadoiaconferencia":
+                    resultado = new JObject { ["ativo"] = _iaConferencia };
+                    break;
+
+                case "sugerirdocumentoia":
+                    resultado = SugerirDocumentoIa(sistema, tracing, payload, context.InitiatingUserId);
+                    break;
+
                 default:
                     throw new InvalidPluginExecutionException(
-                        "acao deve ser \"previa\", \"consultar\", \"lote\", \"receberFicha\", \"localizarProtocolo\", \"receberDocumentos\" ou \"receberFichaAssinada\".");
+                        "acao deve ser \"previa\", \"consultar\", \"lote\", \"receberFicha\", \"localizarProtocolo\", \"receberDocumentos\", \"receberFichaAssinada\", \"enviarFichaAssinatura\", \"estadoIaConferencia\" ou \"sugerirDocumentoIa\".");
             }
 
             context.OutputParameters["ResultadoJson"] = resultado.ToString(Formatting.None);
@@ -1987,6 +2053,342 @@ namespace DGT.Treinamentos.Plugins
             {
                 // Sem o tipo o documento entra pelo nome, sem ligação.
                 return null;
+            }
+        }
+
+        // ------------------------------------------------------------
+        // Reenvio da ficha para assinatura (Clicksign API v3)
+        //   { "acao": "enviarFichaAssinatura", "fornecedorId": "<guid>",
+        //     "signatarioNome": "...", "signatarioEmail": "...", "motivo": "..." }
+        // Regras e sequência em FichaClicksignEnvio.cs. O token vem do
+        // registro CLICKSIGN (Integrações) e nunca vai para log, trace,
+        // mensagem de erro ou URL. Histórico sem e-mail e sem CPF.
+        // ------------------------------------------------------------
+        private JObject EnviarFichaAssinatura(IOrganizationService sistema, ITracingService tracing, JObject payload, string usuario)
+        {
+            Guid id;
+            if (!Guid.TryParse(Texto(payload["fornecedorId"], string.Empty), out id))
+            {
+                throw new InvalidPluginExecutionException("fornecedorId inválido.");
+            }
+
+            var nomeSignatario = Limitar(Texto(payload["signatarioNome"], string.Empty), 200);
+            var emailSignatario = Texto(payload["signatarioEmail"], string.Empty);
+            var motivo = Limitar(Texto(payload["motivo"], string.Empty), 500);
+            if (nomeSignatario.Length == 0) { throw new InvalidPluginExecutionException("Informe o nome do signatário."); }
+            var erroEmail = FichaClicksignEnvio.ValidarEmail(emailSignatario);
+            if (erroEmail.Length > 0) { throw new InvalidPluginExecutionException(erroEmail); }
+            if (motivo.Length == 0) { throw new InvalidPluginExecutionException("Informe o motivo do reenvio."); }
+
+            if (_clicksignModelo.Length == 0 || _clicksignDgtNome.Length == 0 || FichaClicksignEnvio.ValidarEmail(_clicksignDgtEmail).Length > 0)
+            {
+                throw new InvalidPluginExecutionException(
+                    "Reenvio ao Clicksign não configurado: informe clicksignModelo, clicksignSignatarioDgtNome e clicksignSignatarioDgtEmail na Configuração não segura do passo dgt_ConsultarFornecedor.");
+            }
+
+            var temAssinatura = ColunaExiste(sistema, TabelaFornecedor, "dgt_assinaturaid") && ColunaExiste(sistema, TabelaFornecedor, "dgt_assinaturastatus");
+            var colunas = new List<string>
+            {
+                "dgt_name", "dgt_protocolo", "dgt_status", "dgt_ativo", "dgt_tiposolicitacao", "dgt_nomefantasia", "dgt_cnpj",
+                "dgt_inscricaoestadual", "dgt_inscricaomunicipal", "dgt_endereco", "dgt_cidade", "dgt_uf", "dgt_cep",
+                "dgt_telefone", "dgt_site", "dgt_emailpedidos", "dgt_portedeclarado", "dgt_porte",
+                "dgt_categoriafornecimento", "dgt_descricaofornecimento",
+                "dgt_contatocomercial", "dgt_contatofiscal", "dgt_contatofinanceiro", "dgt_contatointegridade",
+                "dgt_quadrosocietario", "dgt_regimetributario", "dgt_faixafaturamento", "dgt_anexosimples",
+                "dgt_previsaomudancaregime", "dgt_questionario", "dgt_certificacoes", "dgt_detalhamentopositivas",
+                "dgt_declaracoes"
+            };
+            if (temAssinatura) { colunas.Add("dgt_assinaturaid"); }
+
+            // Como sistema: o quadro societário e o CNPJ são colunas protegidas.
+            var f = sistema.Retrieve(TabelaFornecedor, id, new ColumnSet(colunas.ToArray()));
+            Func<string, string> col = nome => (f.GetAttributeValue<string>(nome) ?? string.Empty).Trim();
+
+            var bloqueio = FichaClicksignEnvio.Bloqueio(col("dgt_status"), f.GetAttributeValue<bool?>("dgt_ativo"));
+            if (bloqueio.Length > 0) { throw new InvalidPluginExecutionException(bloqueio); }
+
+            var protocolo = col("dgt_protocolo");
+            if (protocolo.Length == 0)
+            {
+                throw new InvalidPluginExecutionException("Fornecedor sem protocolo: o retorno do Clicksign não teria como ser vinculado a ele.");
+            }
+
+            var integracao = IntegracaoComum.Ler(sistema, IntegracaoComum.Clicksign, tracing);
+            if (integracao.Segredo.Length == 0)
+            {
+                throw new InvalidPluginExecutionException("Token do Clicksign não configurado: salve-o na tela Integrações (registro CLICKSIGN).");
+            }
+            var baseUrl = IntegracaoComum.Escolher(integracao.Url, UrlClicksignPadrao).TrimEnd('/');
+            var erroUrl = IntegracaoComum.ValidarUrl(baseUrl);
+            if (erroUrl.Length > 0) { throw new InvalidPluginExecutionException("Endereço do Clicksign (Integrações): " + erroUrl); }
+
+            var parametros = new ParametrosEnvioFicha
+            {
+                Dados = new DadosFichaEnvio
+                {
+                    Protocolo = protocolo,
+                    TipoSolicitacao = col("dgt_tiposolicitacao"),
+                    RazaoSocial = col("dgt_name"),
+                    NomeFantasia = col("dgt_nomefantasia"),
+                    Cnpj = col("dgt_cnpj"),
+                    InscricaoEstadual = col("dgt_inscricaoestadual"),
+                    InscricaoMunicipal = col("dgt_inscricaomunicipal"),
+                    Endereco = col("dgt_endereco"),
+                    Cidade = col("dgt_cidade"),
+                    Uf = col("dgt_uf"),
+                    Cep = col("dgt_cep"),
+                    Telefone = col("dgt_telefone"),
+                    Site = col("dgt_site"),
+                    EmailPedidos = col("dgt_emailpedidos"),
+                    // Porte declarado na ficha; sem ele, o da Receita.
+                    Porte = col("dgt_portedeclarado").Length > 0 ? col("dgt_portedeclarado") : col("dgt_porte"),
+                    CategoriaFornecimento = col("dgt_categoriafornecimento"),
+                    DescricaoFornecimento = col("dgt_descricaofornecimento"),
+                    ContatoComercial = col("dgt_contatocomercial"),
+                    ContatoFiscal = col("dgt_contatofiscal"),
+                    ContatoFinanceiro = col("dgt_contatofinanceiro"),
+                    ContatoIntegridade = col("dgt_contatointegridade"),
+                    QuadroSocietarioJson = col("dgt_quadrosocietario"),
+                    RegimeTributario = col("dgt_regimetributario"),
+                    FaixaFaturamento = col("dgt_faixafaturamento"),
+                    AnexoSimples = col("dgt_anexosimples"),
+                    PrevisaoMudancaRegime = col("dgt_previsaomudancaregime"),
+                    QuestionarioJson = col("dgt_questionario"),
+                    Certificacoes = col("dgt_certificacoes"),
+                    DetalhamentoPositivas = col("dgt_detalhamentopositivas"),
+                    DeclaracoesJson = col("dgt_declaracoes")
+                },
+                Representante = new Signatario { Nome = nomeSignatario, Email = emailSignatario.Trim() },
+                Suprimentos = new Signatario { Nome = _clicksignDgtNome, Email = _clicksignDgtEmail },
+                ChaveModelo = _clicksignModelo,
+                EnvelopeAnteriorId = temAssinatura ? col("dgt_assinaturaid") : string.Empty,
+                DataEnvio = HojeBrasilia()
+            };
+
+            ResultadoEnvioFicha enviado;
+            try
+            {
+                enviado = FichaClicksignEnvio.Enviar(new ClicksignHttp(baseUrl, integracao.Segredo), parametros);
+            }
+            catch (FalhaClicksign ex)
+            {
+                // A mensagem já vem sem token, e-mail e CPF.
+                tracing.Trace("Clicksign: reenvio da ficha não concluído: {0}", ex.Message);
+                throw new InvalidPluginExecutionException(ex.Message);
+            }
+            tracing.Trace("Clicksign: ficha reenviada (envelope criado; anterior cancelado: {0}; avisos: {1}).", enviado.AnteriorCancelado, enviado.Avisos.Count);
+
+            var atualizacao = new Entity(TabelaFornecedor, id);
+            atualizacao["dgt_declaracoes"] = FichaFornecedorClicksign
+                .MarcarReenviada(FichaFornecedorClicksign.LerDeclaracoes(col("dgt_declaracoes")), HojeBrasilia())
+                .ToString(Formatting.None);
+            if (temAssinatura)
+            {
+                atualizacao["dgt_assinaturaid"] = Limitar(enviado.EnvelopeId, 100);
+                atualizacao["dgt_assinaturastatus"] = FichaClicksignEnvio.StatusEnviada;
+            }
+            else
+            {
+                enviado.Avisos.Add("Colunas da assinatura ainda não existem (rode de novo criar-tabelas-fornecedores.ps1): o envelope não ficou gravado no cadastro.");
+            }
+
+            try
+            {
+                sistema.Update(atualizacao);
+            }
+            catch (Exception ex)
+            {
+                // O envelope já foi enviado: avisa em vez de falhar.
+                tracing.Trace("Clicksign: envelope enviado, mas o cadastro não foi atualizado: {0}", ex.Message);
+                enviado.Avisos.Add("Envelope enviado, mas o cadastro não foi atualizado (situação da assinatura). Avise o administrador.");
+            }
+
+            RegistrarHistorico(sistema, id, "Ficha reenviada para assinatura",
+                $"Protocolo {protocolo}: ficha reenviada para assinatura no Clicksign (representante e Suprimentos).\n" +
+                $"Motivo: {FichaClicksignEnvio.SemDadosPessoais(motivo)}" +
+                (parametros.EnvelopeAnteriorId.Length > 0
+                    ? (enviado.AnteriorCancelado ? "\nEnvelope anterior cancelado." : "\nEnvelope anterior não cancelado (conferir no Clicksign).")
+                    : string.Empty),
+                usuario);
+
+            return new JObject
+            {
+                ["ok"] = true,
+                ["envelopeId"] = enviado.EnvelopeId,
+                ["avisos"] = new JArray(enviado.Avisos.Cast<object>().ToArray())
+            };
+        }
+
+        // ------------------------------------------------------------
+        // Sugestão da IA na conferência ("A conferir")
+        // Regras em SugestaoDocumentoIa.cs. NUNCA registra (trace, log,
+        // histórico, Dataverse) o arquivo, o base64 ou a resposta da IA:
+        // só modelo, tokens e motivo de parada. O único registro gravado é
+        // o consumo em dgt_iaconsumo (sem conteúdo), como nas outras IAs.
+        // ------------------------------------------------------------
+        private JObject SugerirDocumentoIa(IOrganizationService sistema, ITracingService tracing, JObject payload, Guid usuarioId)
+        {
+            if (!_iaConferencia)
+            {
+                throw new InvalidPluginExecutionException("A sugestão por IA na conferência está desligada (iaConferenciaDocumentos).");
+            }
+
+            Guid fornecedorId, documentoId;
+            if (!Guid.TryParse(Texto(payload["fornecedorId"], string.Empty), out fornecedorId)) { throw new InvalidPluginExecutionException("fornecedorId inválido."); }
+            if (!Guid.TryParse(Texto(payload["documentoId"], string.Empty), out documentoId)) { throw new InvalidPluginExecutionException("documentoId inválido."); }
+
+            // O base64 é lido direto do token (Texto() faria cópias e trims).
+            var base64 = payload["conteudoBase64"]?.Type == JTokenType.String ? ((string)payload["conteudoBase64"] ?? string.Empty).Trim() : string.Empty;
+            var mime = SugestaoDocumentoIa.Mime(Texto(payload["mimeType"], string.Empty), Texto(payload["arquivoNome"], string.Empty));
+            var invalido = SugestaoDocumentoIa.ValidarArquivo(mime, base64);
+            if (invalido.Length > 0) { throw new InvalidPluginExecutionException(invalido); }
+
+            // O documento precisa ser deste fornecedor e estar "A conferir".
+            var consultaDoc = new QueryExpression(TabelaDocumento) { ColumnSet = new ColumnSet("dgt_situacao"), TopCount = 1 };
+            consultaDoc.Criteria.AddCondition("dgt_fornecedordocumentoid", ConditionOperator.Equal, documentoId);
+            consultaDoc.Criteria.AddCondition("dgt_fornecedor", ConditionOperator.Equal, fornecedorId);
+            var documento = sistema.RetrieveMultiple(consultaDoc).Entities.FirstOrDefault();
+            if (documento == null || documento.GetAttributeValue<string>("dgt_situacao") != DocumentosRecebidosFornecedor.SituacaoAConferir)
+            {
+                throw new InvalidPluginExecutionException("Documento não encontrado entre os \"A conferir\" deste fornecedor. Atualize a tela.");
+            }
+
+            // Tipos ativos da EMPRESA (tipo de colaborador nunca entra no Conferir).
+            var consultaTipos = new QueryExpression(TabelaTipo) { ColumnSet = new ColumnSet("dgt_name") };
+            consultaTipos.Criteria.AddCondition("dgt_ativo", ConditionOperator.Equal, true);
+            if (ColunaExiste(sistema, TabelaTipo, "dgt_aplicaa"))
+            {
+                var aplica = new FilterExpression(LogicalOperator.Or);
+                aplica.AddCondition("dgt_aplicaa", ConditionOperator.Null);
+                aplica.AddCondition("dgt_aplicaa", ConditionOperator.NotEqual, "Colaborador");
+                consultaTipos.Criteria.AddFilter(aplica);
+            }
+            var tipos = sistema.RetrieveMultiple(consultaTipos).Entities
+                .Select(t => new TipoDocumentoIa { Id = t.Id.ToString(), Nome = Limitar(t.GetAttributeValue<string>("dgt_name"), 150) })
+                .Where(t => t.Nome.Length > 0)
+                .ToList();
+            if (tipos.Count == 0)
+            {
+                throw new InvalidPluginExecutionException("Nenhum tipo de documento ativo para sugerir.");
+            }
+
+            // Chave, área, limite e consumo: como as outras IAs do portal.
+            var configIa = IaComum.LerConfiguracao(sistema, tracing);
+            var chave = IaComum.ObterChave(configIa, string.Empty);
+            if (string.IsNullOrWhiteSpace(chave))
+            {
+                throw new InvalidPluginExecutionException("Chave da IA não configurada: salve-a em Indicadores › Administrar IA.");
+            }
+            var area = IaComum.ResolverArea(sistema, usuarioId,
+                IaComum.AreaDaFuncionalidade(sistema, configIa, "fornecedores", _areaSuprimentos, tracing), tracing);
+            IaComum.VerificarLimite(sistema, configIa, area, tracing);
+
+            var corpo = SugestaoDocumentoIa.Pedido(_iaModelo, _iaEsforco, tipos, mime, base64);
+
+            string conteudo;
+            int codigo;
+            using (var requisicao = new HttpRequestMessage(HttpMethod.Post, UrlClaude))
+            {
+                requisicao.Headers.Add("x-api-key", chave);
+                requisicao.Headers.Add("anthropic-version", VersaoApiClaude);
+                requisicao.Headers.Add("anthropic-beta", SugestaoDocumentoIa.BetaFallback);
+                requisicao.Content = new StringContent(corpo.ToString(Formatting.None), Encoding.UTF8, "application/json");
+                try
+                {
+                    using (var resposta = HttpIa.SendAsync(requisicao).GetAwaiter().GetResult())
+                    {
+                        codigo = (int)resposta.StatusCode;
+                        conteudo = resposta.Content.ReadAsStringAsync().GetAwaiter().GetResult();
+                    }
+                }
+                catch (Exception ex)
+                {
+                    tracing.Trace("Sugestão IA: falha de rede ou tempo esgotado ({0}).", ex.GetType().Name);
+                    throw new InvalidPluginExecutionException("A IA não respondeu a tempo. Confira o documento manualmente ou tente de novo.");
+                }
+            }
+
+            if (codigo < 200 || codigo >= 300)
+            {
+                // Só o código: o corpo de erro não é registrado.
+                tracing.Trace("Sugestão IA: Anthropic respondeu {0}.", codigo);
+                throw new InvalidPluginExecutionException(
+                    codigo == 401 || codigo == 403 ? "A IA recusou a chave configurada (Indicadores › Administrar IA)."
+                    : codigo == 429 ? "Limite de uso da IA atingido. Tente de novo em alguns minutos."
+                    : codigo == 413 ? SugestaoDocumentoIa.MensagemArquivoGrande
+                    : $"A IA respondeu com erro ({codigo}). Confira o documento manualmente.");
+            }
+
+            JObject uso;
+            try
+            {
+                uso = JObject.Parse(conteudo)["usage"] as JObject ?? new JObject();
+            }
+            catch (JsonException)
+            {
+                uso = new JObject();
+            }
+            var entrada = (int?)uso["input_tokens"] ?? 0;
+            var saida = (int?)uso["output_tokens"] ?? 0;
+            IaComum.RegistrarConsumo(sistema, configIa, usuarioId, area, "Fornecedores", "Sugestão na conferência de documento",
+                _iaModelo, entrada, saida, tracing);
+
+            SugestaoIa sugestao;
+            try
+            {
+                sugestao = SugestaoDocumentoIa.InterpretarResposta(conteudo, tipos);
+            }
+            catch (FormatException ex)
+            {
+                tracing.Trace("Sugestão IA: resposta não aproveitada ({0}).", ex.Message);
+                throw new InvalidPluginExecutionException(ex.Message + " Confira o documento manualmente.");
+            }
+
+            // CNPJ do fornecedor (coluna protegida, lida como sistema): só a comparação volta.
+            var fornecedor = sistema.Retrieve(TabelaFornecedor, fornecedorId, new ColumnSet("dgt_cnpj"));
+            var confere = SugestaoDocumentoIa.CnpjConfere(fornecedor.GetAttributeValue<string>("dgt_cnpj"), sugestao.CnpjsEncontrados);
+
+            tracing.Trace("Sugestão IA ok · modelo {0} · tokens {1}/{2} · tipo {3} · CNPJ {4}.",
+                _iaModelo, entrada, saida, sugestao.TipoId != null ? "sugerido" : "sem tipo",
+                confere.HasValue ? (confere.Value ? "confere" : "não confere") : "não encontrado");
+
+            return SugestaoDocumentoIa.RespostaAoPortal(sugestao, confere);
+        }
+
+        // Cliente HTTP real do Clicksign. Token só no cabeçalho
+        // Authorization (sem "Bearer"); nada é registrado.
+        private sealed class ClicksignHttp : IClicksignHttp
+        {
+            private readonly string _baseUrl;
+            private readonly string _token;
+
+            internal ClicksignHttp(string baseUrl, string token)
+            {
+                _baseUrl = baseUrl;
+                _token = token;
+            }
+
+            public RespostaClicksign Enviar(string metodo, string caminho, string contentType, string corpo)
+            {
+                using (var requisicao = new HttpRequestMessage(new HttpMethod(metodo), $"{_baseUrl}/{caminho}"))
+                {
+                    requisicao.Headers.TryAddWithoutValidation("Authorization", _token);
+                    requisicao.Headers.TryAddWithoutValidation("Accept", FichaClicksignEnvio.ContentTypeJsonApi);
+                    if (!string.IsNullOrEmpty(corpo))
+                    {
+                        requisicao.Content = new StringContent(corpo, Encoding.UTF8);
+                        // Sem "charset": o JSON:API recusa outros parâmetros no media type.
+                        requisicao.Content.Headers.ContentType = MediaTypeHeaderValue.Parse(contentType);
+                    }
+                    using (var resposta = Http.SendAsync(requisicao).GetAwaiter().GetResult())
+                    {
+                        return new RespostaClicksign
+                        {
+                            Status = (int)resposta.StatusCode,
+                            Corpo = resposta.Content == null ? string.Empty : resposta.Content.ReadAsStringAsync().GetAwaiter().GetResult()
+                        };
+                    }
+                }
             }
         }
 

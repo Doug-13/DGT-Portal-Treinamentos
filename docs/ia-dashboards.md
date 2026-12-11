@@ -120,6 +120,10 @@ e consideram "ativo" vazio como ativo, igual ao restante do portal.
 ```
 
 - `periodo`: "de mês / até mês" no topo; filtra as fontes que têm `mes` (linhas sem mês saem num período parcial).
+- `intervalo` (`true`): "De mês/ano até mês/ano" no topo, NO LUGAR dos seletores de ano e de período; pode
+  atravessar a virada do ano (ex.: nov/2026 a fev/2027). Abre nos últimos 12 meses (com o mês atual); no máximo
+  24 meses (fim antes do início ou mais de 24 meses: o período é ajustado e a tela avisa). Por enquanto só
+  `ia.consumo` filtra pelo intervalo (agrupe por `anoMes`, texto "2026-12"); as demais fontes usam o ano do mês inicial.
 - `campos` (até 4, só campos de texto das fontes do painel): listas com os valores existentes nos dados; filtram
   todas as fontes que têm o campo. Fontes sem o campo não são afetadas.
 - Só na consulta (não alteram o salvo) e valem também para a IA do painel. "Limpar filtros" volta ao total.

@@ -23,7 +23,8 @@ import {
 
 import {
   IDescricaoFonte,
-  Linha
+  Linha,
+  anoMesDe
 } from './dashboardModelo';
 
 // ============================================================
@@ -42,6 +43,13 @@ export interface IContextoFonte {
   ano: number;
   // Áreas permitidas/selecionadas (undefined = todas).
   areaIds?: string[];
+  // Período por meses (filtros.intervalo do painel), no horário local:
+  // início = 1º dia do mês inicial; fim EXCLUSIVO = 1º dia do mês seguinte
+  // ao mês final. Sem eles, vale o ano. Só "ia.consumo" usa; as demais
+  // fontes filtram pelo "ano" (o painel manda o ano do mês inicial).
+  // TODO: intervalo nas demais fontes (hoje ignoram inicio/fim).
+  inicio?: Date;
+  fim?: Date;
 }
 
 interface IFonte extends IDescricaoFonte {
@@ -456,7 +464,7 @@ const fonteHistoricoRevisoes: IFonte = {
 const fonteConsumoIa: IFonte = {
   id: 'ia.consumo',
   nome: 'IA — consumo por chamada',
-  descricao: 'Uma linha por chamada à IA no ano: usuário, área, funcionalidade, modelo, tokens e custo (US$ e R$).',
+  descricao: 'Uma linha por chamada à IA no período (ano ou intervalo de meses do painel): usuário, área, funcionalidade, modelo, tokens e custo (US$ e R$).',
   campos: [
     { chave: 'area', rotulo: 'Área', tipo: 'texto' },
     { chave: 'origemArea', rotulo: 'Origem da área (Uso, Principal, Única área, Sem área)', tipo: 'texto', valores: ['Uso', 'Principal', 'Única área', 'Sem área'] },
@@ -465,6 +473,7 @@ const fonteConsumoIa: IFonte = {
     { chave: 'detalhe', rotulo: 'Detalhe (dashboard ou análise)', tipo: 'texto' },
     { chave: 'modelo', rotulo: 'Modelo de IA', tipo: 'texto' },
     { chave: 'mes', rotulo: 'Mês', tipo: 'mes' },
+    { chave: 'anoMes', rotulo: 'Mês/ano', tipo: 'texto', descricao: 'Texto "AAAA-MM" (ex.: 2026-12): agrupa por mês sem misturar anos e ordena certo.' },
     { chave: 'data', rotulo: 'Data', tipo: 'data' },
     { chave: 'tokensEntrada', rotulo: 'Tokens de entrada', tipo: 'numero' },
     { chave: 'tokensSaida', rotulo: 'Tokens de saída', tipo: 'numero' },
@@ -473,8 +482,13 @@ const fonteConsumoIa: IFonte = {
     { chave: 'chamadas', rotulo: 'Quantidade (1 por chamada)', tipo: 'numero' }
   ],
   carregar: async contexto => {
-    const inicio = new Date(Date.UTC(contexto.ano, 0, 1)).toISOString();
-    const fim = new Date(Date.UTC(contexto.ano + 1, 0, 1)).toISOString();
+    // Limites no horário LOCAL, como a tela Administrar IA
+    // (IaAdminService.consumoDoMes): assim os totais batem e uma chamada
+    // de 31/12 às 22h (Brasília) fica no ano/mês dela, não no seguinte.
+    // Com inicio/fim (filtros.intervalo), vale o intervalo; sem, o ano.
+    const comIntervalo = !!(contexto.inicio && contexto.fim);
+    const inicio = (comIntervalo ? contexto.inicio as Date : new Date(contexto.ano, 0, 1)).toISOString();
+    const fim = (comIntervalo ? contexto.fim as Date : new Date(contexto.ano + 1, 0, 1)).toISOString();
     const registros = await contexto.dataverse.listarRegistros(
       'dgt_iaconsumo',
       '$select=createdon,dgt_areaid,dgt_areanome,dgt_origemarea,dgt_usuarionome,dgt_funcionalidade,dgt_detalhe,dgt_modeloia,dgt_tokensentrada,dgt_tokenssaida,dgt_custousd,dgt_custobrl' +
@@ -493,6 +507,7 @@ const fonteConsumoIa: IFonte = {
           detalhe: String(registro.dgt_detalhe || ''),
           modelo: String(registro.dgt_modeloia || ''),
           mes: valido ? criado.getMonth() + 1 : undefined,
+          anoMes: valido ? anoMesDe(criado) : undefined,
           data: valido ? criado.toISOString().substring(0, 10) : undefined,
           tokensEntrada: Number(registro.dgt_tokensentrada) || 0,
           tokensSaida: Number(registro.dgt_tokenssaida) || 0,

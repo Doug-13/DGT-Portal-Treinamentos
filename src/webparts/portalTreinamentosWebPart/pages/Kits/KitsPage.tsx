@@ -31,6 +31,7 @@ import ComposicaoKitView from './ComposicaoKitView';
 import HistoricoKitsView from './HistoricoKitsView';
 import LogicaKitsView from './LogicaKitsView';
 import ServidoresKitsView from './ServidoresKitsView';
+import SoftwaresKitsView from './SoftwaresKitsView';
 import VisaoGeralKits from './VisaoGeralKits';
 import WikiKitsView, { DestinoWiki } from './WikiKitsView';
 
@@ -52,8 +53,10 @@ import {
 //
 // Abas internas:
 //   Visão geral · Equipamentos e itens · Composição dos kits ·
-//   Servidores (memoriais) · Como o montador calcula (com
-//   simulador) · Histórico · Wiki (soluções, sem dados de kit)
+//   Servidores (memoriais) · Softwares (GO, Ela Segura e Data:
+//   códigos CIGAM e pendências, só consulta, sem preço) · Como o
+//   montador calcula (com simulador) · Histórico · Wiki (soluções,
+//   sem dados de kit)
 //
 // Quem vê: quem tem o módulo "kits" liberado (Usuários e acessos).
 // Quem altera: Administrador do portal ou administrador do módulo
@@ -66,13 +69,14 @@ export interface IKitsPageProps {
   contexto?: IContextoAcesso;
 }
 
-type AbaKits = 'visao' | 'itens' | 'kits' | 'servidores' | 'logica' | 'historico' | 'wiki';
+type AbaKits = 'visao' | 'itens' | 'kits' | 'servidores' | 'softwares' | 'logica' | 'historico' | 'wiki';
 
 const ABAS: Array<{ id: AbaKits; rotulo: string }> = [
   { id: 'visao', rotulo: 'Visão geral' },
   { id: 'itens', rotulo: 'Equipamentos e itens' },
   { id: 'kits', rotulo: 'Composição dos kits' },
   { id: 'servidores', rotulo: 'Servidores' },
+  { id: 'softwares', rotulo: 'Softwares' },
   { id: 'logica', rotulo: 'Como o montador calcula' },
   { id: 'historico', rotulo: 'Histórico' },
   { id: 'wiki', rotulo: 'Wiki' }
@@ -362,6 +366,7 @@ const KitsPage: React.FC<IKitsPageProps> = ({ dataverseService, contexto }) => {
             />
           )}
           {aba === 'servidores' && <ServidoresKitsView catalogo={catalogo} podeEditar={podeEditar} aoGravar={gravarServidores} />}
+          {aba === 'softwares' && <SoftwaresKitsView catalogo={catalogo} />}
           {aba === 'logica' && <LogicaKitsView />}
           {aba === 'wiki' && <WikiKitsView abrir={abrirDaWiki} />}
           {aba === 'historico' && <HistoricoKitsView alteracoes={catalogo.alteracoes} origemDataverse={catalogo.origem === 'dataverse'} />}
