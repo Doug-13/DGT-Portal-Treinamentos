@@ -3,6 +3,16 @@ import {
   IDataverseRecord
 } from '../DataverseService';
 
+import {
+  IConsumoArea,
+  IResultadoConsumo,
+  LIMITE_LINHAS_CONSULTA,
+  agruparConsumoPorArea,
+  filtroConsumoPeriodo
+} from './consumoPeriodoIa';
+
+export type { IConsumoArea, IResultadoConsumo };
+
 // ============================================================
 // ADMINISTRAÇÃO DA IA (Indicadores › Administrar IA)
 //
@@ -54,15 +64,6 @@ export interface IResultadoChave {
   ok: boolean;
   mensagem: string;
   chaveFinal?: string;
-}
-
-export interface IConsumoArea {
-  areaId: string;
-  areaNome: string;
-  chamadas: number;
-  custoUsd: number;
-  custoBrl: number;
-  semPreco: number;
 }
 
 export interface IVinculoPrincipal {
@@ -234,37 +235,25 @@ export class IaAdminService {
   // Consumo do mês por área
   // ------------------------------------------------------------
 
-  public async consumoDoMes(): Promise<{ porArea: IConsumoArea[]; modelosSemPreco: string[] }> {
+  public async consumoDoMes(): Promise<IResultadoConsumo> {
     const agora = new Date();
-    const inicio = new Date(agora.getFullYear(), agora.getMonth(), 1).toISOString();
+    return this.consumoDoPeriodo(
+      new Date(agora.getFullYear(), agora.getMonth(), 1),
+      new Date(agora.getFullYear(), agora.getMonth() + 1, 1)
+    );
+  }
+
+  // Consumo por área de inicio (inclusive) a fim (exclusivo).
+  public async consumoDoPeriodo(inicio: Date, fim: Date): Promise<IResultadoConsumo> {
     try {
       const registros = await this.dataverse.listarRegistros(
         TABELA_CONSUMO,
         '$select=dgt_areaid,dgt_areanome,dgt_custousd,dgt_custobrl,dgt_modeloia,dgt_precoconfigurado' +
-        `&$filter=createdon ge ${inicio}`
+        `&$filter=${filtroConsumoPeriodo(inicio, fim)}`
       );
-      const mapa: { [chave: string]: IConsumoArea } = {};
-      const semPreco: string[] = [];
-      registros.forEach(registro => {
-        const areaId = guidIa(texto(registro, 'dgt_areaid'));
-        const chave = areaId || 'sem-area';
-        if (!mapa[chave]) {
-          mapa[chave] = { areaId, areaNome: texto(registro, 'dgt_areanome') || 'Sem área', chamadas: 0, custoUsd: 0, custoBrl: 0, semPreco: 0 };
-        }
-        mapa[chave].chamadas += 1;
-        mapa[chave].custoUsd += numero(registro.dgt_custousd);
-        mapa[chave].custoBrl += numero(registro.dgt_custobrl);
-        if (registro.dgt_precoconfigurado === false) {
-          mapa[chave].semPreco += 1;
-          const modelo = texto(registro, 'dgt_modeloia');
-          if (modelo && semPreco.indexOf(modelo) < 0) {
-            semPreco.push(modelo);
-          }
-        }
-      });
       return {
-        porArea: Object.keys(mapa).map(chave => mapa[chave]).sort((a, b) => b.custoUsd - a.custoUsd),
-        modelosSemPreco: semPreco
+        ...agruparConsumoPorArea(registros as Array<Record<string, unknown>>),
+        truncado: registros.length >= LIMITE_LINHAS_CONSULTA
       };
     } catch (erro) {
       throw new Error(mensagemDeErro(erro));
