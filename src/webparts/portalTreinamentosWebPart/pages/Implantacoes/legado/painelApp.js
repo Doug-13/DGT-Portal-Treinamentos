@@ -11569,15 +11569,17 @@ export function iniciarPainelLegado(window, document, fetch) {
      e mês de faturamento). Sem gravação e sem cálculo novo de previsto. Doação fica de fora; projeto
      sem previsto digitado não entra nos totais (aparece no aviso). */
   const fcPode = () => PODE("carteira") && PODE("financeiro");
-  /* NF e recebimento de uma competência: a MESMA regra do Acompanhamento mensal (nfDate/recDate):
-     NF até o dia 10 do mês de faturamento (dia útil anterior, se cair em fim de semana ou feriado)
-     e recebimento no 1º dia útil do mês seguinte ao da NF. Não existe hoje prazo de recebimento por
-     contrato: quando existir, entra AQUI (x = projeto da carteira) e vale para a aba, o gráfico e o
-     Excel de uma vez. */
+  /* NF e recebimento de uma competência (regra do Financeiro, 11/12/2026): a NF de implantação é
+     emitida dentro do mês de faturamento (competência + 1; prazo da NF = nfDate, dia 10, como no
+     Acompanhamento mensal) e vence SEMPRE no último dia desse mesmo mês. O recebimento entra, então,
+     no próprio mês de faturamento. Não existe prazo de recebimento por contrato: se um dia existir,
+     entra AQUI (x = projeto da carteira) e vale para a aba, o gráfico e o Excel de uma vez. */
   function recebimentoDe(x, comp) {
+    const bill = ymAdd(comp, 1);
     const nf = nfDate(comp);
-    const receb = recDate(nf);
-    return { bill: ymAdd(comp, 1), nf, receb, mes: ymOf(receb) };
+    // último dia do mês de faturamento (dia 0 do mês seguinte)
+    const receb = iso(new Date(+bill.slice(0, 4), +bill.slice(5, 7), 0));
+    return { bill, nf, receb, mes: bill };
   }
   const FC = {
     cli: "",
@@ -11746,7 +11748,7 @@ export function iniciarPainelLegado(window, document, fetch) {
       return `<span style="color:${d > 0 ? "var(--alert)" : "var(--ok)"};font-weight:650">${d > 0 ? "+" : "−"}${Math.abs(d)} ${Math.abs(d) === 1 ? "mês" : "meses"}</span>`;
     };
     const ini = `<section class="panel"><div class="panel-h"><h2>Início de recebimento por projeto</h2><span class="note">ordenado pelo 1º recebimento vigente${FC.mes ? ` · só projetos com recebimento em ${ymLbl(FC.mes)}` : ""}</span></div>${chip}
-    <div class="ctlscroll"><table class="ctltb fcini"><thead><tr><th class="pn2">Projeto</th><th>Cliente</th><th>Natureza</th><th title="1º lançamento do previsto vigente com valor">1ª competência (vigente)</th><th>Mês de faturamento</th><th>NF até</th><th>1º recebimento (vigente)</th><th class="mn">Valor do 1º recebimento</th><th class="mn" title="Parcela mensal cheia do contrato (locação)">Valor mensal cheio</th><th title="Mesmo cálculo sobre o previsto planejado">1º recebimento (planejado)</th><th title="Meses entre o 1º recebimento planejado e o vigente">Deslocamento</th><th>Situação</th></tr></thead><tbody>
+    <div class="ctlscroll"><table class="ctltb fcini"><thead><tr><th class="pn2">Projeto</th><th>Cliente</th><th>Natureza</th><th title="1º lançamento do previsto vigente com valor">1ª competência (vigente)</th><th>Mês de faturamento</th><th>NF até</th><th title="Vencimento da NF: último dia do mês de faturamento">1º recebimento (vigente)</th><th class="mn">Valor do 1º recebimento</th><th class="mn" title="Parcela mensal cheia do contrato (locação)">Valor mensal cheio</th><th title="Mesmo cálculo sobre o previsto planejado">1º recebimento (planejado)</th><th title="Meses entre o 1º recebimento planejado e o vigente">Deslocamento</th><th>Situação</th></tr></thead><tbody>
     ${
       linhas.length
         ? linhas
@@ -11757,13 +11759,13 @@ export function iniciarPainelLegado(window, document, fetch) {
             .join("")
         : `<tr><td class="pn2 mut" colspan="12">Nenhum projeto com recebimento ${FC.mes ? "em " + ymLbl(FC.mes) : "nos filtros"}.</td></tr>`
     }</tbody></table></div>
-    <p class="hint" style="margin-top:8px">NF e recebimento pela regra do Acompanhamento mensal: NF até o dia 10 do mês de faturamento (dia útil anterior, se preciso) e recebimento no 1º dia útil do mês seguinte. Valor do 1º recebimento = previsto vigente que cai no mês desse recebimento (com T.A.D. parcial, é o valor parcial).</p></section>`;
+    <p class="hint" style="margin-top:8px">NF emitida no mês de faturamento (prazo: dia 10, dia útil anterior se preciso) com vencimento no último dia desse mês: o recebimento entra no próprio mês de faturamento. Valor do 1º recebimento = previsto vigente que cai no mês desse recebimento (com T.A.D. parcial, é o valor parcial).</p></section>`;
     // ---- matriz "Fluxo mensal por projeto"
     const mm = FC.mes ? [FC.mes] : ms;
     const PM = P.filter((x) => mm.some((m) => fcVal(x, "RV", m) > 0.004 || fcVal(x, "R0", m) > 0.004));
     const compDo = (m) => {
       const cs = [...new Set(P.flatMap((x) => [...fcLanc(x).RV, ...fcLanc(x).R0].filter((e) => e.rm === m).map((e) => e.comp)))].sort();
-      return cs.length ? cs.map(ymLbl).join(", ") : ymLbl(ymAdd(m, -2));
+      return cs.length ? cs.map(ymLbl).join(", ") : ymLbl(ymAdd(m, -1));
     };
     const cel = (vig, plan, m) => {
       const main = FC.base === "plan" ? plan : vig;
@@ -11863,8 +11865,8 @@ export function iniciarPainelLegado(window, document, fetch) {
       hair.style.display = "";
       // competência e faturamento correspondentes (da regra de recebimento)
       const comps = [...new Set(P.flatMap((x) => [...fcLanc(x).RV, ...fcLanc(x).R0].filter((e) => e.rm === d.m).map((e) => e.comp)))].sort();
-      const compTxt = comps.length ? comps.map(ymLbl).join(", ") : ymLbl(ymAdd(d.m, -2));
-      const fatTxt = comps.length ? [...new Set(comps.map((c) => ymAdd(c, 1)))].map(ymLbl).join(", ") : ymLbl(ymAdd(d.m, -1));
+      const compTxt = comps.length ? comps.map(ymLbl).join(", ") : ymLbl(ymAdd(d.m, -1));
+      const fatTxt = comps.length ? [...new Set(comps.map((c) => ymAdd(c, 1)))].map(ymLbl).join(", ") : ymLbl(d.m);
       const L = P.map((x) => [x, fcVal(x, K, d.m)])
         .filter((y) => y[1] > 0.004)
         .sort((a, b) => b[1] - a[1]);

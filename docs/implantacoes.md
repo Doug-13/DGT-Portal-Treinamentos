@@ -285,20 +285,23 @@ recebimento**, sem abrir os projetos um por um. A Controladoria continua igual.
 - **Dados:** só o que a carteira já carrega de cada projeto: previsto
   planejado e vigente digitados no Físico x financeiro (seção 12) e o realizado
   dos boletins. Não grava nada e não calcula previsto novo.
-- **Regra de NF e recebimento**, a mesma do Acompanhamento mensal do projeto:
+- **Regra de NF e recebimento** (definida pelo Financeiro em 11/12/2026):
   - competência → mês de faturamento = competência + 1;
-  - NF até o dia 10 do mês de faturamento (dia útil anterior, se cair em fim de
-    semana ou feriado);
-  - recebimento no 1º dia útil do mês seguinte ao da NF. O mês de recebimento é
-    o mês dessa data.
+  - a NF de implantação é emitida dentro do mês de faturamento (prazo da NF: dia
+    10, ou o dia útil anterior, como no Acompanhamento mensal);
+  - o vencimento é **sempre o último dia do mês de faturamento**, e o recebimento
+    entra nesse mesmo mês.
 
   Exemplo: competência jan/27 → faturamento fev/27 → NF até 10/02/27 →
-  recebimento 01/03/27 → entra em mar/27.
+  vencimento 28/02/27 → entra em fev/27.
 
-  Hoje **não existe prazo de recebimento por contrato**: todos os projetos
-  usam essa regra. A regra está numa função só (`recebimentoDe` em
-  `painelApp.js`), usada pela aba, pelo gráfico e pelo Excel. Um prazo por
-  contrato, se for criado, entra nela.
+  Não existe prazo de recebimento por contrato: todos os projetos usam essa
+  regra. Ela está numa função só (`recebimentoDe` em `painelApp.js`), usada pela
+  aba, pelo gráfico e pelo Excel.
+
+  **Atenção:** a coluna "Recebimento" do Acompanhamento mensal do projeto (e da
+  exportação "Fisico x financeiro") ainda usa a regra antiga, o 1º dia útil do
+  mês seguinte à NF, e por isso mostra uma data diferente da desta aba.
 - **Fora dos totais:** doações, e projetos sem previsto digitado. Estes aparecem
   no aviso "N projeto(s) sem previsto digitado", com a lista.
 - **Filtros:**
