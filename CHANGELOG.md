@@ -8,6 +8,10 @@ começando por "- Novo:", "- Melhoria:" ou "- Correção:". No próximo
 
 ## [Não publicado]
 
+- Correção: Implantações › Importar vistoria com "Excluir do projeto" os pontos que não estão na planilha — os pontos novos passam a ser gravados primeiro e os antigos só são excluídos depois que a gravação deu certo; se a gravação falhar, nada é excluído. Antes, quando todos os pontos saíam, a importação excluía os antigos e parava antes de criar os novos, e o projeto ficava sem pontos (ex.: 11444).
+- Melhoria: Implantações › G3 — o botão "Implantação dos pontos" e o "Número de pontos" aparecem sempre. Projeto sem pontos mostra como criar: definir a quantidade (cria a etapa "Implantação dos pontos" com Infraestrutura, Energia, Link, Ajuste, Ativação e Handover) ou importar a vistoria (cada linha vira um ponto).
+
+
 ## [1.4.40] - 2026-12-10
 
 - Melhoria: ajustes e correções internas.
@@ -21,6 +25,7 @@ começando por "- Novo:", "- Melhoria:" ou "- Correção:". No próximo
 - Melhoria: ajustes e correções internas.
 
 ## [1.4.37] - 2026-12-08
+
 
 - Novo: Integrações › entrada do tipo "avançar" — um sistema de fora conclui a etapa de espera ("Aguardando …") de um registro que já existe, achado por um campo (ex.: idOportunidadeCrm), gravando os dados recebidos; o servidor confere o recebimento antes de aceitar. Novo marcador {pastaAnexos} nas saídas (link da pasta de anexos do registro). Usado pela Proposta Técnica: o CRM avança as esperas "Aguardando CRM" ao enviar a DEIP e ao concluir a Apresentação de Soluções.
 
