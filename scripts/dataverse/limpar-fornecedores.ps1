@@ -18,11 +18,16 @@
   NÃO mexe em:
     • estrutura (tabelas, colunas, perfis de campo, Custom API, plugin);
     • TIPOS DE DOCUMENTO (configuração) — só com -IncluirTiposDocumento;
+    • ACESSOS A COLABORADORES (dgt_fornecedoracesso: quem vê os
+      colaboradores dos terceiros, configuração) — só com -IncluirAcessos;
     • processo/fluxo SUP-HOM, áreas, usuários e dados de outros módulos;
     • arquivos no SharePoint (apague à mão as subpastas em
       Gestão de Fornecedores › Documentos Compartilhados › Fornecedores);
     • fila de e-mails dgt_implemail — só com -IncluirEmails, e apenas as
-      linhas com remetente "fornecedores".
+      linhas com remetente "fornecedores". As notificações do fluxo SUP-HOM
+      (dgt_tipo "notificacaoFluxo") não identificam o módulo e ficam;
+    • envelopes no Clicksign (cancele à mão os de teste, se houver) e o
+      consumo de IA registrado (dgt_iaconsumo).
 
   SEGURANÇA
     • Sem -Executar o script só SIMULA: mostra quantos registros seriam
@@ -55,6 +60,7 @@ param(
   [Parameter(Mandatory = $true)] [string] $UrlAmbiente,
   [switch] $Executar,
   [switch] $IncluirTiposDocumento,
+  [switch] $IncluirAcessos,
   [switch] $IncluirEmails,
   [switch] $ReiniciarProtocolo,
   [string] $Token
@@ -171,6 +177,7 @@ $tabelas = @(
   'dgt_fornecedor'
 )
 if ($IncluirTiposDocumento) { $tabelas += 'dgt_tipodocumentofornecedor' }
+if ($IncluirAcessos) { $tabelas += 'dgt_fornecedoracesso' }
 
 Write-Host ''
 Write-Host "Ambiente: $UrlAmbiente" -ForegroundColor Cyan
