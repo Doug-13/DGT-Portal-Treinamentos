@@ -62,6 +62,8 @@ export interface IDemandaBom {
   nome: string;
   cliente: string;
   codigoCigam: string;
+  // Criada no CIGAM na aprovação da DEIP (Proposta Técnica); só leitura aqui.
+  oportunidadeCigam?: string;
   municipio: string;
   uf: string;
   numeroCrm: string;
@@ -208,6 +210,7 @@ export class BomService {
       nome: texto(registro, DEMANDA.nome),
       cliente: texto(registro, DEMANDA.cliente),
       codigoCigam: texto(registro, DEMANDA.codigoCigam),
+      oportunidadeCigam: texto(registro, DEMANDA.oportunidadeCigam),
       municipio: texto(registro, DEMANDA.municipio),
       uf: textoOpcao(OPCOES_BOM.uf, registro[DEMANDA.uf]),
       numeroCrm: texto(registro, DEMANDA.numeroCrm),
