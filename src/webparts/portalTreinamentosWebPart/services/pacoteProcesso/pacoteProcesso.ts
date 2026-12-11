@@ -580,6 +580,30 @@ export const interpretarPacote = (
         : { x: 0, y: 0, largura: 0, altura: 0 }
     };
 
+    // Fim: campos só para consulta no registro concluído.
+    if (tipo === 'fim') {
+      (item.campos || []).forEach((campo, c) => {
+        const chave = texto(campo.chave);
+        const meta = metadado(chave);
+        if (!meta) {
+          erros.push(`${onde} (${idOriginal}).campos[${c}]: o campo "${chave}" não está em "metadados". Declare-o lá primeiro.`);
+          return;
+        }
+        elemento.campos.push({
+          chave,
+          rotulo: texto(campo.rotulo) || meta.rotulo,
+          tipo: meta.tipo,
+          obrigatorio: false,
+          somenteLeitura: true,
+          opcoes: meta.opcoes,
+          colunas: meta.colunas,
+          avaliacao: meta.avaliacao,
+          componente: meta.componente,
+          ajuda: meta.ajuda
+        });
+      });
+    }
+
     if (tipo === 'tarefaHumana') {
       if (item.prazoDiasUteis !== undefined) {
         const prazo = Number(item.prazoDiasUteis);
@@ -1077,6 +1101,9 @@ export const exportarPacote = (
       if (el.descricao) { saida.descricao = el.descricao; }
       if (el.instrucoes) { saida.instrucoes = el.instrucoes; }
       if (el.subtitulo) { saida.subtitulo = el.subtitulo; }
+      if (el.tipo === 'fim' && el.campos.length > 0) {
+        saida.campos = el.campos.map(c => ({ chave: c.chave, obrigatorio: false, somenteLeitura: true }));
+      }
       if (el.tipo === 'tarefaHumana') {
         if (el.prazoDiasUteis !== undefined) { saida.prazoDiasUteis = el.prazoDiasUteis; }
         saida.responsaveis = el.responsaveis.map(r => {

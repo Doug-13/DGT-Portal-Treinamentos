@@ -8,6 +8,20 @@ começando por "- Novo:", "- Melhoria:" ou "- Correção:". No próximo
 
 ## [Não publicado]
 
+## [1.4.40] - 2026-12-10
+
+- Melhoria: ajustes e correções internas.
+
+## [1.4.39] - 2026-12-08
+
+- Melhoria: ajustes e correções internas.
+
+## [1.4.38] - 2026-12-08
+
+- Melhoria: ajustes e correções internas.
+
+## [1.4.37] - 2026-12-08
+
 - Novo: Integrações › entrada do tipo "avançar" — um sistema de fora conclui a etapa de espera ("Aguardando …") de um registro que já existe, achado por um campo (ex.: idOportunidadeCrm), gravando os dados recebidos; o servidor confere o recebimento antes de aceitar. Novo marcador {pastaAnexos} nas saídas (link da pasta de anexos do registro). Usado pela Proposta Técnica: o CRM avança as esperas "Aguardando CRM" ao enviar a DEIP e ao concluir a Apresentação de Soluções.
 
 - Melhoria: Fornecedores — documentos passam a ser gravados no site próprio Gestão de Fornecedores (acesso restrito), em Documentos Compartilhados › Fornecedores › <fornecedor (código)> › Colaboradores/<colaborador (código)>, Homologação, Contratos e Docs antigos. Ao renovar um documento, o arquivo da versão anterior vai para Docs antigos (do fornecedor ou do colaborador). Ajustar nos fluxos do Power Automate o site e a pasta de destino dos anexos.

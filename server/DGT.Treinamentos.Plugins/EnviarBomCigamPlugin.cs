@@ -43,6 +43,7 @@ namespace DGT.Treinamentos.Plugins
         private const string TabelaBom = "dgt_bom_bom";
         private const string TabelaDemanda = "dgt_bom_demanda";
         private const string ColunaEnvio = "dgt_bom_cigamenvio";
+        private const string ColunaRepresentante = "dgt_bom_representantecigam";
 
         private static readonly HttpClient Http = new HttpClient { Timeout = TimeSpan.FromSeconds(30) };
 
@@ -116,7 +117,14 @@ namespace DGT.Treinamentos.Plugins
             {
                 throw new InvalidPluginExecutionException("O B.O.M. não está vinculado a uma demanda.");
             }
-            var demanda = servico.Retrieve(TabelaDemanda, demandaRef.Id, new ColumnSet("dgt_name", "dgt_bom_numero", "dgt_bom_codigocigam"));
+            // Representante vindo do CRM (dono da oportunidade), gravado na demanda pela
+            // Proposta Técnica: tem prioridade sobre o da tarefa. Coluna opcional.
+            var temRepresentante = IaComum.Existe(fabrica.CreateOrganizationService(null), TabelaDemanda, ColunaRepresentante);
+            var colunasDemanda = temRepresentante
+                ? new ColumnSet("dgt_name", "dgt_bom_numero", "dgt_bom_codigocigam", ColunaRepresentante)
+                : new ColumnSet("dgt_name", "dgt_bom_numero", "dgt_bom_codigocigam");
+            var demanda = servico.Retrieve(TabelaDemanda, demandaRef.Id, colunasDemanda);
+            var representanteCrm = temRepresentante ? (demanda.GetAttributeValue<string>(ColunaRepresentante) ?? string.Empty).Trim() : string.Empty;
 
             // TRAVA: grava a própria coluna de envios (mesmo valor) para travar a
             // linha do B.O.M. até o fim desta transação. Um segundo lançamento
@@ -152,7 +160,7 @@ namespace DGT.Treinamentos.Plugins
                 Revisao = revisao,
                 Titulo = $"{demanda.GetAttributeValue<string>("dgt_bom_numero")} · {demanda.GetAttributeValue<string>("dgt_name")}".Trim(' ', '·'),
                 ClienteCigam = (demanda.GetAttributeValue<string>("dgt_bom_codigocigam") ?? string.Empty).Trim(),
-                Representante = ((string)entrada["representante"] ?? string.Empty).Trim(),
+                Representante = representanteCrm.Length > 0 ? representanteCrm : ((string)entrada["representante"] ?? string.Empty).Trim(),
                 UnidadeNegocio = ((string)entrada["unidadeNegocio"] ?? string.Empty).Trim(),
                 Controle = ((string)entrada["controle"] ?? string.Empty).Trim(),
                 PrevisaoVenda = ((string)entrada["previsaoVenda"] ?? string.Empty).Trim()

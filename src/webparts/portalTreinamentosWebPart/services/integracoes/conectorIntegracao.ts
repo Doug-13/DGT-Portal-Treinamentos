@@ -30,7 +30,7 @@ export const METODOS_SAIDA = ['PATCH', 'POST', 'PUT'];
 // Marcadores aceitos nas saídas (url e corpo). {campo:<chave>} lê um
 // campo do registro (metadado do fluxo).
 export const MARCADORES_SAIDA = [
-  'codigo', 'titulo', 'situacao', 'situacaoChave', 'etapaAtual', 'evento',
+  'codigo', 'titulo', 'situacao', 'situacaoChave', 'etapaAtual', 'evento', 'historico',
   'agora', 'link', 'registroId', 'url', 'ambiente', 'pastaAnexos'
 ];
 
@@ -145,7 +145,8 @@ const procurarSegredos = (valor: unknown, caminho: string, dentroDeMapa: boolean
 };
 
 const marcadorSaidaValido = (marcador: string): boolean =>
-  MARCADORES_SAIDA.indexOf(marcador) >= 0 || /^campo:[A-Za-z][A-Za-z0-9]*(\.[A-Za-z][A-Za-z0-9]*)?$/.test(marcador);
+  MARCADORES_SAIDA.indexOf(marcador) >= 0 || /^campo:[A-Za-z][A-Za-z0-9]*(\.[A-Za-z][A-Za-z0-9]*)?$/.test(marcador) ||
+  /^parecerEtapa:[^{}<>]{1,80}$/.test(marcador);
 
 // Chave de ambiente preenchida e sem o texto de exemplo (<...>).
 const ambienteValido = (valor: unknown): boolean => !!texto(valor) && !/[<>]/.test(texto(valor));
@@ -281,7 +282,7 @@ export const validarConfiguracaoConector = (
     }
     marcadores(url).concat(...Object.keys(saida.corpo || {}).map(chave => marcadores(texto((saida.corpo || {})[chave]))))
       .filter(marcador => !marcadorSaidaValido(marcador))
-      .forEach(marcador => erros.push(`${onde}: marcador {${marcador}} desconhecido. Use ${MARCADORES_SAIDA.map(m => `{${m}}`).join(', ')} ou {campo:<chave>}.`));
+      .forEach(marcador => erros.push(`${onde}: marcador {${marcador}} desconhecido. Use ${MARCADORES_SAIDA.map(m => `{${m}}`).join(', ')} ou {campo:<chave>} ou {parecerEtapa:<nome da etapa>}.`));
     if (saida.corpo && (typeof saida.corpo !== 'object' || Array.isArray(saida.corpo))) {
       erros.push(`${onde}.corpo: use um objeto { "campoLá": "{marcador}" }.`);
     }

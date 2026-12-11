@@ -84,6 +84,18 @@ export const corpoDemandaBom = (
     [DEMANDA.canal, valorOpcao(OPCOES_BOM.canal, (v.canal || '').trim())],
     [DEMANDA.modalidade, valorOpcao(OPCOES_BOM.modalidade, (v.modalidade || '').trim())]
   ];
+  // Códigos do CIGAM vindos do CRM: só vão quando preenchidos (as colunas
+  // oportunidade/representante existem a partir do DGT_Portal_OportunidadeCigam.ps1).
+  const codigos: Array<[string, string]> = [
+    [DEMANDA.codigoCigam, (v.cigamCliente || '').trim()],
+    [DEMANDA.oportunidadeCigam, (v.cigamOportunidade || '').trim()],
+    [DEMANDA.representanteCigam, (v.cigamRepresentante || '').trim()]
+  ];
+  codigos.forEach(([coluna, valor]) => {
+    if (valor) {
+      corpo[coluna] = valor.substring(0, 20);
+    }
+  });
   opcionais.forEach(([coluna, valor]) => {
     if (valor !== null) {
       corpo[coluna] = valor;

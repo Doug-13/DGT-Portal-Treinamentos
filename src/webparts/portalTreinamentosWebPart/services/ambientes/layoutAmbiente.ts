@@ -142,7 +142,9 @@ export const etapasDoFluxo = (
     if (!elemento) {
       continue;
     }
-    if (elemento.tipo === 'tarefaHumana') {
+    // Etapas com pessoas e subprocessos (ex.: "Criar B.O.M.") entram
+    // na sequência.
+    if (elemento.tipo === 'tarefaHumana' || elemento.tipo === 'subprocesso') {
       ordem.push(elemento);
     }
 
@@ -154,7 +156,7 @@ export const etapasDoFluxo = (
 
   // Etapas soltas (sem caminho a partir do Início) vão ao final.
   definicao.elementos
-    .filter(item => item.tipo === 'tarefaHumana' && visitados.indexOf(item.id) < 0)
+    .filter(item => (item.tipo === 'tarefaHumana' || item.tipo === 'subprocesso') && visitados.indexOf(item.id) < 0)
     .forEach(item => ordem.push(item));
 
   return ordem;

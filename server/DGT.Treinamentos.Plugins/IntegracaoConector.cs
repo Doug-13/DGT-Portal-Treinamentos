@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text;
@@ -134,6 +134,150 @@ namespace DGT.Treinamentos.Plugins
                 .Split(new[] { '/' }, StringSplitOptions.RemoveEmptyEntries)
                 .Select(Uri.EscapeDataString);
             return "https://" + uri.Host + "/" + string.Join("/", segmentos);
+        }
+
+        // {parecerEtapa:<nome da etapa>} = comentário (com os campos preenchidos) da ação mais
+        // recente executada naquela etapa, lido do histórico do fluxo. Serve para levar o parecer
+        // mesmo depois que o fluxo volta (ex.: "Solicitar ajustes" na Avaliação da DEIP limpa o
+        // campo do parecer, mas o histórico guarda o texto).
+        internal const string PrefixoParecerEtapa = "parecerEtapa:";
+        internal const int TamanhoMaximoParecer = 950;
+
+        internal static IList<string> EtapasDeParecerUsadas(IEnumerable<string> modelos)
+        {
+            var lista = new List<string>();
+            foreach (var modelo in modelos)
+            {
+                foreach (Match achado in Marcador.Matches(modelo ?? string.Empty))
+                {
+                    var nome = achado.Groups[1].Value.Trim();
+                    if (nome.StartsWith(PrefixoParecerEtapa, StringComparison.Ordinal) && !lista.Contains(nome))
+                    {
+                        lista.Add(nome);
+                    }
+                }
+            }
+            return lista;
+        }
+
+        internal static string ParecerDaEtapa(string fluxoEstadoJson, string etapa)
+        {
+            if (string.IsNullOrWhiteSpace(fluxoEstadoJson) || string.IsNullOrWhiteSpace(etapa))
+            {
+                return string.Empty;
+            }
+            Newtonsoft.Json.Linq.JArray historico;
+            try
+            {
+                historico = Newtonsoft.Json.Linq.JObject.Parse(fluxoEstadoJson)["historico"] as Newtonsoft.Json.Linq.JArray;
+            }
+            catch (Newtonsoft.Json.JsonException)
+            {
+                return string.Empty;
+            }
+            if (historico == null)
+            {
+                return string.Empty;
+            }
+            var alvo = SemAcento(etapa);
+            Newtonsoft.Json.Linq.JObject escolhido = null;
+            var dataEscolhida = string.Empty;
+            foreach (var item in historico.OfType<Newtonsoft.Json.Linq.JObject>())
+            {
+                if ((bool?)item["sistema"] == true || SemAcento((string)item["elementoNome"]) != alvo)
+                {
+                    continue;
+                }
+                var data = (string)item["data"] ?? string.Empty;
+                if (escolhido == null || string.CompareOrdinal(data, dataEscolhida) > 0)
+                {
+                    escolhido = item;
+                    dataEscolhida = data;
+                }
+            }
+            if (escolhido == null)
+            {
+                return string.Empty;
+            }
+            var texto = ((string)escolhido["comentario"] ?? string.Empty).Trim();
+            if (texto.Length == 0)
+            {
+                texto = ((string)escolhido["acaoRotulo"] ?? string.Empty).Trim();
+            }
+            return texto.Length > TamanhoMaximoParecer ? texto.Substring(0, TamanhoMaximoParecer - 1) + "…" : texto;
+        }
+
+        // {historico}: o que aconteceu no portal no último passo (as entradas do histórico do fluxo
+        // gravadas junto com a mais recente, até 2 minutos antes dela), da mais antiga para a mais
+        // nova: "10/12 16:47 · Fulano: Aprovar DEIP (Avaliação da DEIP) — parecer". Horário de Brasília.
+        internal const string MarcadorHistorico = "historico";
+        internal const int TamanhoMaximoHistorico = 3000;
+
+        internal static bool UsaMarcador(IEnumerable<string> modelos, string nome)
+        {
+            return modelos.Any(modelo => Marcador.Matches(modelo ?? string.Empty).Cast<Match>().Any(achado => achado.Groups[1].Value.Trim() == nome));
+        }
+
+        internal static string HistoricoRecente(string fluxoEstadoJson)
+        {
+            if (string.IsNullOrWhiteSpace(fluxoEstadoJson)) { return string.Empty; }
+            Newtonsoft.Json.Linq.JArray historico;
+            try
+            {
+                using (var leitor = new Newtonsoft.Json.JsonTextReader(new System.IO.StringReader(fluxoEstadoJson)) { DateParseHandling = Newtonsoft.Json.DateParseHandling.None })
+                {
+                    historico = Newtonsoft.Json.Linq.JObject.Load(leitor)["historico"] as Newtonsoft.Json.Linq.JArray;
+                }
+            }
+            catch (Newtonsoft.Json.JsonException)
+            {
+                return string.Empty;
+            }
+            if (historico == null) { return string.Empty; }
+
+            var itens = new List<KeyValuePair<DateTime, Newtonsoft.Json.Linq.JObject>>();
+            foreach (var item in historico.OfType<Newtonsoft.Json.Linq.JObject>())
+            {
+                DateTime data;
+                if (DateTime.TryParse((string)item["data"] ?? string.Empty, System.Globalization.CultureInfo.InvariantCulture,
+                    System.Globalization.DateTimeStyles.AdjustToUniversal | System.Globalization.DateTimeStyles.AssumeUniversal, out data))
+                {
+                    itens.Add(new KeyValuePair<DateTime, Newtonsoft.Json.Linq.JObject>(data, item));
+                }
+            }
+            if (itens.Count == 0) { return string.Empty; }
+            var maisNova = itens.Max(item => item.Key);
+            var linhas = itens.Where(item => item.Key >= maisNova.AddMinutes(-2))
+                .OrderBy(item => item.Key)
+                .Select(item =>
+                {
+                    var j = item.Value;
+                    var quem = ((string)j["executadoPorNome"] ?? string.Empty).Trim();
+                    var acao = ((string)j["acaoRotulo"] ?? string.Empty).Trim();
+                    var etapa = ((string)j["elementoNome"] ?? string.Empty).Trim();
+                    var comentario = Regex.Replace(((string)j["comentario"] ?? string.Empty).Trim(), "\\s+", " ");
+                    var texto = item.Key.AddHours(-3).ToString("dd/MM HH:mm", System.Globalization.CultureInfo.InvariantCulture)
+                        + " · " + (quem.Length > 0 ? quem : "Sistema") + ": " + (acao.Length > 0 ? acao : "ação")
+                        + (etapa.Length > 0 ? " (" + etapa + ")" : string.Empty)
+                        + (comentario.Length > 0 ? " — " + comentario : string.Empty);
+                    return texto;
+                });
+            var resultado = string.Join("\n", linhas);
+            return resultado.Length > TamanhoMaximoHistorico ? resultado.Substring(0, TamanhoMaximoHistorico - 1) + "…" : resultado;
+        }
+
+        private static string SemAcento(string texto)
+        {
+            var decomposto = (texto ?? string.Empty).Normalize(System.Text.NormalizationForm.FormD);
+            var limpo = new System.Text.StringBuilder();
+            foreach (var c in decomposto)
+            {
+                if (System.Globalization.CharUnicodeInfo.GetUnicodeCategory(c) != System.Globalization.UnicodeCategory.NonSpacingMark)
+                {
+                    limpo.Append(c);
+                }
+            }
+            return Regex.Replace(limpo.ToString(), "\\s+", " ").Trim().ToLowerInvariant();
         }
 
         // Chaves {campo:x} usadas num modelo.

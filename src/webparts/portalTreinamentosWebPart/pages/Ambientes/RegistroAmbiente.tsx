@@ -425,16 +425,84 @@ const RegistroAmbiente: React.FC<IRegistroAmbienteProps> = (props) => {
       return <div style={{ fontSize: '13px', color: COR.texto2 }}>Esta etapa não tem campos.</div>;
     }
     return (
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(220px, 1fr))', gap: '10px' }}>
-        {campos.map(campo => (
-          <div key={campo.chave}>
-            <div style={rotuloInfo}>{campo.rotulo}</div>
-            <div style={valorInfo}>{formatarValorCampo(campo.tipo, (instancia && instancia.valores[campo.chave]) || '') || '—'}</div>
-          </div>
-        ))}
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(240px, 1fr))', gap: '10px' }}>
+        {campos.map(campo => {
+          const texto = formatarValorCampo(campo.tipo, (instancia && instancia.valores[campo.chave]) || '') || '—';
+          const ehLink = /^https?:\/\//i.test(texto.trim());
+          return (
+            <div key={campo.chave} style={{ padding: '8px 10px', background: '#F7F9FB', border: `1px solid ${COR.borda}`, borderRadius: '8px', minWidth: 0 }}>
+              <div style={{ ...rotuloInfo, lineHeight: '15px' }}>{campo.rotulo}</div>
+              <div style={{ ...valorInfo, marginTop: '4px', overflowWrap: 'anywhere' }}>
+                {ehLink
+                  ? <a href={texto.trim()} target="_blank" rel="noopener noreferrer" style={{ color: '#0874CE', fontWeight: 600 }}>Abrir link ↗</a>
+                  : texto}
+              </div>
+            </div>
+          );
+        })}
       </div>
     );
   };
+
+  // FIM: metadados configurados no evento de fim (somente consulta).
+  // Com mais de um Fim, usa o alcançado (o último passo no histórico
+  // aponta para ele) ou junta os campos de todos.
+  const camposFim = React.useMemo(() => {
+    if (!definicao || !instancia || instancia.status !== 'concluido') {
+      return [];
+    }
+    const fins = definicao.elementos.filter(el => el.tipo === 'fim');
+    const alcancado = fins.find(el => el.id === instancia.elementoAtualId);
+    const origem = alcancado ? [alcancado] : fins;
+    const vistos: Record<string, boolean> = {};
+    const lista: IFluxoElemento['campos'] = [];
+    origem.forEach(el => (el.campos || []).forEach(campo => {
+      if (!vistos[campo.chave]) {
+        vistos[campo.chave] = true;
+        lista.push(campo);
+      }
+    }));
+    return lista;
+  }, [definicao, instancia]);
+
+  const detalheEtapa = etapaSelecionada ? (
+    <>
+          <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'baseline', gap: '10px', marginBottom: '10px' }}>
+            <strong style={{ fontSize: '15px', color: COR.azul }}>{etapaSelecionada.rotulo}</strong>
+            {estadoDaEtapa(etapaSelecionada.elemento.id, instancia) === 'concluida'
+              ? (() => {
+                const quem = concluidaPor(etapaSelecionada.elemento.id);
+                return <span style={{ fontSize: '12.5px', color: COR.texto2 }}>Concluída{quem ? ` por ${quem.nome} em ${formatarDataHora(quem.data)}` : ''}</span>;
+              })()
+              : <span style={{ fontSize: '12.5px', color: COR.texto2 }}>Ainda não alcançada — estes campos serão pedidos nela.</span>}
+            <button
+              type="button"
+              onClick={() => setSelecionada(atualId)}
+              style={{ marginLeft: 'auto', border: 0, background: 'transparent', color: '#0874CE', fontWeight: 700, cursor: 'pointer', fontFamily: FONTE, fontSize: '12.5px' }}
+            >
+              {atualId ? 'Ir para a etapa atual →' : '← Voltar aos dados do registro'}
+            </button>
+          </div>
+          {etapaSelecionada.elemento.instrucoes && (
+            <div style={{ fontSize: '12.5px', color: COR.texto2, marginBottom: '10px', whiteSpace: 'pre-line' }}>{etapaSelecionada.elemento.instrucoes}</div>
+          )}
+          {camposDaEtapa(etapaSelecionada.elemento)}
+    </>
+  ) : null;
+
+  const quadroCamposFim = camposFim.length > 0 && instancia ? (
+    <div data-campos-fim="sim" style={{ marginBottom: '12px' }}>
+      <div style={{ ...rotuloInfo, marginBottom: '8px' }}>Dados do registro (somente consulta)</div>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(220px, 1fr))', gap: '12px' }}>
+        {camposFim.map(campo => (
+          <div key={campo.chave} style={{ padding: '8px 10px', background: '#F7F9FB', border: `1px solid ${COR.borda}`, borderRadius: '8px' }}>
+            <div style={rotuloInfo}>{campo.rotulo}</div>
+            <div style={{ ...valorInfo, marginTop: '3px' }}>{formatarValorCampo(campo.tipo, instancia.valores[campo.chave] || '') || '—'}</div>
+          </div>
+        ))}
+      </div>
+    </div>
+  ) : null;
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '12px', fontFamily: FONTE }}>
@@ -571,33 +639,12 @@ const RegistroAmbiente: React.FC<IRegistroAmbienteProps> = (props) => {
         </div>
       )}
 
-      {/* Etapa escolhida */}
-      {!props.carregando && estado && !mostrarPainel && etapaSelecionada && (
-        <div style={{ ...cartao, marginBottom: 0 }}>
-          <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'baseline', gap: '10px', marginBottom: '10px' }}>
-            <strong style={{ fontSize: '15px', color: COR.azul }}>{etapaSelecionada.rotulo}</strong>
-            {estadoDaEtapa(etapaSelecionada.elemento.id, instancia) === 'concluida'
-              ? (() => {
-                const quem = concluidaPor(etapaSelecionada.elemento.id);
-                return <span style={{ fontSize: '12.5px', color: COR.texto2 }}>Concluída{quem ? ` por ${quem.nome} em ${formatarDataHora(quem.data)}` : ''}</span>;
-              })()
-              : <span style={{ fontSize: '12.5px', color: COR.texto2 }}>Ainda não alcançada — estes campos serão pedidos nela.</span>}
-            <button
-              type="button"
-              onClick={() => setSelecionada(atualId)}
-              style={{ marginLeft: 'auto', border: 0, background: 'transparent', color: '#0874CE', fontWeight: 700, cursor: 'pointer', fontFamily: FONTE, fontSize: '12.5px' }}
-            >
-              Ir para a etapa atual →
-            </button>
-          </div>
-          {etapaSelecionada.elemento.instrucoes && (
-            <div style={{ fontSize: '12.5px', color: COR.texto2, marginBottom: '10px', whiteSpace: 'pre-line' }}>{etapaSelecionada.elemento.instrucoes}</div>
-          )}
-          {camposDaEtapa(etapaSelecionada.elemento)}
-        </div>
+      {/* Etapa escolhida (layout de uma coluna) */}
+      {!props.carregando && estado && !mostrarPainel && etapaSelecionada && !duasColunas && (
+        <div style={{ ...cartao, marginBottom: 0 }}>{detalheEtapa}</div>
       )}
 
-      {!props.carregando && estado && mostrarPainel && duasColunas && (
+      {!props.carregando && estado && duasColunas && (
         <>
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: '12px', alignItems: 'flex-start' }}>
 
@@ -612,13 +659,13 @@ const RegistroAmbiente: React.FC<IRegistroAmbienteProps> = (props) => {
                 ] as Array<{ chave: 'dados' | 'historico' | 'fluxo'; icone: string; rotulo: string; contador?: number; visivel: boolean }>)
                   .filter(item => item.visivel)
                   .map(item => {
-                    const ativo = visaoDireita === item.chave;
+                    const ativo = mostrarPainel && visaoDireita === item.chave;
                     return (
                       <button
                         key={item.chave}
                         type="button"
                         aria-pressed={ativo}
-                        onClick={() => setVisaoDireita(item.chave)}
+                        onClick={() => { setVisaoDireita(item.chave); setSelecionada(atualId); }}
                         style={{
                           display: 'flex', alignItems: 'center', gap: '10px', width: '100%', padding: '9px 10px', margin: '1px 0',
                           border: 0, borderRadius: '8px', cursor: 'pointer', textAlign: 'left', fontFamily: FONTE,
@@ -730,10 +777,11 @@ const RegistroAmbiente: React.FC<IRegistroAmbienteProps> = (props) => {
 
             {/* DIREITA: campos da etapa */}
             <div style={{ ...cartao, marginBottom: 0, flex: '1 1 460px', minWidth: 0 }}>
-              {visaoDireita === 'historico' && instancia && (
+              {!mostrarPainel && detalheEtapa}
+              {mostrarPainel && visaoDireita === 'historico' && instancia && (
                 <HistoricoRegistroAmbiente historico={instancia.historico} />
               )}
-              {visaoDireita === 'fluxo' && instancia && definicao && (
+              {mostrarPainel && visaoDireita === 'fluxo' && instancia && definicao && (
                 <>
                   <div style={{ fontSize: '11.5px', fontWeight: 700, color: COR.texto2, textTransform: 'uppercase', letterSpacing: '.4px', marginBottom: '8px' }}>
                     Fluxo de {ambiente.nome} · {instancia.processoNome || definicao.nome} · v{definicao.versao}
@@ -743,10 +791,11 @@ const RegistroAmbiente: React.FC<IRegistroAmbienteProps> = (props) => {
                   </div>
                 </>
               )}
-              <div style={{ display: visaoDireita === 'dados' ? 'block' : 'none' }}>
+              <div style={{ display: mostrarPainel && visaoDireita === 'dados' ? 'block' : 'none' }}>
               <strong style={{ display: 'block', fontSize: '14px', color: COR.azul, marginBottom: '10px' }}>
                 {instancia && instancia.status === 'concluido' ? 'Fluxo encerrado' : `Etapa: ${elementoAtual ? elementoAtual.nome : '—'}`}
               </strong>
+              {quadroCamposFim}
               {props.assinatura && <div style={{ marginBottom: '10px' }}><PainelAssinatura {...props.assinatura} /></div>}
               {props.subprocesso && <div style={{ marginBottom: '10px' }}><PainelSubprocessoAmbiente {...props.subprocesso} /></div>}
               {avisoExecucaoAdmin}
@@ -770,6 +819,10 @@ const RegistroAmbiente: React.FC<IRegistroAmbienteProps> = (props) => {
           </div>
 
         </>
+      )}
+
+      {!props.carregando && estado && mostrarPainel && !duasColunas && quadroCamposFim && (
+        <div style={{ ...cartao, marginBottom: 0 }}>{quadroCamposFim}</div>
       )}
 
       {!props.carregando && estado && mostrarPainel && !duasColunas && props.subprocesso && (

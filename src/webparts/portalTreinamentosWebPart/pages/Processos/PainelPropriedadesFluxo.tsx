@@ -446,9 +446,72 @@ const PainelPropriedadesFluxo: React.FC<IPainelPropriedadesFluxoProps> = ({
   // ----------------------------------------------------------
 
   if (tipo === 'inicio' || tipo === 'fim' || tipo === 'gateway') {
+    // FIM: metadados exibidos (somente leitura) no registro concluído.
+    const camposFim: IFluxoCampo[] = (configElemento && configElemento.campos) || [];
+    const alternarCampoFim = (metadado: IFluxoMetadado, marcar: boolean): void => {
+      const base: IConfigElemento = configElemento || { responsaveis: [], acoes: [], campos: [] };
+      const campos = metadados
+        .map(item => {
+          if (item.chave === metadado.chave) {
+            return marcar
+              ? { chave: item.chave, rotulo: item.rotulo, tipo: item.tipo, opcoes: item.opcoes, ajuda: item.ajuda, obrigatorio: false, somenteLeitura: true } as IFluxoCampo
+              : undefined;
+          }
+          return camposFim.find(campo => campo.chave === item.chave);
+        })
+        .filter((campo): campo is IFluxoCampo => campo !== undefined);
+      onAlterarElemento({ ...base, campos });
+    };
     return (
       <div style={{ padding: '14px 16px', display: 'flex', flexDirection: 'column', gap: '12px', color: COR_AZUL }}>
         {ver('geral') && campoNome}
+        {tipo === 'fim' && ver('campos') && (
+          <fieldset style={estiloGrupo}>
+            <legend style={estiloLegenda}>Metadados exibidos no fim ({camposFim.length})</legend>
+            <div style={{ fontSize: '12px', lineHeight: '17px' }}>
+              Marque os campos que aparecem, <strong>só para consulta</strong>, quando o registro chegar ao fim
+              do fluxo. Ninguém consegue editá-los aqui.
+            </div>
+            {metadados.length === 0 && (
+              <div style={{ fontSize: '12.5px' }}>O processo ainda não tem metadados.</div>
+            )}
+            {metadados.length > 0 && editavel && (
+              <div style={{ display: 'flex', gap: '8px' }}>
+                <button
+                  type="button"
+                  style={estiloBotaoPequeno(false)}
+                  onClick={() => onAlterarElemento({
+                    ...(configElemento || { responsaveis: [], acoes: [], campos: [] }),
+                    campos: metadados.map(item => ({ chave: item.chave, rotulo: item.rotulo, tipo: item.tipo, opcoes: item.opcoes, ajuda: item.ajuda, obrigatorio: false, somenteLeitura: true } as IFluxoCampo))
+                  })}
+                >
+                  Marcar todos
+                </button>
+                <button
+                  type="button"
+                  style={estiloBotaoPequeno(false)}
+                  onClick={() => onAlterarElemento({ ...(configElemento || { responsaveis: [], acoes: [], campos: [] }), campos: [] })}
+                >
+                  Limpar
+                </button>
+              </div>
+            )}
+            {metadados.map(metadado => {
+              const marcado = camposFim.some(campo => campo.chave === metadado.chave);
+              return (
+                <label key={metadado.chave} style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '13px', cursor: editavel ? 'pointer' : 'default' }}>
+                  <input
+                    type="checkbox"
+                    checked={marcado}
+                    disabled={!editavel}
+                    onChange={evento => alternarCampoFim(metadado, evento.target.checked)}
+                  />
+                  <span>{metadado.rotulo} <span style={{ fontSize: '11.5px', opacity: 0.7 }}>({metadado.chave})</span></span>
+                </label>
+              );
+            })}
+          </fieldset>
+        )}
         {
           tipo === 'gateway' && (
             <>

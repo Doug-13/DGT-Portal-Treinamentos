@@ -123,7 +123,9 @@ const EditorScript: React.FC<IEditorScriptProps> = ({ config, editavel, nomeTare
         disabled={!editavel}
         onChange={evento => {
           const valor = evento.target.value as AcaoNativaScript | '';
-          alterar(valor
+          alterar(valor === 'criarOportunidadeCigam'
+            ? { acaoNativa: valor, parametros: { unidadeNegocio: '001', situacao: 'EA', eventoGerador: 'LEAD', ...(atual.parametros || {}) }, camposSaida: ['cigamOportunidade'] }
+            : valor
             ? { acaoNativa: valor, parametros: { unidadeNegocio: '001', controle: 'NA', ...(atual.parametros || {}) } }
             : { acaoNativa: undefined });
         }}
@@ -144,8 +146,37 @@ const EditorScript: React.FC<IEditorScriptProps> = ({ config, editavel, nomeTare
       <div style={{ padding: '10px 12px', border: `1px dashed ${COR_BORDA}`, borderRadius: '8px', background: '#FAFBFC', color: COR_AZUL }}>
         {seletorTipo}
         <div style={{ fontSize: '12px', color: COR_TEXTO2, marginTop: '6px', lineHeight: '17px' }}>
-          {nativa ? nativa.descricao : ''} Executada direto pelo portal (sem JavaScript); o token fica em Integrações › CIGAM-BOM.
+          {nativa ? nativa.descricao : ''} Executada direto pelo portal (sem JavaScript); {atual.acaoNativa === 'criarOportunidadeCigam'
+            ? 'a senha fica em Integrações › CIGAM-OPORTUNIDADE.'
+            : 'o token fica em Integrações › CIGAM-BOM.'}
         </div>
+        {atual.acaoNativa === 'criarOportunidadeCigam' && (
+          <>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: '8px', marginTop: '8px' }}>
+              <label>
+                <div style={titulo}>Usuário de integração *</div>
+                <input aria-label="Usuário de integração do CIGAM" value={parametros.usuario || ''} disabled={!editavel} placeholder="login no CIGAM (a senha fica na integração)" onChange={e => alterarParametro('usuario', e.target.value)} style={entrada} />
+              </label>
+              <label>
+                <div style={titulo}>Situação (controle) *</div>
+                <input aria-label="Situação" value={parametros.situacao || ''} disabled={!editavel} placeholder="ex.: EA" onChange={e => alterarParametro('situacao', e.target.value.toUpperCase())} style={entrada} />
+              </label>
+              <label>
+                <div style={titulo}>Unidade de negócio *</div>
+                <input aria-label="Unidade de negócio" value={parametros.unidadeNegocio || ''} disabled={!editavel} onChange={e => alterarParametro('unidadeNegocio', e.target.value)} style={entrada} />
+              </label>
+              <label>
+                <div style={titulo}>Evento gerador</div>
+                <input aria-label="Evento gerador" value={parametros.eventoGerador || ''} disabled={!editavel} placeholder="ex.: LEAD" onChange={e => alterarParametro('eventoGerador', e.target.value.toUpperCase())} style={entrada} />
+              </label>
+            </div>
+            <div style={{ fontSize: '11.5px', color: COR_TEXTO2, marginTop: '6px', lineHeight: '17px' }}>
+              Cliente, contato e representante vêm dos campos <code>cigamCliente</code>, <code>cigamContato</code> e <code>cigamRepresentante</code> (enviados pelo CRM);
+              conceito pela temperatura (Fria 10, Morna 15, Quente 20, Muito quente 25); previsão pela data prevista de fechamento.
+              O número criado vai para <code>cigamOportunidade</code>. Se faltar algum código, a ação não é concluída e a mensagem diz o que corrigir no CRM.
+            </div>
+          </>
+        )}
         {atual.acaoNativa === 'lancarBomCigam' && (
           <>
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: '8px', marginTop: '8px' }}>
