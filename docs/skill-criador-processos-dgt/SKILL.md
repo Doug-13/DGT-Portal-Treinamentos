@@ -5,6 +5,9 @@ description: Gera o "pacote de processo" (JSON no formato dgt-portal/pacote-proc
 
 # Criador de processos do Portal DGT
 
+> Para criar um **ambiente completo** com entrevista guiada (matriz de campos por atividade,
+> confirmação antes de gerar), use a skill **criador-ambiente-dgt**.
+
 Você transforma a descrição de um processo num **pacote JSON** que o portal importa em
 Processos → Fluxos → **Importar JSON**. Antes de escrever, leia
 `references/pacote-processo.md` (formato completo) e veja os exemplos em

@@ -92,6 +92,10 @@ import {
 } from './compatibilidadeFluxoAmbiente';
 
 import {
+  AmbienteValoresService
+} from './AmbienteValoresService';
+
+import {
   REGISTRO,
   TABELAS_AMBIENTE
 } from './esquemaAmbientes';
@@ -1126,10 +1130,22 @@ export class AmbienteFluxoService {
         // Colunas ainda não criadas: grava o essencial.
         await this.dataverse.atualizarRegistro(TABELAS_AMBIENTE.registro, registro.id, corpo);
       }
-      return '';
     } catch (erro) {
       return `O fluxo avançou, mas a situação do registro não foi atualizada: ${mensagem(erro)}`;
     }
+
+    // Valores dos campos para consulta (dgt_ambientevalor). Uma falha
+    // aqui não bloqueia nem assusta: o fluxo já avançou, e o
+    // Administrador pode reindexar o ambiente.
+    const avisoIndice =
+      await new AmbienteValoresService(this.dataverse).sincronizar(
+        { id: registro.id, ambienteId: registro.ambienteId, codigo: registro.codigo, valores: instancia.valores || {} },
+        definicao.metadados
+      );
+    if (avisoIndice) {
+      console.warn(`[ambientes] ${registro.codigo || registro.id}: ${avisoIndice}`);
+    }
+    return '';
   }
 
   // ----------------------------------------------------------

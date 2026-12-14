@@ -286,3 +286,38 @@ do portal). Registro no **Plugin Registration Tool**:
 Depois de compilar o projeto (`dotnet build -c Release` em `server/DGT.Treinamentos.Plugins`), atualize
 o assembly no Plugin Registration Tool e registre o passo acima.
 
+---
+
+## Valores dos campos para consulta (`dgt_ambientevalor`)
+
+Os campos do formulário ficam em JSON no registro (`dgt_valoresjson`), que o Dataverse não
+indexa. Por isso o portal grava **também** os valores em `dgt_ambientevalor`, a cada ação do
+fluxo, sem precisar configurar nada:
+
+- **Campo simples** (texto, lista, Sim/Não, número, data, usuário, área, documento): uma linha
+  por registro × campo, com **Valor (texto)** e, conforme o tipo, **Valor (número)**,
+  **Valor (data)**, **Usuário** ou **Área** (lookups). Linha e Coluna ficam vazias.
+- **Campo de tabela** (checklist, itens, plano de ação): uma linha por **célula preenchida**,
+  com **Linha** (1, 2, 3…), **Coluna** (chave) e **Nome da coluna**.
+- Ficam só no registro: avaliação, componente, arquivo e título.
+- Cada registro é gravado num **lote único** (`$batch` com changeset): ou todas as linhas
+  mudam, ou nenhuma.
+
+Nesta fase o JSON continua sendo a **fonte** e a tabela é uma cópia para consulta: campo
+esvaziado ou linha de tabela removida saem da tabela; usuário ou área que não existam mais
+ficam só com o nome no texto. Se a gravação falhar, o fluxo não trava.
+
+- Na primeira vez (registros que já existiam) e depois de mudar os campos do processo, use
+  **Configuração do ambiente → Valores dos campos para filtros e relatórios → Reindexar
+  registros** (Administrador do Sistema).
+- **Dashboards do portal:** fonte `ambientes.valores` ("Ambientes — valores dos campos").
+- **Power BI:** relacione `dgt_ambientevalor[Registro]` a `dgt_ambienteregistro`, filtre pela
+  Chave do campo (e pela Coluna, nas tabelas) e some `Valor (número)` para totais.
+- Sem a tabela (script não rodado), nada é gravado nela e o restante funciona normalmente.
+
+Permissões: `dgt_ambientevalor` com Criar, Ler, Gravar, **Excluir**, Acrescentar e Acrescentar a
+para quem usa os ambientes (é a cópia para consulta; o registro continua sem Excluir).
+
+Próximos passos (plano em `claude/plano-criador-de-ambiente.md` no projeto): um plugin no
+servidor passa a manter a tabela a cada gravação, venha de onde vier; depois disso, o portal
+pode passar a ler da tabela e o JSON deixa de ser a fonte.

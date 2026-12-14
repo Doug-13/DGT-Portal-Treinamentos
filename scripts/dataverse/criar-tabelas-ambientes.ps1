@@ -260,6 +260,26 @@ function New-DataHora {
   }
 }
 
+function New-Decimal {
+  param([string] $Tabela, [string] $Schema, [string] $Nome)
+  New-Coluna $Tabela $Schema @{
+    '@odata.type' = 'Microsoft.Dynamics.CRM.DecimalAttributeMetadata'
+    DisplayName   = Rotulo $Nome
+    Precision     = 4
+    MinValue      = -100000000000
+    MaxValue      = 100000000000
+  }
+}
+
+function New-Data {
+  param([string] $Tabela, [string] $Schema, [string] $Nome)
+  New-Coluna $Tabela $Schema @{
+    '@odata.type'    = 'Microsoft.Dynamics.CRM.DateTimeAttributeMetadata'
+    DisplayName      = Rotulo $Nome
+    Format           = 'DateOnly'
+    DateTimeBehavior = @{ Value = 'DateOnly' }
+  }
+}
 
 function New-Lookup {
   param(
@@ -379,13 +399,43 @@ New-Lookup 'dgt_ambienteregistro' 'dgt_Area'        'Área'        'dgt_area'
 New-Lookup 'dgt_ambienteregistro' 'dgt_Solicitante' 'Aberto por'  'dgt_usuario'
 
 # ------------------------------------------------------------
+# 3b) Valores dos campos para consulta (dgt_ambientevalor)
+#
+# Uma linha por registro x campo (campo simples) ou por registro x
+# campo x linha x coluna (célula de campo de tabela), com o valor em
+# coluna tipada. Nesta fase é uma CÓPIA de dgt_valoresjson (a fonte
+# continua sendo o JSON): o portal atualiza e remove essas linhas e
+# pode recriá-las com "Reindexar registros". Ver docs/ambientes.md.
+# ------------------------------------------------------------
+
+Write-Host "`n3b) Valores dos campos para consulta" -ForegroundColor Cyan
+
+New-Tabela 'dgt_AmbienteValor' 'Valor de Campo de Ambiente' 'Valores de Campos de Ambiente' 'Valor de um campo de um registro de ambiente (uma linha por campo, ou por célula nos campos de tabela), para filtros, dashboards e Power BI.'
+
+New-Texto   'dgt_ambientevalor' 'dgt_Chave'        'Chave do campo' 60
+New-Texto   'dgt_ambientevalor' 'dgt_Rotulo'       'Campo' 200
+New-Texto   'dgt_ambientevalor' 'dgt_TipoCampo'    'Tipo do campo' 30
+New-Inteiro 'dgt_ambientevalor' 'dgt_Linha'        'Linha (campos de tabela)'
+New-Texto   'dgt_ambientevalor' 'dgt_Coluna'       'Coluna (campos de tabela)' 60
+New-Texto   'dgt_ambientevalor' 'dgt_RotuloColuna' 'Nome da coluna' 200
+New-Texto   'dgt_ambientevalor' 'dgt_ValorTexto'   'Valor (texto)' 400
+New-Decimal 'dgt_ambientevalor' 'dgt_ValorNumero'  'Valor (número)'
+New-Data    'dgt_ambientevalor' 'dgt_ValorData'    'Valor (data)'
+
+# Registro excluído (não deveria acontecer) leva junto os valores dele.
+New-Lookup 'dgt_ambientevalor' 'dgt_Registro' 'Registro' 'dgt_ambienteregistro' 'Cascade'
+New-Lookup 'dgt_ambientevalor' 'dgt_Ambiente' 'Ambiente' 'dgt_ambiente'
+New-Lookup 'dgt_ambientevalor' 'dgt_Usuario'  'Usuário'  'dgt_usuario'
+New-Lookup 'dgt_ambientevalor' 'dgt_Area'     'Área'     'dgt_area'
+
+# ------------------------------------------------------------
 # 4) Publicação
 # ------------------------------------------------------------
 
 Write-Host "`n4) Publicando as tabelas..." -ForegroundColor Cyan
 
 Invoke-Dv -Metodo 'POST' -Caminho 'PublishXml' -Corpo @{
-  ParameterXml = '<importexportxml><entities><entity>dgt_ambiente</entity><entity>dgt_ambienteregistro</entity></entities></importexportxml>'
+  ParameterXml = '<importexportxml><entities><entity>dgt_ambiente</entity><entity>dgt_ambienteregistro</entity><entity>dgt_ambientevalor</entity></entities></importexportxml>'
 } | Out-Null
 
 Write-Host "`nConcluído." -ForegroundColor Green
@@ -394,5 +444,7 @@ Write-Host '  1. Perfis de segurança:'
 Write-Host '     dgt_ambiente          -> Ler (Org.) para todos; Criar/Gravar para Administradores.'
 Write-Host '     dgt_ambienteregistro  -> Criar, Ler, Gravar, Acrescentar, Acrescentar a (Org.) para quem usa os ambientes.'
 Write-Host '     NINGUÉM com Excluir em dgt_ambienteregistro (histórico).'
+Write-Host '     dgt_ambientevalor     -> Criar, Ler, Gravar, Excluir, Acrescentar, Acrescentar a (Org.) para quem usa os ambientes'
+Write-Host '                              (é a cópia dos valores para consulta; o valor original fica no registro).'
 Write-Host '     dgt_processo          -> Criar para Administradores (o portal cria o processo do ambiente).'
 Write-Host '  2. Recarregue o portal (Ctrl+F5) e use "+ Adicionar ambiente" no menu lateral.'

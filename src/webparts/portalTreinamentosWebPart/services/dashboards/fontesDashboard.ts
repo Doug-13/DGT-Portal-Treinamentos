@@ -965,6 +965,88 @@ const fonteAmbientesRegistros: IFonte = {
 };
 
 // ------------------------------------------------------------
+// Ambientes — valores dos campos (dgt_ambientevalor)
+// Um valor por campo simples e um por célula dos campos de tabela.
+// Sem a tabela (script não rodado): vazio.
+// ------------------------------------------------------------
+
+const fonteAmbientesValores: IFonte = {
+  id: 'ambientes.valores',
+  nome: 'Ambientes — valores dos campos',
+  descricao: 'Uma linha por valor de campo dos registros de ambiente abertos no ano: uma por campo simples (ex.: Fornecedor, Valor, Data de abertura) e uma por célula dos campos de tabela (ex.: Checklist › Resultado, com o número da linha). Filtre por "Campo" (e "Coluna", nas tabelas); "Valor (número)" serve para somas e médias.',
+  campos: [
+    { chave: 'area', rotulo: 'Área', tipo: 'texto' },
+    { chave: 'ambiente', rotulo: 'Ambiente', tipo: 'texto', listarValores: true },
+    { chave: 'codigo', rotulo: 'Código', tipo: 'texto' },
+    { chave: 'registro', rotulo: 'Registro', tipo: 'texto' },
+    { chave: 'etapa', rotulo: 'Etapa atual', tipo: 'texto', listarValores: true },
+    { chave: 'situacao', rotulo: 'Situação', tipo: 'texto' },
+    { chave: 'mes', rotulo: 'Mês de abertura', tipo: 'mes' },
+    { chave: 'campo', rotulo: 'Campo', tipo: 'texto', listarValores: true },
+    { chave: 'chaveCampo', rotulo: 'Chave do campo', tipo: 'texto' },
+    { chave: 'coluna', rotulo: 'Coluna (campos de tabela)', tipo: 'texto', listarValores: true },
+    { chave: 'linha', rotulo: 'Linha (campos de tabela)', tipo: 'numero' },
+    { chave: 'valor', rotulo: 'Valor', tipo: 'texto' },
+    { chave: 'valorNumero', rotulo: 'Valor (número)', tipo: 'numero' },
+    { chave: 'mesValor', rotulo: 'Mês do valor (campos de data)', tipo: 'mes' },
+    { chave: 'registros', rotulo: 'Quantidade (1 por valor)', tipo: 'numero' }
+  ],
+  carregar: async contexto => {
+    const { inicio, fim } = intervaloDoAno(contexto);
+    const [base, registros] = await Promise.all([
+      baseAreas(contexto),
+      contexto.dataverse.listarRegistros(
+        'dgt_ambienteregistro',
+        '$select=dgt_ambienteregistroid,createdon,dgt_codigo,dgt_name,dgt_etapaatual,dgt_situacao,dgt_concluidoem,_dgt_ambiente_value,_dgt_area_value' +
+        `&$filter=createdon ge ${inicio} and createdon lt ${fim}`
+      )
+    ]);
+    const visiveis: { [id: string]: IDataverseRecord } = {};
+    registros
+      .filter(registro => (registro._dgt_area_value ? naArea(contexto, guid(registro._dgt_area_value)) : semAreaVisivel(contexto)))
+      .forEach(registro => { visiveis[guid(registro.dgt_ambienteregistroid)] = registro; });
+    if (Object.keys(visiveis).length === 0) {
+      return [];
+    }
+    let valores: IDataverseRecord[] = [];
+    try {
+      valores = await contexto.dataverse.listarRegistros(
+        'dgt_ambientevalor',
+        '$select=_dgt_registro_value,dgt_chave,dgt_rotulo,dgt_linha,dgt_coluna,dgt_rotulocoluna,dgt_valortexto,dgt_valornumero,dgt_valordata'
+      );
+    } catch {
+      return [];
+    }
+    return valores
+      .filter(valor => !!visiveis[guid(valor._dgt_registro_value)])
+      .map(valor => {
+        const registro = visiveis[guid(valor._dgt_registro_value)];
+        const concluido = !!registro.dgt_concluidoem;
+        const area = base.areas[guid(registro._dgt_area_value)];
+        const numero = valor.dgt_valornumero === null || valor.dgt_valornumero === undefined || valor.dgt_valornumero === '' ? undefined : Number(valor.dgt_valornumero);
+        return {
+          area: area ? area.nome : (formatado(registro, '_dgt_area_value') || 'Sem área'),
+          ambiente: formatado(registro, '_dgt_ambiente_value'),
+          codigo: texto(registro.dgt_codigo),
+          registro: texto(registro.dgt_name),
+          etapa: concluido ? 'Concluído' : texto(registro.dgt_etapaatual),
+          situacao: texto(registro.dgt_situacao),
+          mes: mesDe(registro.createdon),
+          campo: texto(valor.dgt_rotulo) || texto(valor.dgt_chave),
+          chaveCampo: texto(valor.dgt_chave),
+          coluna: texto(valor.dgt_rotulocoluna) || texto(valor.dgt_coluna),
+          linha: Number(valor.dgt_linha) > 0 ? Number(valor.dgt_linha) : undefined,
+          valor: texto(valor.dgt_valortexto),
+          valorNumero: numero !== undefined && isFinite(numero) ? numero : undefined,
+          // Coluna "somente data" (aaaa-mm-dd): mês pelo texto, sem fuso.
+          mesValor: /^\d{4}-\d{2}/.test(texto(valor.dgt_valordata)) ? Number(texto(valor.dgt_valordata).substring(5, 7)) : undefined,
+          registros: 1
+        };
+      });
+  }
+};
+
+// ------------------------------------------------------------
 // Licitações — editais acompanhados
 // ------------------------------------------------------------
 
@@ -1121,6 +1203,7 @@ export const FONTES_DASHBOARD: IFonte[] = [
   fonteTreinamentosCertificados,
   fonteDocumentosTarefas,
   fonteAmbientesRegistros,
+  fonteAmbientesValores,
   fonteLicitacoesEditais,
   fonteFornecedoresDocumentos,
   fonteProjetosAtividades

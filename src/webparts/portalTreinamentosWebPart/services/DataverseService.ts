@@ -16,6 +16,16 @@ export interface IDataverseRecord {
   [key: string]: unknown;
 }
 
+// Uma operação de executarLote().
+export interface IOperacaoLote {
+  metodo: 'POST' | 'PATCH' | 'DELETE';
+  tabela: string;
+  // PATCH e DELETE.
+  id?: string;
+  // POST e PATCH.
+  dados?: Record<string, unknown>;
+}
+
 interface IDataverseResponse {
   value?: IDataverseRecord[];
 }
@@ -3031,6 +3041,91 @@ export class DataverseService {
     }
 
     return resultado;
+  }
+
+  // ==========================================================
+  // LOTE ($batch com um changeset): ou grava TODAS as operações,
+  // ou nenhuma. Usado onde uma ação grava várias linhas que só fazem
+  // sentido juntas (ex.: valores dos campos de um registro).
+  // Máximo de 1000 operações por lote (limite do Dataverse).
+  // ==========================================================
+
+  public async executarLote(
+    operacoes: IOperacaoLote[]
+  ): Promise<void> {
+
+    if (operacoes.length === 0) {
+      return;
+    }
+
+    if (operacoes.length > 1000) {
+      throw new Error(`Lote com ${operacoes.length} operações: o limite do Dataverse é 1000.`);
+    }
+
+    const marca = `${Date.now()}_${Math.random().toString(36).substring(2, 10)}`;
+    const lote = `batch_${marca}`;
+    const conjunto = `changeset_${marca}`;
+    const partes: string[] = [];
+
+    for (let indice = 0; indice < operacoes.length; indice++) {
+      const operacao = operacoes[indice];
+      const entitySet = await this.getEntitySetName(operacao.tabela);
+      const id = (operacao.id || '').replace(/[{}]/g, '').trim();
+      const url = operacao.metodo === 'POST' ? `${this.apiUrl}/${entitySet}` : `${this.apiUrl}/${entitySet}(${id})`;
+      const linhas = [
+        `--${conjunto}`,
+        'Content-Type: application/http',
+        'Content-Transfer-Encoding: binary',
+        `Content-ID: ${indice + 1}`,
+        '',
+        `${operacao.metodo} ${url} HTTP/1.1`
+      ];
+      if (operacao.metodo === 'DELETE') {
+        linhas.push('', '');
+      } else {
+        linhas.push('Content-Type: application/json; charset=utf-8', '', JSON.stringify(operacao.dados || {}));
+      }
+      partes.push(linhas.join('\r\n'));
+    }
+
+    const corpo = [
+      `--${lote}`,
+      `Content-Type: multipart/mixed; boundary=${conjunto}`,
+      '',
+      partes.join('\r\n'),
+      `--${conjunto}--`,
+      `--${lote}--`,
+      ''
+    ].join('\r\n');
+
+    const response:
+      AadHttpClientResponse =
+      await this.client.post(
+        `${this.apiUrl}/$batch`,
+        AadHttpClient.configurations.v1,
+        {
+          headers: {
+            Accept: 'application/json',
+            'Content-Type': `multipart/mixed; boundary=${lote}`,
+            'OData-MaxVersion': '4.0',
+            'OData-Version': '4.0'
+          },
+          body: corpo
+        }
+      );
+
+    const texto = await response.text();
+
+    // Com changeset, a falha de uma operação desfaz todas e volta como
+    // uma resposta de erro dentro do lote (o lote em si pode vir 200).
+    const falha = /HTTP\/1\.1 ([45]\d\d)[^\r\n]*/.exec(texto);
+
+    if (!response.ok || falha) {
+      const detalhe = /"message"\s*:\s*"([^"]+)"/.exec(texto);
+      throw new Error(
+        `Dataverse recusou o lote (${falha ? falha[1] : response.status}): ${detalhe ? detalhe[1] : texto.substring(0, 300)}`
+      );
+    }
   }
 
   public async excluirRegistro(
