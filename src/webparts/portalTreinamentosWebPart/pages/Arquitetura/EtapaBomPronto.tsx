@@ -40,7 +40,9 @@ import {
   solucoesDoPonto
 } from './pdfBom';
 
-import { gerarJsonBom, nomeArquivoJsonBom } from './jsonBom';
+import { IHorasPapelCigam, calcularHorasCigam, gerarJsonCigam, nomeArquivoJsonCigam } from './jsonBom';
+
+import HorasCigamPainel from './HorasCigamPainel';
 
 import LancarCigamPainel from './LancarCigamPainel';
 
@@ -121,6 +123,16 @@ const EtapaBomPronto: React.FC<IEtapaBomProntoProps> = ({
   const congelado = selecao ? selecao.bomEnviado : undefined;
   const enviado = bom.etapa === 'Enviado para aprovação' || !!congelado;
   const [aviso, setAviso] = React.useState('');
+  // Ajustes manuais das horas para o CIGAM (guardados neste navegador).
+  const chaveHoras = `dgt-bom-horas-cigam:${bom.id}:${bom.revisao}`;
+  const [ajustesHoras, setAjustesHoras] = React.useState<IHorasPapelCigam[] | undefined>(() => {
+    try {
+      const salvo = window.localStorage.getItem(chaveHoras);
+      return salvo ? JSON.parse(salvo) as IHorasPapelCigam[] : undefined;
+    } catch {
+      return undefined;
+    }
+  });
   const [lancandoCigam, setLancandoCigam] = React.useState(false);
 
   // Lançamentos no CIGAM deste B.O.M. (situação no topo da etapa).
@@ -260,16 +272,27 @@ const EtapaBomPronto: React.FC<IEtapaBomProntoProps> = ({
   };
 
   // Gera o JSON do B.O.M. (formato dgt-portal/bom@1) para lançamento via API.
-  const montarJson = (): string => JSON.stringify(gerarJsonBom({
-    bom, demanda, analise, selecao, linhas, valorTotal, semPreco, semCodigo, alertas, enviado,
-    congeladoEm: congelado ? congelado.em : undefined,
-    dataEnvio, historico, resumoValores, totais
+  const horasCigam = calcularHorasCigam(resumoValores, selecao ? selecao.complementosHH : undefined, ajustesHoras);
+  const mudarHoras = (lista: IHorasPapelCigam[]): void => {
+    setAjustesHoras(lista);
+    try {
+      window.localStorage.setItem(chaveHoras, JSON.stringify(lista));
+    } catch {
+      // Navegador sem armazenamento: o ajuste vale só nesta tela.
+    }
+  };
+
+  const montarJson = (): string => JSON.stringify(gerarJsonCigam({
+    bom, demanda, linhas, horas: horasCigam,
+    representante: lancadoCigam ? lancadoCigam.representante : undefined,
+    unidadeNegocio: lancadoCigam ? lancadoCigam.unidadeNegocio : undefined,
+    controle: lancadoCigam ? lancadoCigam.controle : undefined
   }), null, 2);
 
   const baixarJson = (): void => {
     try {
       const blob = new Blob([montarJson()], { type: 'application/json;charset=utf-8' });
-      baixarBlob(blob, nomeArquivoJsonBom(bom));
+      baixarBlob(blob, nomeArquivoJsonCigam(bom));
       mostrar('JSON gerado e baixado.');
     } catch (erro) {
       mostrar(`Não foi possível gerar o JSON: ${(erro as Error).message || String(erro)}`);
@@ -380,7 +403,7 @@ const EtapaBomPronto: React.FC<IEtapaBomProntoProps> = ({
           <button type="button" style={botao('secundario')} onClick={copiarCigam}>Copiar para o CIGAM</button>
           <button type="button" style={botao('secundario')} onClick={baixarCsv}>Baixar CSV</button>
           <button type="button" style={botao('secundario', gerandoPdf)} disabled={gerandoPdf} onClick={() => { gerarPdf().catch(() => undefined); }}>{gerandoPdf ? 'Gerando PDF…' : 'Baixar PDF'}</button>
-          <button type="button" style={botao('secundario')} onClick={baixarJson} title="Baixa o B.O.M. em JSON (dgt-portal/bom@1) para lançamento via API">Gerar JSON</button>
+          <button type="button" style={botao('secundario')} onClick={baixarJson} title="Baixa o B.O.M. em JSON no modelo da API do CIGAM">Gerar JSON</button>
           <button type="button" style={botao('secundario')} onClick={copiarJson} title="Copia o JSON para colar no Postman ou em outro integrador">Copiar JSON</button>
           {enviado && (!lancamentoPeloFluxo || enviosCigam.length > 0) && (
             <button
@@ -401,6 +424,8 @@ const EtapaBomPronto: React.FC<IEtapaBomProntoProps> = ({
           )}
         </div>
       </div>
+
+      <HorasCigamPainel horas={horasCigam} somenteLeitura={!!lancadoCigam} aoMudar={mudarHoras} />
 
       {lancandoCigam && (
         <LancarCigamPainel
