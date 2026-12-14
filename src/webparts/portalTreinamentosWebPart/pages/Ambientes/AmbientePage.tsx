@@ -84,6 +84,16 @@ import ExcluirAmbienteModal from './ExcluirAmbienteModal';
 
 import AmbienteLayoutEditor from './AmbienteLayoutEditor';
 
+import CamposIndexadosAmbiente from './CamposIndexadosAmbiente';
+
+import {
+  AmbienteValoresService
+} from '../../services/ambientes/AmbienteValoresService';
+
+import {
+  metadadosGravados
+} from '../../services/ambientes/valoresIndexados';
+
 import {
   PacoteProcessoService,
   baixarJson
@@ -287,6 +297,7 @@ const AmbientePage: React.FC<IAmbientePageProps> = (props) => {
 
   // ---------- Assinatura digital ----------
   const [assinatura, setAssinatura] = React.useState<IResultadoConferencia & { processando: boolean }>({ liberado: false, erros: [], processando: false });
+  const servicoValores = React.useMemo(() => (dataverseService ? new AmbienteValoresService(dataverseService) : undefined), [dataverseService]);
   const servicoAssinatura = React.useMemo(() => (dataverseService ? new AssinaturaService(dataverseService) : undefined), [dataverseService]);
   const usuariosComEmail = React.useRef<Array<{ id: string; nome: string; email: string }> | undefined>(undefined);
   const guardarUsuariosComEmail = (lista: Array<{ id: string; nome: string; email: string }>): void => {
@@ -739,6 +750,17 @@ const AmbientePage: React.FC<IAmbientePageProps> = (props) => {
               Responsáveis: “Autor da revisão” = quem abriu o registro; “Gestor da área” = gestores da área informada no registro.
             </div>
           </>
+        )}
+
+        {passo(
+          AmbienteValoresService.disponivel && !!disponibilidade && !!disponibilidade.definicao && metadadosGravados(disponibilidade.definicao.metadados).length > 0,
+          'Valores dos campos para filtros e relatórios',
+          <CamposIndexadosAmbiente
+            metadados={disponibilidade && disponibilidade.definicao ? disponibilidade.definicao.metadados : undefined}
+            registros={registros}
+            servico={servicoValores}
+            podeReindexar={adminGlobal}
+          />
         )}
 
         {passo(
