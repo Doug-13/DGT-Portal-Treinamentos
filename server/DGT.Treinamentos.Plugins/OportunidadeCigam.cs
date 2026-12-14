@@ -204,6 +204,75 @@ namespace DGT.Treinamentos.Plugins
             return codigo == null ? string.Empty : codigo.ToString().Trim();
         }
 
+        // ---- webhook da MAAX (bots.maaxhub): a automação chama a ferramenta
+        //      cigam.standard.criar-oportunidade e devolve o resultado.
+        internal static bool EhWebhookMaax(string url)
+        {
+            return (url ?? string.Empty).IndexOf("/automation/webhook/", StringComparison.OrdinalIgnoreCase) >= 0;
+        }
+
+        private static readonly string[] ChavesCodigo = { "codigoOportunidade", "CodigoOportunidade", "codigo_oportunidade", "oportunidade", "Oportunidade", "codigo", "Codigo" };
+
+        // Número da oportunidade em qualquer formato razoável de resposta:
+        // { data:{codigoOportunidade} } (API do CIGAM), o mesmo dentro de "resultado"/"output",
+        // ou um texto como "Oportunidade 4150 criada".
+        internal static string CodigoNaResposta(string resposta)
+        {
+            var direto = CodigoCriado(resposta);
+            if (direto.Length > 0) { return direto; }
+            JToken raiz = null;
+            try { raiz = JToken.Parse(string.IsNullOrWhiteSpace(resposta) ? "null" : resposta); } catch (JsonException) { raiz = null; }
+            if (raiz != null)
+            {
+                foreach (var chave in ChavesCodigo)
+                {
+                    var achado = raiz.SelectTokens("$.." + chave).FirstOrDefault(t => (t.Type == JTokenType.Integer || (t.Type == JTokenType.String && Regex.IsMatch(((string)t).Trim(), @"^\d{1,10}$"))) && t.ToString().Trim().TrimStart('0').Length > 0);
+                    if (achado != null) { return achado.ToString().Trim(); }
+                }
+                // texto livre devolvido pela automação (ex.: { "resposta": "Oportunidade 4150 criada" })
+                foreach (var t in raiz.SelectTokens("$..*").Where(x => x.Type == JTokenType.String))
+                {
+                    var m = Regex.Match((string)t, @"(?i)oportunidade\D{0,25}(\d{2,10})");
+                    if (m.Success) { return m.Groups[1].Value; }
+                }
+                return string.Empty;
+            }
+            var mt = Regex.Match(resposta ?? string.Empty, @"(?i)oportunidade\D{0,25}(\d{2,10})");
+            return mt.Success ? mt.Groups[1].Value : string.Empty;
+        }
+
+        // success:false explícito em qualquer nível = falha.
+        internal static bool FalhaExplicita(string resposta)
+        {
+            JToken raiz;
+            try { raiz = JToken.Parse(string.IsNullOrWhiteSpace(resposta) ? "null" : resposta); } catch (JsonException) { return false; }
+            if (raiz == null || raiz.Type == JTokenType.Null) { return false; }
+            return raiz.SelectTokens("$..success").Concat(raiz.SelectTokens("$..ok")).Any(t => t.Type == JTokenType.Boolean && !(bool)t);
+        }
+
+        // Texto de erro devolvido pela automação/CIGAM (sem token).
+        internal static string MensagensWebhook(string resposta)
+        {
+            var cigam = Mensagens(resposta);
+            if (cigam.Length > 0) { return cigam; }
+            JToken raiz;
+            try { raiz = JToken.Parse(string.IsNullOrWhiteSpace(resposta) ? "null" : resposta); } catch (JsonException) { raiz = null; }
+            string texto = string.Empty;
+            if (raiz != null && raiz.Type != JTokenType.Null)
+            {
+                foreach (var chave in new[] { "messages", "message", "mensagem", "erro", "error", "detail" })
+                {
+                    var t = raiz.SelectTokens("$.." + chave).FirstOrDefault();
+                    if (t == null) { continue; }
+                    texto = t.Type == JTokenType.Array ? string.Join(" ", t.Values<object>().Select(x => Convert.ToString(x, CultureInfo.InvariantCulture))) : t.ToString();
+                    if (texto.Trim().Length > 0) { break; }
+                }
+            }
+            else { texto = resposta ?? string.Empty; }
+            texto = texto.Trim();
+            return texto.Length > 400 ? texto.Substring(0, 400) : texto;
+        }
+
         // Mensagens do CIGAM, sem hash nem senha (só o texto de "messages").
         internal static string Mensagens(string resposta)
         {

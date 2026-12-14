@@ -75,5 +75,27 @@ namespace DGT.Treinamentos.Plugins.Tests
             Assert.Equal("Usuário não autenticado.", OportunidadeCigam.Mensagens("{\"success\":false,\"messages\":[\"Usuário não autenticado.\"]}"));
             Assert.Equal(string.Empty, OportunidadeCigam.CodigoCriado("<html>"));
         }
-    }
+    
+        [Theory]
+        [InlineData("{\"success\":true,\"data\":{\"codigoOportunidade\":4150}}", "4150")]
+        [InlineData("{\"resultado\":{\"data\":{\"codigoOportunidade\":\"4151\"}}}", "4151")]
+        [InlineData("{\"output\":\"Oportunidade 4152 criada com sucesso\"}", "4152")]
+        [InlineData("{\"ok\":true,\"codigo\":4154}", "4154")]
+        [InlineData("{\"Codigo\":0,\"status\":\"recebido\"}", "")]
+        [InlineData("{\"status\":\"recebido\"}", "")]
+        public void Webhook_CodigoNaResposta(string resposta, string esperado)
+        {
+            Assert.Equal(esperado, OportunidadeCigam.CodigoNaResposta(resposta));
+        }
+
+        [Fact]
+        public void Webhook_FalhaExplicita_e_mensagem()
+        {
+            var r = "{\"success\":false,\"messages\":[\"Contato não encontrado\"]}";
+            Assert.True(OportunidadeCigam.FalhaExplicita(r));
+            Assert.Equal("Contato não encontrado", OportunidadeCigam.MensagensWebhook(r));
+            Assert.True(OportunidadeCigam.EhWebhookMaax("https://api-bots.maaxhub.com.br/api/automation/webhook/abc"));
+            Assert.False(OportunidadeCigam.EhWebhookMaax("https://dgtportaishml.cigam.cloud/api/api"));
+        }
+}
 }

@@ -222,10 +222,15 @@ window.DGT.Portal.Oportunidade = (function () {
         return Xrm.WebApi.retrieveMultipleRecords(tabela, "?$filter=" + filtro).then(function (r) { return r.entities; }).catch(function () { return []; });
     }
 
+    // ------------------------------------------------------------ Conta (município) › Cliente potencial (secretaria/órgão)
+    var CAMPO_CLIENTE = "dgt_clientepotencialid";
+    function clienteCigam(fc) { return val(fc, CAMPO_CLIENTE) || val(fc, "parentaccountid"); }
+
     // ------------------------------------------------------------ pacote para o Portal
     function montarPacote(fc, rota) {
         var opId = semChaves(fc.data.entity.getId());
         var conta = val(fc, "parentaccountid"), contato = val(fc, "parentcontactid"), dono = val(fc, "ownerid");
+        var clientePot = val(fc, CAMPO_CLIENTE);
         var origem = val(fc, "dgt_origemoportunidade");
 
         return Promise.all([deipDa(fc), carregarRegras()]).then(function (base) {
@@ -241,7 +246,8 @@ window.DGT.Portal.Oportunidade = (function () {
                 Xrm.WebApi.retrieveRecord("opportunity", opId, "?$select=dgt_numero,description").catch(function () { return {}; }),
                 deipId ? listaDe("dgt_deipitem", "_dgt_deipid_value eq " + semChaves(deipId) + " and statecode eq 0&$orderby=createdon asc") : Promise.resolve([]),
                 deipId ? listaDe("dgt_deipadesaoata", "_dgt_deipid_value eq " + semChaves(deipId) + " and statecode eq 0&$orderby=createdon desc&$top=1") : Promise.resolve([]),
-                deipId ? listaDe("dgt_deipaditivocontratual", "_dgt_deipid_value eq " + semChaves(deipId) + " and statecode eq 0&$orderby=createdon desc&$top=1") : Promise.resolve([])
+                deipId ? listaDe("dgt_deipaditivocontratual", "_dgt_deipid_value eq " + semChaves(deipId) + " and statecode eq 0&$orderby=createdon desc&$top=1") : Promise.resolve([]),
+                ler("account", clientePot && clientePot[0].id, "?$select=name,dgt_codigocigam")
             ]);
         }).then(function (r) {
             var acc = r[0] || {}, ct = r[1] || {}, us = r[2] || {}, dp = r[3], diag = r[4], op = r[5] || {};
@@ -270,8 +276,10 @@ window.DGT.Portal.Oportunidade = (function () {
                 prazoEntrega: rota === ROTA_ABRIR ? iso(prazo) : "",
                 executivoVendas: us.internalemailaddress || "",
                 executivoEmail: us.internalemailaddress || "",
-                cliente: acc.name || (conta ? conta[0].name : ""),
-                cigamCliente: acc.dgt_codigocigam || "",
+                cliente: (r[9] && r[9].name) ? r[9].name + " — " + (acc.name || (conta ? conta[0].name : "")) : (acc.name || (conta ? conta[0].name : "")),
+                conta: acc.name || (conta ? conta[0].name : ""),
+                clientePotencial: (r[9] && r[9].name) || "",
+                cigamCliente: (r[9] ? r[9].dgt_codigocigam : acc.dgt_codigocigam) || "",
                 cigamContato: ct.dgt_codigocigam || "",
                 cigamRepresentante: us.dgt_representantecigam || "",
                 municipio: acc.dgt_municipiodereferencia || acc["_dgt_municipioid_value" + F] || "",
@@ -527,14 +535,14 @@ window.DGT.Portal.Oportunidade = (function () {
     // Só avisa (não trava): Conta, contato e dono precisam estar vinculados ao CIGAM.
     function avisarCodigosCigam(fc) {
         if (val(fc, "dgt_numerooportunidadecigam")) { fc.ui.clearFormNotification("dgt_portal_cigam"); return Promise.resolve(); }
-        var conta = val(fc, "parentaccountid"), contato = val(fc, "parentcontactid"), dono = val(fc, "ownerid");
+        var conta = clienteCigam(fc), contato = val(fc, "parentcontactid"), dono = val(fc, "ownerid");
         return Promise.all([
             ler("account", conta && conta[0].id, "?$select=dgt_codigocigam"),
             ler("contact", contato && contato[0].id, "?$select=dgt_codigocigam"),
             dono && dono[0].entityType === "systemuser" ? ler("systemuser", dono[0].id, "?$select=dgt_representantecigam") : Promise.resolve(null)
         ]).then(function (r) {
             var faltam = [];
-            if (!conta || !(r[0] && r[0].dgt_codigocigam)) { faltam.push("a Conta sem Código CIGAM"); }
+            if (!conta || !(r[0] && r[0].dgt_codigocigam)) { faltam.push(val(fc, CAMPO_CLIENTE) ? "o Cliente potencial sem Código CIGAM" : "a Conta sem Código CIGAM"); }
             if (!contato) { faltam.push("sem contato na oportunidade"); }
             else if (!(r[1] && r[1].dgt_codigocigam)) { faltam.push("o contato sem Código CIGAM"); }
             if (!(r[2] && r[2].dgt_representantecigam)) { faltam.push("o dono sem código de representante no CIGAM"); }
@@ -544,6 +552,134 @@ window.DGT.Portal.Oportunidade = (function () {
                 fc.ui.clearFormNotification("dgt_portal_cigam");
             }
         }).catch(function () { /* aviso opcional */ });
+    }
+
+    // ---- trava: a oportunidade só é salva com Conta e contato vinculados ao CIGAM
+    var cigamValidado = false, cigamOk = null;   // null = ainda não verificado
+    function codigo(x) { return String(x || "").trim(); }
+    function verificarCigamSalvar(fc, aoSalvar) {
+        var porCliente = !!val(fc, CAMPO_CLIENTE), campoCliente = porCliente ? CAMPO_CLIENTE : "parentaccountid";
+        var nomeCliente = porCliente ? "do Cliente potencial" : "da Conta";
+        var conta = clienteCigam(fc), contato = val(fc, "parentcontactid");
+        var ctlContato = fc.getControl("parentcontactid"), ctlConta = fc.getControl(campoCliente);
+        ["parentaccountid", CAMPO_CLIENTE].forEach(function (n) { var c = fc.getControl(n); if (c && c.clearNotification) { c.clearNotification("dgt_cigam"); } });
+        if (ctlContato && ctlContato.clearNotification) { ctlContato.clearNotification("dgt_cigam"); }
+        if (ctlConta && ctlConta.clearNotification) { ctlConta.clearNotification("dgt_cigam"); }
+        return Promise.all([
+            ler("account", conta && conta[0].id, "?$select=dgt_codigocigam"),
+            ler("contact", contato && contato[0].id, "?$select=dgt_codigocigam")
+        ]).then(function (r) {
+            var erros = [], cConta = codigo(r[0] && r[0].dgt_codigocigam), cContato = codigo(r[1] && r[1].dgt_codigocigam);
+            if (!conta) { erros.push([null, "Informe a Conta (vinculada ao CIGAM)."]); }
+            else if (!cConta) { erros.push([campoCliente, (porCliente ? "Este Cliente potencial não está vinculado" : "Esta Conta não está vinculada") + " ao CIGAM (sem Código CIGAM)."]); }
+            if (!contato) { erros.push([null, "Informe o contato: ele precisa estar cadastrado no CIGAM."]); }
+            else if (!cContato) { erros.push(["parentcontactid", "Este contato não está cadastrado no CIGAM (sem Código CIGAM). Escolha um contato " + nomeCliente + " que tenha Código CIGAM."]); }
+            else if (cConta && cContato.split("-")[0] !== cConta) { erros.push(["parentcontactid", "Este contato é de outro cliente no CIGAM (" + cContato + "). Escolha um contato " + nomeCliente + " (" + cConta + ")."]); }
+            erros.forEach(function (e) { var c = e[0] && fc.getControl(e[0]); if (c && c.setNotification) { c.setNotification(e[1], "dgt_cigam"); } });
+            cigamOk = !erros.length;
+            if (!aoSalvar) { erros = erros.filter(function (e) { return e[0]; }); }
+            if (erros.length) {
+                fc.ui.setFormNotification((aoSalvar ? "Não foi possível salvar: " : "CIGAM: ") + erros.map(function (e) { return e[1]; }).join(" "), "ERROR", "dgt_cigam_trava");
+            } else {
+                fc.ui.clearFormNotification("dgt_cigam_trava");
+            }
+            return !erros.length;
+        });
+    }
+    // O resultado fica em cache (verificado ao abrir e ao trocar Conta/Cliente potencial/contato), porque o
+    // Dynamics não aceita barrar e refazer o salvamento disparado pelo "Próximo Estágio" ou pelo salvamento automático.
+    function onSaveCigam(ctx) {
+        var fc = ctx.getFormContext(), args = ctx.getEventArgs();
+        if (cigamValidado) { return; }
+        var modo = args.getSaveMode ? args.getSaveMode() : 1;
+        if (cigamOk === true) { return; }
+        if (cigamOk === false) {
+            if (modo === 70) { args.preventDefault(); return; }       // salvamento automático: só não salva
+            args.preventDefault();
+            verificarCigamSalvar(fc, true).catch(function () {});
+            return;
+        }
+        // ainda não verificado: só no salvamento manual de uma oportunidade nova espera a verificação
+        if (fc.ui.getFormType() !== 1 || [1, 2, 59].indexOf(modo) < 0) { return; }
+        args.preventDefault();
+        verificarCigamSalvar(fc, true).then(function (ok) {
+            if (ok) {
+                cigamValidado = true;
+                fc.data.save().then(function () { cigamValidado = false; if (modo === 2) { fc.ui.close(); } }, function () { cigamValidado = false; });
+            }
+        }).catch(function () {
+            fc.ui.setFormNotification("Não foi possível verificar os códigos CIGAM. Tente salvar de novo.", "ERROR", "dgt_cigam_trava");
+        });
+    }
+
+    // ---- busca de contato: só os contatos da Conta escolhida que estão no CIGAM
+    function filtrarContatos(fc) {
+        var ctl = fc.getControl("parentcontactid");
+        if (!ctl || !ctl.addPreSearch) { return; }
+        ctl.addPreSearch(function () {
+            if (ctl.clearNotification) { ctl.clearNotification("dgt_cigam"); }
+            var conta = clienteCigam(fc);
+            if (!conta) { return; }
+            ctl.addCustomFilter('<filter type="and">' +
+                '<condition attribute="parentcustomerid" operator="eq" value="' + semChaves(conta[0].id) + '" />' +
+                '<condition attribute="dgt_codigocigam" operator="not-null" />' +
+                '</filter>', "contact");
+        });
+    }
+
+    // ---- etapas do processo de vendas: só o botão "Próximo Estágio", sem campos para preencher
+    function ocultarCamposEtapas(fc) {
+        try {
+            fc.ui.controls.forEach(function (c) {
+                var n = c.getName ? c.getName() : "";
+                if (n.indexOf("header_process_") === 0 && c.setVisible) { c.setVisible(false); }
+            });
+        } catch (e) { /* sem processo no formulário */ }
+    }
+
+    // ---- Conta = município (customerid/parentaccountid, o Dynamics trata os dois como um só);
+    //      Cliente potencial = secretaria/órgão (dgt_clientepotencialid), da mesma cidade ou filha da Conta.
+    var municipioDaConta = null;
+    function sincronizarClientePotencial(fc) {
+        var conta = fc.getAttribute("parentaccountid"), cliente = fc.getAttribute("customerid");
+        var pot = fc.getAttribute(CAMPO_CLIENTE), ctlPot = fc.getControl(CAMPO_CLIENTE);
+        if (!conta) { return; }
+        function lerMunicipio() {
+            var c = conta.getValue();
+            municipioDaConta = null;
+            return ler("account", c && c[0].id, "?$select=_dgt_municipioid_value").then(function (a) { municipioDaConta = a && a._dgt_municipioid_value; });
+        }
+        function copiar() {
+            var c = conta.getValue();
+            if (!cliente || !c) { return; }
+            var atual = cliente.getValue();
+            if (!atual || semChaves(atual[0].id) !== semChaves(c[0].id)) { cliente.setValue([{ id: c[0].id, name: c[0].name, entityType: "account" }]); }
+        }
+        conta.addOnChange(function () {
+            copiar();
+            lerMunicipio().then(function () {
+                var v = pot && pot.getValue(), c = conta.getValue();
+                if (!v || !c) { return; }
+                return ler("account", v[0].id, "?$select=_dgt_municipioid_value,_parentaccountid_value").then(function (a) {
+                    var ok = a && (semChaves(a._parentaccountid_value) === semChaves(c[0].id) || (municipioDaConta && semChaves(a._dgt_municipioid_value) === semChaves(municipioDaConta)));
+                    if (!ok) { pot.setValue(null); }
+                });
+            });
+        });
+        if (pot) { pot.addOnChange(function () { verificarCigamSalvar(fc).catch(function () {}); }); }
+        if (ctlPot && ctlPot.addPreSearch) {
+            ctlPot.addPreSearch(function () {
+                var c = conta.getValue();
+                if (!c) { return; }
+                var id = semChaves(c[0].id);
+                ctlPot.addCustomFilter('<filter type="and"><condition attribute="accountid" operator="ne" value="' + id + '" />' +
+                    '<filter type="or"><condition attribute="parentaccountid" operator="eq" value="' + id + '" />' +
+                    (municipioDaConta ? '<condition attribute="dgt_municipioid" operator="eq" value="' + semChaves(municipioDaConta) + '" />' : '') +
+                    '</filter></filter>', "account");
+            });
+        }
+        lerMunicipio();
+        if (fc.ui.getFormType() === 1) { copiar(); }
     }
 
     function onLoad(ctx) {
@@ -557,6 +693,14 @@ window.DGT.Portal.Oportunidade = (function () {
         etapaAnterior = etapaAtiva(fc);
         avisarCodigosCigam(fc);
         fc.data.entity.addOnPostSave(function () { avisarCodigosCigam(fc); });
+        fc.data.entity.addOnSave(onSaveCigam);
+        verificarCigamSalvar(fc).catch(function () { cigamOk = null; });
+        filtrarContatos(fc);
+        sincronizarClientePotencial(fc);
+        ["parentaccountid", "parentcontactid"].forEach(function (n) {
+            var a = fc.getAttribute(n);
+            if (a) { a.addOnChange(function () { verificarCigamSalvar(fc).catch(function () {}); }); }
+        });
 
         var botao = fc.getAttribute("dgt_enviarproposta");
         if (botao) {
@@ -589,9 +733,12 @@ window.DGT.Portal.Oportunidade = (function () {
             });
         }
 
+        ocultarCamposEtapas(fc);
         if (!fc.data || !fc.data.process) { return; }
         fc.data.process.addOnPreStageChange(onPreStageChange);
         fc.data.process.addOnStageChange(onStageChange);
+        fc.data.process.addOnStageChange(function () { ocultarCamposEtapas(fc); });
+        if (fc.data.process.addOnStageSelected) { fc.data.process.addOnStageSelected(function () { ocultarCamposEtapas(fc); }); }
     }
 
     return { onLoad: onLoad, enviar: enviar, enviarManual: enviarManual, montarPacote: montarPacote };
