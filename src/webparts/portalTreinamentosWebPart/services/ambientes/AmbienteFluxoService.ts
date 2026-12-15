@@ -22,6 +22,10 @@ import {
 } from '../../components/fluxo/executarScriptIsolado';
 
 import {
+  chamarIntegracaoDoScript
+} from '../integracoes/chamarIntegracao';
+
+import {
   DataverseService
 } from '../DataverseService';
 
@@ -402,7 +406,10 @@ export class AmbienteFluxoService {
               registro: { codigo: registro.codigo, titulo: registro.titulo },
               usuario: usuario || { id: '', nome: '' }
             },
-            this.dataverse
+            this.dataverse,
+            undefined,
+            // DGT.integracao: Custom API com o registro e a tarefa da tela.
+            pedido => chamarIntegracaoDoScript(this.dataverse, { registroId: registro.id, elementoId: elemento.id }, pedido)
           )
           : { valores: {}, erros: ['o script não está configurado.'], log: [] },
       resolverResponsaveis: (responsaveis, valores) =>
