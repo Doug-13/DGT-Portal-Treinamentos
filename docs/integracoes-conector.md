@@ -24,6 +24,7 @@ Tudo que grava passa pela Custom API `dgt_GerenciarIntegracao` (ações `criar`,
 |---|---|---|
 | **Entrada** | Um sistema de fora grava um pacote em *Recebimento de integração* (`dgt_integracaoentrada`); o portal cria o registro no ambiente indicado, com o fluxo iniciado e os campos preenchidos. | Navegador de quem tem o ambiente liberado (a cada 5 min com o portal aberto) + Custom API `dgt_ProcessarEntradaIntegracao` (SYSTEM) |
 | **Saída** | Quando um registro do ambiente indicado **começa**, **muda de etapa**, **conclui** ou é **cancelado**, o portal chama o sistema de fora. | Plugin `IntegracaoSaidaPlugin` (assíncrono) |
+| **Script do fluxo** | A tarefa *Executar script* de um ambiente libera integrações e chama `DGT.integracao('NOME', dados)`; o servidor envia com o endereço e o segredo da integração e devolve a resposta ao script (ver `docs/scripts.md`). | Custom API `dgt_ChamarIntegracao` (síncrona) |
 | **Link direto** | `<página do portal>?ambiente=<chave>&registro=<id>` abre o registro. | Portal |
 
 Nada é apagado: cada recebimento guarda o resultado (registro criado ou erro). As falhas de envio vão

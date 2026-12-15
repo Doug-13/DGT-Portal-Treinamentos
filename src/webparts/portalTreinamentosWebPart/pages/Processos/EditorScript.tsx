@@ -14,6 +14,7 @@ import {
   IConfigScript,
   IResultadoScript,
   MODELO_SCRIPT_CEP,
+  MODELO_SCRIPT_INTEGRACAO,
   TEMPO_LIMITE_PADRAO,
   validarConfigScript
 } from '../../services/fluxo/scriptFluxo';
@@ -26,6 +27,10 @@ import {
   executarScriptIsolado
 } from '../../components/fluxo/executarScriptIsolado';
 
+import {
+  IntegracaoAdminService
+} from '../../services/integracoes/IntegracaoAdminService';
+
 // ============================================================
 // CONFIGURAÇÃO DO SCRIPT (tarefa de sistema "Executar script")
 // ============================================================
@@ -37,6 +42,15 @@ export interface IEditorScriptProps {
   metadados: IFluxoMetadado[];
   dataverseService?: DataverseService;
   onAlterar: (config: IConfigScript) => void;
+  // Integrações cadastradas (Integrações no portal). Padrão: lê pelo
+  // dataverseService; sem acesso, o campo vira texto livre.
+  carregarIntegracoes?: () => Promise<IIntegracaoOpcao[]>;
+}
+
+export interface IIntegracaoOpcao {
+  nome: string;
+  descricao: string;
+  ativa: boolean;
 }
 
 const COR_AZUL = '#202A44';
@@ -79,7 +93,7 @@ const pequeno = (perigo = false): React.CSSProperties => ({
 // Campos que um script pode preencher.
 const PREENCHIVEIS = ['texto', 'textoLongo', 'numero', 'data', 'simNao', 'lista', 'usuario', 'area', 'documento', 'documentos'];
 
-const EditorScript: React.FC<IEditorScriptProps> = ({ config, editavel, nomeTarefa, metadados, dataverseService, onAlterar }) => {
+const EditorScript: React.FC<IEditorScriptProps> = ({ config, editavel, nomeTarefa, metadados, dataverseService, onAlterar, carregarIntegracoes }) => {
 
   const atual: IConfigScript = config || { codigo: '', camposSaida: [] };
   const alterar = (parcial: Partial<IConfigScript>): void => onAlterar({ ...atual, ...parcial });
@@ -90,6 +104,32 @@ const EditorScript: React.FC<IEditorScriptProps> = ({ config, editavel, nomeTare
   const [testando, setTestando] = React.useState(false);
   const [resultado, setResultado] = React.useState<IResultadoScript | undefined>(undefined);
   const [erroTeste, setErroTeste] = React.useState('');
+
+  // Integrações cadastradas (para liberar no script).
+  const [integracoes, setIntegracoes] = React.useState<IIntegracaoOpcao[] | undefined>(undefined);
+  const [erroIntegracoes, setErroIntegracoes] = React.useState('');
+  React.useEffect(() => {
+    let ativo = true;
+    const carregar = carregarIntegracoes
+      || (dataverseService
+        ? async () => (await new IntegracaoAdminService(dataverseService).listar()).map(item => ({ nome: item.nome, descricao: item.descricao, ativa: item.ativa }))
+        : undefined);
+    if (!carregar) {
+      setIntegracoes([]);
+      return;
+    }
+    carregar()
+      .then(lista => { if (ativo) { setIntegracoes(lista); } })
+      .catch((erro: unknown) => { if (ativo) { setIntegracoes([]); setErroIntegracoes(erro instanceof Error ? erro.message : String(erro)); } });
+    return () => { ativo = false; };
+  }, [carregarIntegracoes, dataverseService]);
+  const liberadas = atual.integracoes || [];
+  const alternarIntegracao = (nome: string): void =>
+    alterar({
+      integracoes: liberadas.some(item => item.toUpperCase() === nome.toUpperCase())
+        ? liberadas.filter(item => item.toUpperCase() !== nome.toUpperCase())
+        : liberadas.concat(nome)
+    });
 
   const alterarFonte = (indice: number, parcial: Partial<IFonteDadosComponente>): void =>
     alterar({ fontes: fontes.map((item, posicao) => (posicao === indice ? { ...item, ...parcial } : item)) });
@@ -107,7 +147,8 @@ const EditorScript: React.FC<IEditorScriptProps> = ({ config, editavel, nomeTare
     }
     setTestando(true);
     try {
-      setResultado(await executarScriptIsolado(atual, { valores, registro: { codigo: 'TESTE-0001', titulo: 'Teste' }, usuario: { id: '', nome: 'Teste' } }, dataverseService));
+      // DGT.integracao no teste: simulado (nada é enviado ao sistema de fora).
+      setResultado(await executarScriptIsolado(atual, { valores, registro: { codigo: 'TESTE-0001', titulo: 'Teste' }, usuario: { id: '', nome: 'Teste' } }, dataverseService, undefined, 'simular'));
     } finally {
       setTestando(false);
     }
@@ -280,6 +321,57 @@ const EditorScript: React.FC<IEditorScriptProps> = ({ config, editavel, nomeTare
         style={entrada}
       />
       <div style={{ fontSize: '11.5px', color: COR_TEXTO2, marginTop: '2px' }}>Só HTTPS, sem enviar o login. A API precisa aceitar chamadas do navegador (CORS) — ViaCEP e BrasilAPI aceitam.</div>
+
+      <div style={{ ...titulo, display: 'flex', alignItems: 'center', gap: '8px' }}>
+        <span style={{ flex: 1 }}>Integrações liberadas</span>
+        {editavel && liberadas.length > 0 && (
+          <button
+            type="button"
+            style={pequeno()}
+            onClick={() => {
+              if (!atual.codigo || window.confirm(`Substituir o script pelo exemplo de envio para ${liberadas[0]}?`)) {
+                alterar({ codigo: MODELO_SCRIPT_INTEGRACAO(liberadas[0]) });
+              }
+            }}
+          >
+            Usar exemplo (integração)
+          </button>
+        )}
+      </div>
+      {integracoes === undefined && <div style={{ fontSize: '12px', color: COR_TEXTO2 }}>Carregando integrações...</div>}
+      {integracoes !== undefined && integracoes.length > 0 && (
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(220px, 1fr))', gap: '2px 12px', fontSize: '12.5px' }}>
+          {integracoes.map(item => (
+            <label key={item.nome} style={{ display: 'flex', gap: '6px', alignItems: 'center' }} title={item.descricao}>
+              <input
+                type="checkbox"
+                aria-label={`Liberar integração ${item.nome}`}
+                checked={liberadas.some(nome => nome.toUpperCase() === item.nome.toUpperCase())}
+                disabled={!editavel}
+                onChange={() => alternarIntegracao(item.nome)}
+              />
+              {item.nome}{!item.ativa && <span style={{ color: '#B42318', fontSize: '11px' }}>(desativada)</span>}
+            </label>
+          ))}
+        </div>
+      )}
+      {integracoes !== undefined && integracoes.length === 0 && (
+        <input
+          aria-label="Integrações liberadas"
+          value={liberadas.join(', ')}
+          disabled={!editavel}
+          placeholder="CIGAM--OPORTUNIDADE-NEW"
+          onChange={evento => alterar({ integracoes: evento.target.value.split(',').map(item => item.trim().toUpperCase()).filter(item => !!item) })}
+          style={entrada}
+        />
+      )}
+      {liberadas.filter(nome => integracoes !== undefined && integracoes.length > 0 && !integracoes.some(item => item.nome.toUpperCase() === nome.toUpperCase())).map(nome => (
+        <div key={nome} style={{ fontSize: '12px', color: '#B42318' }}>“{nome}” não está cadastrada em Integrações.</div>
+      ))}
+      <div style={{ fontSize: '11.5px', color: COR_TEXTO2, marginTop: '2px' }}>
+        No script: <code>{"await DGT.integracao('NOME', { campo: valor })"}</code>. Quem chama é o servidor, com o endereço e o segredo da integração (o segredo nunca vai para o navegador). Devolve {'{ ok, status, dados, texto, mensagem }'}. Funciona nos ambientes; no teste abaixo nada é enviado.
+        {erroIntegracoes && <> Não foi possível listar as integrações ({erroIntegracoes}): digite os nomes separados por vírgula.</>}
+      </div>
 
       <div style={titulo}>Fontes do Dataverse (somente leitura)</div>
       {fontes.map((fonte, indice) => (

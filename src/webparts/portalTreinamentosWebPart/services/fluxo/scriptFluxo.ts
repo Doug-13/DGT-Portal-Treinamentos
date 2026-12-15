@@ -23,6 +23,16 @@ import {
 //                                               registro é fixado pela tela, não
 //                                               pelo script; no teste do editor
 //                                               não há ações (nada é gravado).
+//   DGT.integracao(nome, corpo, { caminho, metodo })
+//                                             → chama o sistema de uma INTEGRAÇÃO
+//                                               liberada na tarefa (Integrações no
+//                                               portal). Quem chama é o SERVIDOR
+//                                               (Custom API dgt_ChamarIntegracao),
+//                                               com o endereço e o segredo da
+//                                               integração: o segredo nunca passa
+//                                               pelo navegador. Devolve
+//                                               { ok, status, dados, texto, mensagem }.
+//                                               No teste do editor nada é enviado.
 // e devolve:
 //   return { valores: { campo: 'valor' }, mensagem: '...' }
 //   return { erro: 'mensagem' }   → a ação NÃO é concluída
@@ -78,6 +88,9 @@ export interface IConfigScript {
   fontes?: IFonteDadosComponente[];
   // Endereços de API liberados (ex.: "viacep.com.br").
   hostsPermitidos?: string[];
+  // Integrações (Integrações no portal) que o script pode chamar com
+  // DGT.integracao(nome, corpo). Ex.: ["CIGAM--OPORTUNIDADE-NEW"].
+  integracoes?: string[];
   // Tempo máximo (s). Padrão 20.
   tempoLimiteSegundos?: number;
 }
@@ -119,6 +132,38 @@ return {
   },
   mensagem: 'Endereço preenchido pelo CEP'
 };`;
+
+export const MODELO_SCRIPT_INTEGRACAO = (nome: string): string => `// Exemplo: envia os dados do registro para a integração ${nome}
+// e guarda o número devolvido. Ajuste os campos ao que o sistema espera.
+const resposta = await DGT.integracao('${nome}', {
+  registro: entrada.registro.codigo,
+  cliente: entrada.valores.cliente,
+  oportunidade: entrada.valores.oportunidade,
+  valorEstimado: entrada.valores.valorEstimado
+});
+DGT.log('HTTP ' + resposta.status + ': ' + resposta.texto);
+if (!resposta.ok) {
+  return { erro: resposta.mensagem || 'A integração recusou os dados.' };
+}
+const dados = resposta.dados || {};
+return {
+  valores: { cigamOportunidade: String(dados.oportunidade || dados.numero || '') },
+  mensagem: 'Enviado para ${nome}'
+};`;
+
+// Nome de integração (Integrações no portal): MAIÚSCULAS, números e hífen.
+const NOME_INTEGRACAO = /^[A-Z0-9][A-Z0-9-]{2,39}$/;
+
+export const normalizarNomeIntegracao = (nome: unknown): string =>
+  String(nome || '').trim().toUpperCase();
+
+export const integracaoLiberada = (
+  config: IConfigScript,
+  nome: unknown
+): boolean => {
+  const alvo = normalizarNomeIntegracao(nome);
+  return !!alvo && (config.integracoes || []).some(item => normalizarNomeIntegracao(item) === alvo);
+};
 
 // ------------------------------------------------------------
 // Endereços liberados
@@ -206,6 +251,11 @@ export const validarConfigScript = (
       erros.push(`Endereço liberado inválido no script "${nome}": "${host}" (ex.: viacep.com.br).`);
     }
   });
+  (config.integracoes || []).forEach(integracao => {
+    if (!NOME_INTEGRACAO.test(normalizarNomeIntegracao(integracao))) {
+      erros.push(`Integração liberada inválida no script "${nome}": "${integracao}" (use o nome cadastrado em Integrações, ex.: CIGAM-BOM).`);
+    }
+  });
   const tempo = config.tempoLimiteSegundos;
   if (tempo !== undefined && !(tempo >= 1 && tempo <= 60)) {
     erros.push(`Tempo limite do script "${nome}" deve ser de 1 a 60 segundos.`);
@@ -273,6 +323,7 @@ window.onerror = function (msg, src, linha) {
     consultar: function (fonte, filtros) { return pedir('consultar', { fonte: fonte, filtros: filtros || {} }); },
     http: function (url, opcoes) { return pedir('http', { url: url, opcoes: opcoes || {} }); },
     servidor: function (acao, dados) { return pedir('servidor', { acao: String(acao || ''), dados: dados || {} }); },
+    integracao: function (nome, corpo, opcoes) { return pedir('integracao', { nome: String(nome || ''), corpo: corpo === undefined ? {} : corpo, opcoes: opcoes || {} }); },
     log: function (texto) { enviar({ tipo: 'log', texto: String(texto) }); }
   };
   function executar(entrada) {
