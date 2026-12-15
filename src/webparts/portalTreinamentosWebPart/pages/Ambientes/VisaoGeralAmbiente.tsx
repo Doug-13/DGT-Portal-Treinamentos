@@ -183,7 +183,9 @@ const VisaoGeralAmbiente: React.FC<IVisaoGeralAmbienteProps> = (props) => {
 
       {/* Cards de resumo (visões) */}
       {layout.visoes.length > 0 && (
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(190px, 1fr))', gap: '10px' }}>
+        // auto-fit: os cards ocupam sempre a largura toda (sem colunas vazias à
+        // direita) e quebram para a linha de baixo quando não cabem.
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))', gap: '10px' }}>
           {layout.visoes.map(visao => {
             const quantidade = registros.filter(item => registroAtendeVisao(item, visao.filtro, contextoFiltro)).length;
             const ativo = props.visaoSelecionada === visao.id;
@@ -194,7 +196,7 @@ const VisaoGeralAmbiente: React.FC<IVisaoGeralAmbienteProps> = (props) => {
                 type="button"
                 onClick={() => props.onSelecionarVisao(ativo ? '' : visao.id)}
                 aria-pressed={ativo}
-                title={descreverFiltro(visao.filtro, definicao)}
+                title={`${visao.nome} — ${descreverFiltro(visao.filtro, definicao)}`}
                 style={{
                   display: 'flex',
                   alignItems: 'center',
@@ -226,7 +228,8 @@ const VisaoGeralAmbiente: React.FC<IVisaoGeralAmbienteProps> = (props) => {
                 </span>
                 <span style={{ minWidth: 0 }}>
                   <strong style={{ display: 'block', fontSize: '24px', lineHeight: 1.1, color: COR.azul }}>{quantidade}</strong>
-                  <span style={{ display: 'block', fontSize: '12.5px', color: COR.texto2, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                  {/* nome em até 2 linhas (não corta "Diagnóstico téc…") */}
+                  <span style={{ display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', fontSize: '12.5px', lineHeight: 1.3, color: COR.texto2, overflow: 'hidden', wordBreak: 'break-word' }}>
                     {visao.nome}
                   </span>
                 </span>

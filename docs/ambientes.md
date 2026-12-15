@@ -81,7 +81,7 @@ Envie o `.sppkg` ao Catálogo de Aplicativos e abra o portal com **Ctrl+F5**.
    - **Usar um fluxo que já existe** → escolha um fluxo de Processos → Fluxos
      (a lista mostra se ele tem versão publicada e quais ambientes já o usam).
    → **Criar ambiente**. O portal abre o ambiente.
-3. Aba **Configuração** mostra o fluxo vinculado. Se ainda não houver versão
+3. **⋮ › Configuração** (ao lado de "+ Novo(a)…") mostra o fluxo vinculado. Se ainda não houver versão
    publicada → **Desenhar fluxo**. Abre Processos → Fluxos já no processo:
    - aba **Metadados**: crie os campos (ex.: *Órgão*, *Valor estimado*, *Data da sessão*);
    - aba **Fluxo**: crie as etapas, responsáveis, campos por etapa e caminhos →
@@ -161,8 +161,11 @@ Cada ambiente monta as telas a partir do fluxo, sem código novo:
   (até 4) + “Aguardando você” + “Concluídos”, colunas básicas e todas as etapas.
 - Publicar uma nova versão do fluxo ajusta as telas sozinho: etapas removidas
   saem, etapas novas entram visíveis, colunas de campos removidos somem.
-- Botões (Administrador ou administrador do ambiente): **Personalizar telas** e
+- Menu **⋮** ao lado de "+ Novo(a)…": **Atualizar** (todos) e, para o
+  Administrador ou o administrador do ambiente, **Personalizar telas** e
   **Configuração** (fluxo vinculado, liberação, dados do ambiente).
+- Os cards de resumo ocupam sempre a largura da tela (quebram para a linha de
+  baixo quando não cabem) e mostram o nome da visão em até duas linhas.
 
 ### Colunas novas (rodar o script de novo)
 
