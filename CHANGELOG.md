@@ -8,6 +8,9 @@ começando por "- Novo:", "- Melhoria:" ou "- Correção:". No próximo
 
 ## [Não publicado]
 
+- Novo: fluxo genérico "Retorno de integrações" (Power Automate, gatilho HTTP) para sistemas de fora devolverem resultados ao portal (ex.: o número da oportunidade criada pela automação da MAAX); grava em Recebimentos de integração e a regra de entrada "avancar" de cada integração decide o que fazer. Criador do fluxo: integracao-crm/power-automate/criar-fluxo-retorno-integracoes.ps1.
+- Melhoria: entrada "avancar" acha o registro também pelo id (`registroPortal`) ou pelo código (`codigoPortal`) do registro no portal; a etapa e o botão podem ser informados pelo nome e pelo texto que aparecem no editor do fluxo.
+- Melhoria: o script do fluxo recebe o id do registro (`entrada.registro.id`), para enviar a sistemas de fora e receber o retorno.
 - Correção: tarefa Script e componente HTML davam "tempo limite" no SharePoint Online: a política de scripts (CSP) bloqueava o script do quadro isolado. O portal agora coloca o nonce da página nas tags <script> do quadro.
 - Novo: tarefa Script chama integrações com DGT.integracao('NOME', dados). Na tarefa, a seção "Integrações liberadas" lista as integrações cadastradas; o script monta os dados e o servidor (Custom API dgt_ChamarIntegracao) faz a chamada com o endereço e o segredo da integração, confere que a tarefa do fluxo libera a integração e devolve { ok, status, dados, texto, mensagem } ao script. Sem regras de autenticação, o segredo vai no cabeçalho x-webhook-token (webhooks da MAAX). No teste do editor nada é enviado. Instalar com instalar-chamar-integracao.ps1.
 - Correção: a importação do pacote JSON passa a manter a ação nativa "Criar oportunidade no CIGAM" (antes só mantinha "Lançar B.O.M. no CIGAM").

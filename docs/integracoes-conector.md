@@ -99,9 +99,9 @@ de um registro que já existe — é como o sistema de fora "aperta o botão" de
 
 | Campo | Regra |
 |---|---|
-| `buscarPor` | Campo do registro que guarda o id de origem (o `dgt_idexterno` do recebimento). |
-| `etapa` | **Id** da etapa de espera no fluxo (Processos › editor). Registro em outra etapa → recebimento **ignorado**, com o motivo. |
-| `botao` | Chave do botão da etapa de espera (ex.: `liberadoCrm`). O histórico mostra *"… (integração CRM-DYNAMICS)"*. |
+| `buscarPor` | Campo do registro que guarda o id de origem (o `dgt_idexterno` do recebimento), **ou** `registroPortal` (id do registro no portal) / `codigoPortal` (código, ex.: `PT-2026-0001`), usados pelo fluxo genérico de retorno (`docs/retorno-integracoes.md`). |
+| `etapa` | **Nome** da etapa de espera, como aparece no editor do fluxo (ou o id interno). Registro em outra etapa → recebimento **ignorado**, com o motivo. |
+| `botao` | **Texto** do botão da etapa de espera, como aparece no editor (ou a chave, ex.: `liberadoCrm`). O histórico mostra *"… (integração CRM-DYNAMICS)"*. |
 | `campos` | Valores gravados no registro (mesmo de campos que não são da etapa). |
 
 Quem processa não precisa ser responsável pela etapa; no servidor, `ValidarAcaoAdministrativaRegistroPlugin` só aceita o avanço

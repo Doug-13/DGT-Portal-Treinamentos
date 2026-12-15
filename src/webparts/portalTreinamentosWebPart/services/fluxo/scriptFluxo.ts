@@ -101,7 +101,9 @@ export interface IConfigScript {
 
 export interface IEntradaScript {
   valores: Record<string, string>;
-  registro: { codigo: string; titulo: string };
+  // id: o do registro no portal (para o sistema de fora devolver no
+  // retorno — Entrada "avancar" com buscarPor = registroPortal).
+  registro: { codigo: string; titulo: string; id?: string };
   usuario: { id: string; nome: string };
 }
 

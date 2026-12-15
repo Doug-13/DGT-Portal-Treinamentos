@@ -114,6 +114,14 @@ const marcarGrupo = (estado: { disponivel: boolean | undefined }, disponivel: bo
 };
 
 // "Could not find a property named 'dgt_x' on type ..." → dgt_x
+
+// Entrada "avancar" (retorno de integrações): em "buscarPor", estas
+// chaves acham o registro pelo id dele no portal ou pelo código, em vez
+// de um campo do formulário. O sistema de fora devolve o valor que o
+// portal enviou na ida (ex.: o script manda entrada.registro.id).
+export const BUSCAR_POR_REGISTRO = 'registroPortal';
+export const BUSCAR_POR_CODIGO = 'codigoPortal';
+
 export const colunaAusente = (texto: string): string | undefined => {
   const achado = /property named '([A-Za-z0-9_]+)'/i.exec(texto || '');
   return achado ? achado[1].toLowerCase() : undefined;
@@ -889,6 +897,19 @@ export class AmbienteService {
     if (!/^[a-z][A-Za-z0-9]{0,49}$/.test(chave) || !valor.trim()) {
       return [];
     }
+    // Chaves reservadas (retorno de integrações): o id do registro no
+    // portal ou o código dele, em vez de um campo do formulário.
+    const filtroReservado =
+      chave === BUSCAR_POR_REGISTRO
+        ? (/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(valor.trim().replace(/[{}]/g, ''))
+          ? `${REGISTRO.id} eq ${valor.trim().replace(/[{}]/g, '')}`
+          : 'sem')
+        : chave === BUSCAR_POR_CODIGO
+          ? `${REGISTRO.codigo} eq '${valor.trim().replace(/'/g, "''")}'`
+          : '';
+    if (filtroReservado === 'sem') {
+      return [];
+    }
     const trecho = JSON.stringify({ [chave]: valor.trim() }).slice(1, -1).replace(/'/g, "''");
     const registros =
       await this.dataverse.listarRegistros(
@@ -899,7 +920,7 @@ export class AmbienteService {
           REGISTRO.concluidoEm, REGISTRO.criadoEm, REGISTRO.ambienteValor,
           REGISTRO.areaValor, REGISTRO.solicitanteValor
         ].join(',')}` +
-        `&$filter=${REGISTRO.ambienteValor} eq ${ambiente.id} and ${REGISTRO.situacao} eq 'emAndamento' and contains(${REGISTRO.valores},'${trecho}')` +
+        `&$filter=${REGISTRO.ambienteValor} eq ${ambiente.id} and ${REGISTRO.situacao} eq 'emAndamento' and ${filtroReservado || `contains(${REGISTRO.valores},'${trecho}')`}` +
         `&$orderby=${REGISTRO.criadoEm} desc`
       );
     return registros.map(item => this.converterRegistro(item));

@@ -209,6 +209,19 @@ class AmbienteFluxoRepositorio implements IFluxoRepositorio {
 // Tipos usados pelas telas
 // ------------------------------------------------------------
 
+
+// Compara o identificador vindo da integração com o id/chave interno
+// ou com o nome/rótulo mostrado no editor (sem acento, maiúsculas e
+// espaços extras).
+const normalizarIdentificador = (valor: string): string =>
+  (valor || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ').trim().toLowerCase();
+
+export const mesmoIdentificador = (pedido: string, id: string, nome?: string): boolean => {
+  const alvo = normalizarIdentificador(pedido);
+  return alvo.length > 0 &&
+    (alvo === normalizarIdentificador(id) || (!!nome && alvo === normalizarIdentificador(nome)));
+};
+
 export interface IEstadoFluxoRegistro {
   instancia: IFluxoInstancia;
   definicao: IFluxoDefinicao;
@@ -399,7 +412,7 @@ export class AmbienteFluxoService {
             elemento.script,
             {
               valores: instancia.valores,
-              registro: { codigo: registro.codigo, titulo: registro.titulo },
+              registro: { codigo: registro.codigo, titulo: registro.titulo, id: registro.id },
               usuario: usuario || { id: '', nome: '' }
             },
             this.dataverse,
@@ -780,8 +793,10 @@ export class AmbienteFluxoService {
       return { ok: false, ignorado: true, erros: [`O fluxo do registro ${registro.codigo} ainda não começou.`], avisos: [] };
     }
     const atual = obterElementoAtual(antes.definicao, antes.instancia);
-    if (!atual || atual.id !== pedido.etapa) {
-      const esperada = antes.definicao.elementos.find(item => item.id === pedido.etapa);
+    // A etapa pode vir pelo id interno ou pelo nome que aparece no
+    // desenho; o botão, pela chave ou pelo texto do botão.
+    if (!atual || !mesmoIdentificador(pedido.etapa, atual.id, atual.nome)) {
+      const esperada = antes.definicao.elementos.find(item => mesmoIdentificador(pedido.etapa, item.id, item.nome));
       return {
         ok: false,
         ignorado: true,
@@ -789,7 +804,9 @@ export class AmbienteFluxoService {
         avisos: []
       };
     }
-    if (!atual.acoes.some(acao => acao.chave === pedido.botao)) {
+    const botao = atual.acoes.find(acao => acao.chave === pedido.botao) ||
+      atual.acoes.find(acao => mesmoIdentificador(pedido.botao, acao.chave, acao.rotulo));
+    if (!botao) {
       return { ok: false, erros: [`A etapa "${atual.nome}" não tem o botão "${pedido.botao}" (confira a entrada nas regras do conector).`], avisos: [] };
     }
     await this.vinculos();
@@ -799,7 +816,7 @@ export class AmbienteFluxoService {
       resultado = await this.fluxo.executar(
         registro.id,
         {
-          acaoChave: pedido.botao,
+          acaoChave: botao.chave,
           comentario: pedido.aviso,
           valores: {},
           ator,

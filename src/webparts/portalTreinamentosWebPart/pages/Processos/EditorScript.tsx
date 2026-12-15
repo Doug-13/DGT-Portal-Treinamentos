@@ -148,7 +148,7 @@ const EditorScript: React.FC<IEditorScriptProps> = ({ config, editavel, nomeTare
     setTestando(true);
     try {
       // DGT.integracao no teste: simulado (nada é enviado ao sistema de fora).
-      setResultado(await executarScriptIsolado(atual, { valores, registro: { codigo: 'TESTE-0001', titulo: 'Teste' }, usuario: { id: '', nome: 'Teste' } }, dataverseService, undefined, 'simular'));
+      setResultado(await executarScriptIsolado(atual, { valores, registro: { codigo: 'TESTE-0001', titulo: 'Teste', id: '00000000-0000-0000-0000-000000000001' }, usuario: { id: '', nome: 'Teste' } }, dataverseService, undefined, 'simular'));
     } finally {
       setTestando(false);
     }
