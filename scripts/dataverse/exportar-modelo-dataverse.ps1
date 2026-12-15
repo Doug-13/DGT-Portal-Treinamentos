@@ -152,16 +152,34 @@ function Rotulo {
   return ''
 }
 
+# Grava uma lista em CSV (";" e UTF-8 com BOM, para o Excel). Recebe
+# sempre um array comum: listas genéricas (.NET) quebram o Export-Csv em
+# algumas versões do PowerShell. Se o CSV falhar, grava em JSON para não
+# perder a coleta.
 function Salvar {
-  param($Linhas, [string] $Arquivo)
+  param([object[]] $Linhas, [string] $Arquivo)
   $caminho = Join-Path $PastaSaida $Arquivo
-  if ($Linhas -and @($Linhas).Count -gt 0) {
-    $Linhas | Export-Csv -Path $caminho -NoTypeInformation -Encoding UTF8 -Delimiter ';'
+  $Linhas = @($Linhas | Where-Object { $null -ne $_ })
+  $quantidade = $Linhas.Length
+  try {
+    if ($quantidade -gt 0) {
+      if ($PSVersionTable.PSVersion.Major -ge 6) {
+        $Linhas | Export-Csv -Path $caminho -Encoding utf8BOM -Delimiter ';'
+      }
+      else {
+        $Linhas | Export-Csv -Path $caminho -NoTypeInformation -Encoding UTF8 -Delimiter ';'
+      }
+    }
+    else {
+      Set-Content -Path $caminho -Value 'sem dados' -Encoding UTF8
+    }
+    Write-Host ("   {0} ({1} linha(s))" -f $Arquivo, $quantidade)
   }
-  else {
-    Set-Content -Path $caminho -Value 'sem dados' -Encoding UTF8
+  catch {
+    $json = [System.IO.Path]::ChangeExtension($caminho, '.json')
+    $Linhas | ConvertTo-Json -Depth 4 | Set-Content -Path $json -Encoding UTF8
+    Write-Host ("   {0}: CSV falhou ({1}); gravado em JSON." -f $Arquivo, $_.Exception.Message) -ForegroundColor Yellow
   }
-  Write-Host ("   {0} ({1} linha(s))" -f $Arquivo, @($Linhas).Count)
 }
 
 function Pertence {
@@ -442,7 +460,7 @@ if ($ContarPreenchimento) {
     $qtd = if ($contagens.ContainsKey($e.LogicalName)) { [int64]$contagens[$e.LogicalName] } else { -1 }
     if ($qtd -eq 0) { continue }
     Write-Host ("   {0}" -f $e.LogicalName)
-    $colunas = $linhasColunas | Where-Object { $_.Tabela -eq $e.LogicalName -and $_.Personalizada -and -not $_.ColunaDe -and -not $_.ChavePrimaria -and $_.Calculada -eq '' -and ($tiposContaveis -contains $_.Tipo) }
+    $colunas = $linhasColunas.ToArray() | Where-Object { $_.Tabela -eq $e.LogicalName -and $_.Personalizada -and -not $_.ColunaDe -and -not $_.ChavePrimaria -and $_.Calculada -eq '' -and ($tiposContaveis -contains $_.Tipo) }
     foreach ($c in $colunas) {
       $campo = if ($c.Tipo -in @('Lookup', 'Customer', 'Owner')) { "_$($c.Coluna)_value" } else { $c.Coluna }
       try {
@@ -471,21 +489,21 @@ if ($ContarPreenchimento) {
 
 Write-Host "`nGravando em $PastaSaida" -ForegroundColor Cyan
 
-Salvar $linhasTabelas       '01-tabelas.csv'
-Salvar $linhasColunas       '02-colunas.csv'
-Salvar $linhasOpcoes        '03-opcoes.csv'
-Salvar $linhas1N            '04-relacionamentos-1N.csv'
-Salvar $linhasNN            '05-relacionamentos-NN.csv'
-Salvar $linhasSolucoes      '06-solucoes-tabelas.csv'
-Salvar $linhasChaves        '07-chaves-alternativas.csv'
-if ($ContarPreenchimento) { Salvar $linhasPreenchimento '08-preenchimento.csv' }
+Salvar -Linhas @($linhasTabelas)            -Arquivo '01-tabelas.csv'
+Salvar -Linhas $linhasColunas.ToArray()     -Arquivo '02-colunas.csv'
+Salvar -Linhas $linhasOpcoes.ToArray()      -Arquivo '03-opcoes.csv'
+Salvar -Linhas @($linhas1N)                 -Arquivo '04-relacionamentos-1N.csv'
+Salvar -Linhas @($linhasNN)                 -Arquivo '05-relacionamentos-NN.csv'
+Salvar -Linhas $linhasSolucoes.ToArray()    -Arquivo '06-solucoes-tabelas.csv'
+Salvar -Linhas $linhasChaves.ToArray()      -Arquivo '07-chaves-alternativas.csv'
+if ($ContarPreenchimento) { Salvar -Linhas $linhasPreenchimento.ToArray() -Arquivo '08-preenchimento.csv' }
 
 $resumo = @(
   "Ambiente: $UrlAmbiente",
   "Prefixo: $Prefixo",
   "Gerado em: $(Get-Date -Format 'dd/MM/yyyy HH:mm')",
   "Tabelas: $(@($linhasTabelas).Count)",
-  "Colunas: $($linhasColunas.Count) (personalizadas: $(@($linhasColunas | Where-Object { $_.Personalizada }).Count))",
+  "Colunas: $($linhasColunas.Count) (personalizadas: $(@($linhasColunas.ToArray() | Where-Object { $_.Personalizada }).Count))",
   "Relacionamentos 1:N: $(@($linhas1N).Count)  N:N: $(@($linhasNN).Count)"
 )
 Set-Content -Path (Join-Path $PastaSaida '00-resumo.txt') -Value $resumo -Encoding UTF8
