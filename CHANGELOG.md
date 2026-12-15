@@ -8,6 +8,7 @@ começando por "- Novo:", "- Melhoria:" ou "- Correção:". No próximo
 
 ## [Não publicado]
 
+- Correção: tarefa Script e componente HTML davam "tempo limite" no SharePoint Online: a política de scripts (CSP) bloqueava o script do quadro isolado. O portal agora coloca o nonce da página nas tags <script> do quadro.
 - Novo: tarefa Script chama integrações com DGT.integracao('NOME', dados). Na tarefa, a seção "Integrações liberadas" lista as integrações cadastradas; o script monta os dados e o servidor (Custom API dgt_ChamarIntegracao) faz a chamada com o endereço e o segredo da integração, confere que a tarefa do fluxo libera a integração e devolve { ok, status, dados, texto, mensagem } ao script. Sem regras de autenticação, o segredo vai no cabeçalho x-webhook-token (webhooks da MAAX). No teste do editor nada é enviado. Instalar com instalar-chamar-integracao.ps1.
 - Correção: a importação do pacote JSON passa a manter a ação nativa "Criar oportunidade no CIGAM" (antes só mantinha "Lançar B.O.M. no CIGAM").
 - Correção: Implantações › Painel da carteira › Fluxo de caixa — o recebimento passa a seguir a regra do Financeiro: NF de implantação emitida no mês de faturamento com vencimento no último dia desse mês, ou seja, o valor entra no próprio mês de faturamento (antes: 1º dia útil do mês seguinte). Ex.: competência jan/27 → faturamento fev/27 → vencimento 28/02/27 → fev/27.

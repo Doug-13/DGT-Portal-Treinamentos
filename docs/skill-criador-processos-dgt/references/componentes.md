@@ -98,7 +98,7 @@ dgt_quantidade, dgt_regra, dgt_condicao, dgt_ativo).
 
 ### Atenção: política de scripts do SharePoint (CSP)
 
-O SharePoint Online pode restringir scripts embutidos em páginas. **Teste o modelo de exemplo
-no seu ambiente primeiro** (Pré-visualizar). Se a tabela não carregar e o console do navegador
-mostrar erro de *Content Security Policy*, o formato HTML precisará de um ajuste de
-hospedagem (arquivo numa biblioteca do SharePoint) — o formato **nativo** não é afetado.
+O SharePoint Online bloqueia script embutido sem o *nonce* da página, e o quadro do componente
+herda essa política. O portal coloca o nonce em **todas** as tags `<script>` do HTML do componente
+(`utils/nonceCsp.ts`). Atributos de evento no HTML (`onclick="..."`) continuam bloqueados: use
+`addEventListener` dentro de um `<script>`. O formato **nativo** não é afetado.
