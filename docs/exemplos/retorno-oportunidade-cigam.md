@@ -129,13 +129,14 @@ Resposta esperada: **202** `{ "ok": true, ... }`.
 
 1. Registro de teste em Homologação → concluir **Avaliação da DEIP**.
 2. O fluxo passa por *Criar oportunidade* (histórico: "Enviado ao CIGAM; aguardando…") e para em
-   **Aguardando CIGAM: oportunidade**.
+   **Aguardando CIGAM**.
 3. A MAAX cria no CIGAM e chama o fluxo. Em até 5 minutos (com o portal aberto), o registro mostra
    `cigamOportunidade` preenchido e segue para **Criar B.O.M.** O histórico mostra
    *"Aviso "oportunidade-criada" recebido — CIGAM--OPORTUNIDADE-NEW"*.
 4. Sem retorno: o responsável informa o número à mão pelo botão da etapa de espera.
 
-Teste do retorno sem a MAAX (PowerShell, troque a URL e o id do registro):
+Teste do retorno sem a MAAX (PowerShell, troque a URL e o id do registro; o id aparece no histórico,
+na linha *Enviando: {...}* do script, em `RegistroPortal`):
 
 ```powershell
 $url = '<URL do fluxo>'
