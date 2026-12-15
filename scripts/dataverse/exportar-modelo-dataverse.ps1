@@ -213,9 +213,9 @@ $linhasTabelas = foreach ($e in $entidades) {
     Tabela            = $e.LogicalName
     NomeEsquema       = $e.SchemaName
     ConjuntoApi       = $e.EntitySetName
-    Exibicao          = Rotulo $e.DisplayName
-    ExibicaoPlural    = Rotulo $e.DisplayCollectionName
-    Descricao         = (Rotulo $e.Description) -replace "[\r\n]+", ' '
+    Exibicao          = (Rotulo $e.DisplayName)
+    ExibicaoPlural    = (Rotulo $e.DisplayCollectionName)
+    Descricao         = ((Rotulo $e.Description) -replace "[\r\n]+", ' ')
     ColunaChave       = $e.PrimaryIdAttribute
     ColunaPrincipal   = $e.PrimaryNameAttribute
     Propriedade       = $e.OwnershipType
@@ -292,14 +292,15 @@ foreach ($e in $entidades) {
         if (-not $detalhe.ContainsKey($c.LogicalName)) { $detalhe[$c.LogicalName] = @{ Info = ''; Destino = '' } }
         $detalhe[$c.LogicalName].Info = ("opcoes=" + $nomeConjunto + $(if ($c.OptionSet.IsGlobal) { ' (global)' } else { '' }))
         foreach ($o in $c.OptionSet.Options) {
-          $linhasOpcoes.Add([pscustomobject]@{
+          $item = [pscustomobject]@{
             Tabela        = $e.LogicalName
             Coluna        = $c.LogicalName
             ConjuntoOpcao = $nomeConjunto
             Global        = $c.OptionSet.IsGlobal
             Valor         = $o.Value
-            Rotulo        = Rotulo $o.Label
-          })
+            Rotulo        = (Rotulo $o.Label)
+          }
+          $linhasOpcoes.Add($item)
         }
       }
     }
@@ -312,12 +313,12 @@ foreach ($e in $entidades) {
     # Colunas "sombra" (ex.: nome do lookup, valor base de moeda) poluem a
     # análise: ficam marcadas em ColunaDe e podem ser filtradas no Excel.
     $d = $detalhe[$a.LogicalName]
-    $linhasColunas.Add([pscustomobject]@{
+    $item = [pscustomobject]@{
       Tabela          = $e.LogicalName
       Coluna          = $a.LogicalName
       NomeEsquema     = $a.SchemaName
-      Exibicao        = Rotulo $a.DisplayName
-      Descricao       = (Rotulo $a.Description) -replace "[\r\n]+", ' '
+      Exibicao        = (Rotulo $a.DisplayName)
+      Descricao       = ((Rotulo $a.Description) -replace "[\r\n]+", ' ')
       Tipo            = $a.AttributeType
       TipoNome        = $(if ($a.AttributeTypeName) { $a.AttributeTypeName.Value } else { '' })
       Detalhe         = $(if ($d) { $d.Info } else { '' })
@@ -331,7 +332,8 @@ foreach ($e in $entidades) {
       Auditoria       = $(if ($a.IsAuditEnabled) { $a.IsAuditEnabled.Value } else { '' })
       Protegida       = $a.IsSecured
       CriadaEm        = $a.CreatedOn
-    })
+    }
+    $linhasColunas.Add($item)
   }
 }
 
@@ -393,13 +395,14 @@ try {
     $nome = $porId[[string]$c.objectid]
     if (-not $nome -or -not $c.solutionid) { continue }
     if ($c.solutionid.uniquename -in @('Active', 'Default', 'Basic')) { continue }
-    $linhasSolucoes.Add([pscustomobject]@{
+    $item = [pscustomobject]@{
       Tabela     = $nome
       Solucao    = $c.solutionid.uniquename
       Exibicao   = $c.solutionid.friendlyname
       Gerenciada = $c.solutionid.ismanaged
       Versao     = $c.solutionid.version
-    })
+    }
+    $linhasSolucoes.Add($item)
   }
 }
 catch {
@@ -410,12 +413,13 @@ $linhasChaves = New-Object System.Collections.Generic.List[object]
 foreach ($e in $entidades) {
   try {
     (Get-Dv "EntityDefinitions(LogicalName='$($e.LogicalName)')/Keys?`$select=LogicalName,KeyAttributes,EntityKeyIndexStatus").value | ForEach-Object {
-      $linhasChaves.Add([pscustomobject]@{
+      $item = [pscustomobject]@{
         Tabela  = $e.LogicalName
         Chave   = $_.LogicalName
         Colunas = ($_.KeyAttributes -join ',')
         Status  = $_.EntityKeyIndexStatus
-      })
+      }
+      $linhasChaves.Add($item)
     }
   }
   catch { }
@@ -445,13 +449,14 @@ if ($ContarPreenchimento) {
         $r = Get-Dv ("$($e.EntitySetName)?`$select=$($e.PrimaryIdAttribute)&`$filter=$campo ne null&`$count=true&`$top=1")
         $preenchidos = $r.'@odata.count'
         $limite = $r.'@Microsoft.Dynamics.CRM.totalrecordcountlimitexceeded'
-        $linhasPreenchimento.Add([pscustomobject]@{
+        $item = [pscustomobject]@{
           Tabela      = $e.LogicalName
           Coluna      = $c.Coluna
           Tipo        = $c.Tipo
           Preenchidos = $(if ($limite) { "$preenchidos+" } else { $preenchidos })
           Registros   = $(if ($qtd -ge 0) { $qtd } else { '' })
-        })
+        }
+        $linhasPreenchimento.Add($item)
       }
       catch {
         $linhasPreenchimento.Add([pscustomobject]@{ Tabela = $e.LogicalName; Coluna = $c.Coluna; Tipo = $c.Tipo; Preenchidos = 'não foi possível contar'; Registros = '' })
