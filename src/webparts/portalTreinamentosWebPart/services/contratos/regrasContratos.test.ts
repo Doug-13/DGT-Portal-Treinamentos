@@ -12,6 +12,7 @@ import {
   faixaDoContrato,
   observacaoEmUmaLinha,
   ordenarPorTermino,
+  sincronizacaoAtrasada,
   sugestaoEsferaPorObjeto,
   ultimaOportunidade
 } from './regrasContratos';
@@ -183,5 +184,24 @@ describe('Utilitários', () => {
     expect(valorOData('039/2020')).toBe('039%2F2020');
     expect(valorOData('LOC FRT')).toBe('LOC%20FRT');
     expect(valorOData("A'B&C")).toBe("A''B%26C");
+  });
+});
+
+describe('sincronização diária (MaaxBot)', () => {
+  const agora = new Date(2026, 11, 15, 9, 0).getTime();
+  it('sem sincronização concluída: atrasada', () => {
+    expect(sincronizacaoAtrasada(undefined, agora)).toBe(true);
+  });
+  it('a de hoje às 06h não está atrasada', () => {
+    expect(sincronizacaoAtrasada({ fim: new Date(2026, 11, 15, 6, 5).toISOString(), solicitadoEm: '' }, agora)).toBe(false);
+  });
+  it('a de ontem às 06h ainda não (27 horas)', () => {
+    expect(sincronizacaoAtrasada({ fim: new Date(2026, 11, 14, 6, 5).toISOString(), solicitadoEm: '' }, agora)).toBe(false);
+  });
+  it('mais de 30 horas sem sincronizar: atrasada', () => {
+    expect(sincronizacaoAtrasada({ fim: new Date(2026, 11, 14, 2, 0).toISOString(), solicitadoEm: '' }, agora)).toBe(true);
+  });
+  it('sem fim, usa a data do pedido', () => {
+    expect(sincronizacaoAtrasada({ fim: '', solicitadoEm: new Date(2026, 11, 15, 6, 0).toISOString() }, agora)).toBe(false);
   });
 });
