@@ -1,0 +1,250 @@
+{
+  "properties": {
+    "connectionReferences": {
+      "shared_commondataserviceforapps": {
+        "runtimeSource": "embedded",
+        "connection": {
+          "connectionReferenceLogicalName": "dgt_RetornoIntegracoesDataverse"
+        },
+        "api": {
+          "name": "shared_commondataserviceforapps"
+        }
+      }
+    },
+    "definition": {
+      "$schema": "https://schema.management.azure.com/providers/Microsoft.Logic/schemas/2016-06-01/workflowdefinition.json#",
+      "contentVersion": "1.0.0.0",
+      "parameters": {
+        "$connections": {
+          "defaultValue": {},
+          "type": "Object"
+        },
+        "$authentication": {
+          "defaultValue": {},
+          "type": "SecureObject"
+        }
+      },
+      "triggers": {
+        "Retorno_recebido": {
+          "type": "Request",
+          "kind": "Http",
+          "inputs": {
+            "method": "POST",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "integracao": {
+                  "type": "string"
+                },
+                "rota": {
+                  "type": "string"
+                },
+                "idExterno": {
+                  "type": "string"
+                },
+                "dados": {
+                  "type": "object"
+                }
+              },
+              "required": [
+                "integracao",
+                "rota",
+                "idExterno"
+              ]
+            }
+          }
+        }
+      },
+      "actions": {
+        "Normalizar": {
+          "runAfter": {},
+          "type": "Compose",
+          "inputs": {
+            "integracao": "@{toUpper(trim(coalesce(triggerBody()?['integracao'], '')))}",
+            "rota": "@{toLower(trim(coalesce(triggerBody()?['rota'], '')))}",
+            "idExterno": "@{trim(coalesce(triggerBody()?['idExterno'], ''))}"
+          }
+        },
+        "Dados_completos": {
+          "runAfter": {
+            "Normalizar": [
+              "Succeeded"
+            ]
+          },
+          "type": "If",
+          "expression": {
+            "and": [
+              {
+                "not": {
+                  "equals": [
+                    "@outputs('Normalizar')?['integracao']",
+                    ""
+                  ]
+                }
+              },
+              {
+                "not": {
+                  "equals": [
+                    "@outputs('Normalizar')?['rota']",
+                    ""
+                  ]
+                }
+              },
+              {
+                "not": {
+                  "equals": [
+                    "@outputs('Normalizar')?['idExterno']",
+                    ""
+                  ]
+                }
+              },
+              {
+                "lessOrEquals": [
+                  "@length(outputs('Normalizar')?['idExterno'])",
+                  200
+                ]
+              }
+            ]
+          },
+          "actions": {
+            "Buscar_integracao": {
+              "runAfter": {},
+              "type": "OpenApiConnection",
+              "inputs": {
+                "host": {
+                  "connectionName": "shared_commondataserviceforapps",
+                  "operationId": "ListRecords",
+                  "apiId": "/providers/Microsoft.PowerApps/apis/shared_commondataserviceforapps"
+                },
+                "parameters": {
+                  "entityName": "dgt_integracaoconfiguracaos",
+                  "$select": "dgt_name",
+                  "$filter": "dgt_name eq '@{replace(outputs('Normalizar')?['integracao'], '''', '''''')}' and statecode eq 0",
+                  "$top": 1
+                },
+                "authentication": "@parameters('$authentication')"
+              }
+            },
+            "Integracao_cadastrada": {
+              "runAfter": {
+                "Buscar_integracao": [
+                  "Succeeded"
+                ]
+              },
+              "type": "If",
+              "expression": {
+                "greater": [
+                  "@length(outputs('Buscar_integracao')?['body/value'])",
+                  0
+                ]
+              },
+              "actions": {
+                "Gravar_recebimento": {
+                  "runAfter": {},
+                  "type": "OpenApiConnection",
+                  "inputs": {
+                    "host": {
+                      "connectionName": "shared_commondataserviceforapps",
+                      "operationId": "CreateRecord",
+                      "apiId": "/providers/Microsoft.PowerApps/apis/shared_commondataserviceforapps"
+                    },
+                    "parameters": {
+                      "entityName": "dgt_integracaoentradas",
+                      "item/dgt_name": "@{take(concat(outputs('Normalizar')?['integracao'], ' · ', outputs('Normalizar')?['rota'], ' · ', outputs('Normalizar')?['idExterno']), 200)}",
+                      "item/dgt_integracao": "@outputs('Normalizar')?['integracao']",
+                      "item/dgt_rota": "@outputs('Normalizar')?['rota']",
+                      "item/dgt_idexterno": "@outputs('Normalizar')?['idExterno']",
+                      "item/dgt_payloadjson": "@{string(coalesce(triggerBody()?['dados'], json('{}')))}",
+                      "item/dgt_situacao": "pendente"
+                    },
+                    "authentication": "@parameters('$authentication')"
+                  }
+                },
+                "Responder_recebido": {
+                  "runAfter": {
+                    "Gravar_recebimento": [
+                      "Succeeded"
+                    ]
+                  },
+                  "type": "Response",
+                  "kind": "Http",
+                  "inputs": {
+                    "statusCode": 202,
+                    "headers": {
+                      "Content-Type": "application/json"
+                    },
+                    "body": {
+                      "ok": true,
+                      "recebimento": "@{outputs('Gravar_recebimento')?['body/dgt_integracaoentradaid']}",
+                      "mensagem": "Retorno recebido. O portal processa em até alguns minutos."
+                    }
+                  }
+                },
+                "Responder_falha_gravacao": {
+                  "runAfter": {
+                    "Gravar_recebimento": [
+                      "Failed",
+                      "TimedOut"
+                    ]
+                  },
+                  "type": "Response",
+                  "kind": "Http",
+                  "inputs": {
+                    "statusCode": 500,
+                    "headers": {
+                      "Content-Type": "application/json"
+                    },
+                    "body": {
+                      "ok": false,
+                      "mensagem": "O portal não conseguiu gravar o retorno. Tente de novo em alguns minutos."
+                    }
+                  }
+                }
+              },
+              "else": {
+                "actions": {
+                  "Responder_integracao_desconhecida": {
+                    "runAfter": {},
+                    "type": "Response",
+                    "kind": "Http",
+                    "inputs": {
+                      "statusCode": 403,
+                      "headers": {
+                        "Content-Type": "application/json"
+                      },
+                      "body": {
+                        "ok": false,
+                        "mensagem": "Integração não cadastrada ou desativada no portal."
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "else": {
+            "actions": {
+              "Responder_dados_incompletos": {
+                "runAfter": {},
+                "type": "Response",
+                "kind": "Http",
+                "inputs": {
+                  "statusCode": 400,
+                  "headers": {
+                    "Content-Type": "application/json"
+                  },
+                  "body": {
+                    "ok": false,
+                    "mensagem": "Envie integracao, rota e idExterno (até 200 caracteres) e os dados em \"dados\"."
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "outputs": {}
+    }
+  },
+  "schemaVersion": "1.0.0.0"
+}

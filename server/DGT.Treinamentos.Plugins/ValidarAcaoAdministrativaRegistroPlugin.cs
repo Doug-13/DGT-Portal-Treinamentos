@@ -172,6 +172,7 @@ namespace DGT.Treinamentos.Plugins
         private static void ConferirRecebimentos(IOrganizationService servico, Guid registroId, Entity alvo, IEnumerable<string> recebimentos, ITracingService rastro)
         {
             string valores = null;
+            var codigoRegistro = string.Empty;
             foreach (var texto in recebimentos)
             {
                 Guid entradaId;
@@ -192,11 +193,19 @@ namespace DGT.Treinamentos.Plugins
                     string.Equals(entrada.GetAttributeValue<string>("dgt_situacao"), IntegracaoConector.Processando, StringComparison.OrdinalIgnoreCase);
                 if (valores == null)
                 {
+                    var atual = servico.Retrieve(Entidade, registroId, new ColumnSet("dgt_valoresjson", "dgt_codigo"));
+                    codigoRegistro = (atual.GetAttributeValue<string>("dgt_codigo") ?? string.Empty).Trim();
                     valores = alvo.Contains("dgt_valoresjson")
                         ? alvo.GetAttributeValue<string>("dgt_valoresjson") ?? string.Empty
-                        : servico.Retrieve(Entidade, registroId, new ColumnSet("dgt_valoresjson")).GetAttributeValue<string>("dgt_valoresjson") ?? string.Empty;
+                        : atual.GetAttributeValue<string>("dgt_valoresjson") ?? string.Empty;
                 }
-                if (!reservado || idExterno.Length == 0 || valores.IndexOf("\"" + idExterno + "\"", StringComparison.OrdinalIgnoreCase) < 0)
+                // O id de origem pode ser um valor do formulário (ex.:
+                // idOportunidadeCrm) ou — retorno de integrações, buscarPor
+                // registroPortal / codigoPortal — o id ou o código do registro.
+                var doRegistro = idExterno.Length > 0 &&
+                    (string.Equals(idExterno.Trim('{', '}'), registroId.ToString(), StringComparison.OrdinalIgnoreCase)
+                     || (codigoRegistro.Length > 0 && string.Equals(idExterno, codigoRegistro, StringComparison.OrdinalIgnoreCase)));
+                if (!reservado || idExterno.Length == 0 || (!doRegistro && valores.IndexOf("\"" + idExterno + "\"", StringComparison.OrdinalIgnoreCase) < 0))
                 {
                     rastro.Trace("Avanço pela integração recusado: recebimento {0} (reservado: {1}).", texto, reservado);
                     throw new InvalidPluginExecutionException(

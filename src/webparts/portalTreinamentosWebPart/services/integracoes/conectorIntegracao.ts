@@ -21,6 +21,11 @@
 // Documentação: docs/integracoes-conector.md
 // ============================================================
 
+
+// Etapa e botão: id/chave interno ou o nome/texto mostrado no editor.
+const identificadorValido = (valor: string): boolean =>
+  valor.length > 0 && valor.length <= 80 && !/[{}<>]/.test(valor) && !Array.from(valor).some(c => c.charCodeAt(0) < 32);
+
 export type EventoSaida = 'inicio' | 'etapa' | 'concluido' | 'cancelado';
 
 export const EVENTOS_SAIDA: EventoSaida[] = ['inicio', 'etapa', 'concluido', 'cancelado'];
@@ -228,13 +233,13 @@ export const validarConfiguracaoConector = (
     }
     if (avancar) {
       if (!/^[a-z][A-Za-z0-9]{0,49}$/.test(texto(rota.buscarPor))) {
-        erros.push(`${onde}.buscarPor: informe a chave do campo que identifica o registro (ex.: idOportunidadeCrm).`);
+        erros.push(`${onde}.buscarPor: informe a chave do campo que identifica o registro (ex.: idOportunidadeCrm), ou registroPortal / codigoPortal (id ou código do registro no portal).`);
       }
-      if (!/^[A-Za-z_][A-Za-z0-9_-]{0,79}$/.test(texto(rota.etapa))) {
-        erros.push(`${onde}.etapa: informe o id da etapa de espera no fluxo (ex.: aguardaDeip).`);
+      if (!identificadorValido(texto(rota.etapa))) {
+        erros.push(`${onde}.etapa: informe a etapa de espera do fluxo, pelo nome que aparece no desenho (ex.: Aguardando CIGAM) ou pelo id.`);
       }
-      if (!/^[a-z][A-Za-z0-9]{0,39}$/.test(texto(rota.botao))) {
-        erros.push(`${onde}.botao: informe a chave do botão da etapa de espera (ex.: liberadoCrm).`);
+      if (!identificadorValido(texto(rota.botao))) {
+        erros.push(`${onde}.botao: informe o botão da etapa de espera, pelo texto do botão (ex.: Oportunidade criada) ou pela chave.`);
       }
     } else if (!texto(rota.area)) {
       avisos.push(`${onde}.area: sem área, o responsável "Gestor da área" do fluxo fica sem ninguém.`);

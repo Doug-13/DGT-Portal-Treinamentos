@@ -512,8 +512,8 @@ namespace DGT.Treinamentos.Plugins
                 if (acao == AcaoAvancar)
                 {
                     if (!Regex.IsMatch((string)item["buscarPor"] ?? string.Empty, "^[a-z][A-Za-z0-9]{0,49}$")) { problemas.Add(rotulo + ": buscarPor deve ser a chave de um campo (ex.: idOportunidadeCrm)."); }
-                    if (!Regex.IsMatch((string)item["etapa"] ?? string.Empty, "^[A-Za-z_][A-Za-z0-9_-]{0,79}$")) { problemas.Add(rotulo + ": etapa deve ser o id da etapa de espera no fluxo."); }
-                    if (!Regex.IsMatch((string)item["botao"] ?? string.Empty, "^[a-z][A-Za-z0-9]{0,39}$")) { problemas.Add(rotulo + ": botao deve ser a chave do botão da etapa de espera."); }
+                    if (!Regex.IsMatch(((string)item["etapa"] ?? string.Empty).Trim(), "^[^\\u0000-\\u001f{}<>]{1,80}$")) { problemas.Add(rotulo + ": etapa deve ser o nome (ou o id) da etapa de espera no fluxo."); }
+                    if (!Regex.IsMatch(((string)item["botao"] ?? string.Empty).Trim(), "^[^\\u0000-\\u001f{}<>]{1,80}$")) { problemas.Add(rotulo + ": botao deve ser o texto (ou a chave) do botão da etapa de espera."); }
                 }
                 var duplicado = ((string)item["duplicado"] ?? "ignorar").Trim();
                 if (duplicado != "ignorar" && duplicado != "criar") { problemas.Add(rotulo + ": duplicado deve ser ignorar ou criar."); }
