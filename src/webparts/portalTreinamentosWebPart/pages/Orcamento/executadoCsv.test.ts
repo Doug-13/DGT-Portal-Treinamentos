@@ -59,3 +59,26 @@ describe('Executado por CSV', () => {
     expect(() => lerExecutadoCsv('a;b\r\n1;2', LINHAS)).toThrow('Cabeçalho não reconhecido');
   });
 });
+
+describe('Exportar CSV — coluna Tipo', () => {
+  it('marca a conta mãe como subtotal e os subitens como Subitem (soma de Conta+Subitem = TOTAL)', () => {
+    const { gerarCsvOrcamento } = require('./orcamentoComum'); // eslint-disable-line @typescript-eslint/no-var-requires
+    const G = 'Custos Diretos Locações Bens (sem amortização)';
+    const linhas = [
+      { ...linha(G, '4.1.4.01.01.004', 'LICENÇAS DE SOFTWARE'), valores: [100, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0] },
+      { ...linha(G, '6.1.1.01.01.001', 'SALARIOS E ORDENADOS'), valores: [50, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0] }
+    ];
+    const csv: string = gerarCsvOrcamento(2027, linhas, false);
+    const registros = csv.split('\r\n').map(texto => texto.split(';'));
+    expect(registros[0][4]).toBe('Tipo');
+    const doGrupo = registros.filter(campos => campos[1] === G);
+    const tipo = (codigo: string): string => (doGrupo.filter(campos => campos[2] === codigo)[0] || [])[4];
+    expect(tipo('4.1.4.01.01.018')).toBe('Subtotal (soma dos subitens)');
+    expect(tipo('6.1.1.01.01.001')).toBe('Subitem');
+    expect(tipo('4.1.4.01.01.004')).toBe('Conta');
+    const numero = (texto: string): number => Number(texto.replace(/\./g, '').replace(',', '.'));
+    const total = numero(doGrupo.filter(campos => campos[4] === 'Total do grupo')[0][5]);
+    const soma = doGrupo.filter(campos => campos[4] === 'Conta' || campos[4] === 'Subitem').reduce((acc, campos) => acc + numero(campos[5]), 0);
+    expect(soma).toBeCloseTo(total, 2);
+  });
+});

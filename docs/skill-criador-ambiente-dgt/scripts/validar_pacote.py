@@ -1,0 +1,457 @@
+#!/usr/bin/env python3
+"""
+Valida um pacote de AMBIENTE do Portal DGT (dgt-portal/pacote-processo@1)
+e imprime a MATRIZ campo x atividade para conferencia.
+
+Uso:
+    python3 validar_pacote.py <arquivo.json>            # validacao + matriz
+    python3 validar_pacote.py <arquivo.json> --matriz   # so a matriz (markdown)
+
+Saida: ERROS (impedem publicar/importar ou deixam o ambiente incompleto)
+e AVISOS (revisar com o usuario). Codigo de saida 1 se houver erro.
+
+Espelha as regras de publicacao do portal (docs/pacote-processo.md) e
+acrescenta as regras de COMPLETUDE desta skill:
+  - todo metadado aparece em pelo menos uma atividade (ou e preenchido
+    por script / subprocesso / assinatura);
+  - todo campo obrigatorio pode ser preenchido (editavel) em alguma
+    atividade;
+  - campo usado em decisao, em "exibirQuando" ou como responsavel
+    (campoUsuario) e preenchido ANTES de ser usado;
+  - ambiente completo: visoes (com "Aguardando voce"), colunas e etapas.
+"""
+import json
+import re
+import sys
+from collections import deque
+
+TIPOS_CAMPO = {"texto", "textoLongo", "numero", "data", "simNao", "lista", "usuario",
+               "area", "documento", "documentos", "tabela", "avaliacao", "componente"}
+TIPOS_CONDICAO = {"simNao", "lista", "texto", "numero", "data", "avaliacao"}
+TIPOS_COLUNA = {"texto", "textoLongo", "numero", "data", "simNao", "lista", "usuario",
+                "documento", "documentos", "area"}
+TIPOS_ELEMENTO = {"inicio", "fim", "tarefaHumana", "tarefaSistema", "gateway",
+                  "eventoRevisao", "eventoNotificacao", "subprocesso"}
+TIPOS_RESP = {"autorRevisao", "gestorArea", "area", "cargoArea", "nivelHierarquico",
+              "usuario", "campoUsuario"}
+ICONES = {"workflow", "gavel", "fileText", "folder", "building", "package", "wallet",
+          "users", "checkCircle", "barChart", "grid", "layers", "settings", "search",
+          "megaphone", "activity", "bell", "clock", "alertTriangle"}
+FILTROS = {"todos", "aguardandoVoce", "meus", "atrasados", "etapas", "situacao", "campo"}
+COLUNAS_BASE = {"codigo", "titulo", "etapa", "prazo", "situacao", "solicitante", "area", "criadoEm"}
+CAMEL = re.compile(r"^[a-z][A-Za-z0-9]*$")
+
+erros, avisos = [], []
+
+
+def erro(msg):
+    erros.append(msg)
+
+
+def aviso(msg):
+    avisos.append(msg)
+
+
+def carregar(caminho):
+    with open(caminho, encoding="utf-8") as f:
+        return json.load(f)
+
+
+def validar(p):
+    if p.get("formato") != "dgt-portal/pacote-processo@1":
+        erro('"formato" deve ser "dgt-portal/pacote-processo@1".')
+
+    proc = p.get("processo") or {}
+    so_ambiente = not p.get("processo") and not p.get("fluxo")
+    if so_ambiente:
+        aviso("Pacote só com ambiente (fluxo existente): processo, campos e fluxo não são conferidos aqui.")
+    elif not re.match(r"^[A-Z0-9][A-Z0-9.\-]{1,29}$", str(proc.get("codigo", ""))):
+        erro("processo.codigo: 2-30 caracteres em MAIUSCULAS (letras, numeros, '.', '-'), ex.: COM-SOL.")
+    if not so_ambiente and not str(proc.get("nome", "")).strip():
+        erro("processo.nome e obrigatorio.")
+    if not so_ambiente and not str(proc.get("area", "")).strip():
+        aviso("processo.area (sigla da area dona) nao informada.")
+
+    # ---------------- metadados ----------------
+    metas = {}
+    for i, m in enumerate(p.get("metadados") or []):
+        ch = m.get("chave", "")
+        onde = f"metadado {i + 1} ({ch or '?'})"
+        if not CAMEL.match(ch):
+            erro(f"{onde}: chave em camelCase sem acento, comecando por minuscula.")
+        if ch in metas:
+            erro(f"{onde}: chave repetida.")
+        if m.get("tipo") not in TIPOS_CAMPO:
+            erro(f"{onde}: tipo invalido '{m.get('tipo')}'.")
+        if not str(m.get("rotulo", "")).strip():
+            erro(f"{onde}: rotulo obrigatorio.")
+        if m.get("tipo") == "lista" and not m.get("opcoes"):
+            erro(f"{onde}: lista sem 'opcoes'.")
+        if m.get("tipo") == "tabela":
+            cols = m.get("colunas") or []
+            if not cols:
+                erro(f"{onde}: tabela sem 'colunas'.")
+            for c in cols:
+                if not CAMEL.match(c.get("chave", "")):
+                    erro(f"{onde}: coluna '{c.get('chave')}' fora do padrao camelCase.")
+                if c.get("tipo") not in TIPOS_COLUNA:
+                    erro(f"{onde}: coluna '{c.get('chave')}' com tipo invalido '{c.get('tipo')}'.")
+                if c.get("tipo") == "lista" and not c.get("opcoes"):
+                    erro(f"{onde}: coluna lista '{c.get('chave')}' sem opcoes.")
+        if m.get("tipo") == "avaliacao":
+            av = m.get("avaliacao") or {}
+            if not av.get("criterios"):
+                erro(f"{onde}: avaliacao sem criterios.")
+            if not any(f.get("minimo") == 0 for f in av.get("faixas") or []):
+                erro(f"{onde}: avaliacao precisa de uma faixa com minimo 0.")
+        if m.get("tipo") == "componente" and not m.get("componente"):
+            erro(f"{onde}: componente sem configuracao.")
+        metas[ch] = m
+
+    for ch, m in metas.items():
+        r = m.get("exibirQuando")
+        if r:
+            alvo = metas.get(r.get("campo"))
+            if not alvo:
+                erro(f"metadado {ch}: exibirQuando usa campo inexistente '{r.get('campo')}'.")
+            elif alvo["tipo"] not in TIPOS_CONDICAO - {"avaliacao"}:
+                erro(f"metadado {ch}: exibirQuando usa '{alvo['chave']}' ({alvo['tipo']}); use simNao, lista, texto, numero ou data.")
+            elif alvo["tipo"] == "lista" and r.get("valor") not in (alvo.get("opcoes") or []):
+                erro(f"metadado {ch}: exibirQuando.valor '{r.get('valor')}' nao e opcao de '{alvo['chave']}'.")
+            elif alvo["tipo"] == "simNao" and r.get("valor") not in ("sim", "nao"):
+                erro(f"metadado {ch}: exibirQuando.valor de Sim/Nao deve ser 'sim' ou 'nao'.")
+
+    # ---------------- fluxo ----------------
+    fluxo = p.get("fluxo")
+    amb = p.get("ambiente")
+    if not fluxo:
+        if amb and amb.get("fluxo"):
+            aviso("Pacote sem fluxo: o ambiente usara o fluxo existente "
+                  f"'{amb.get('fluxo')}'. A matriz nao pode ser conferida aqui.")
+            validar_ambiente(amb, {}, metas, [])
+            return None
+        erro("Pacote sem 'fluxo' (esta skill entrega o ambiente COMPLETO, com fluxo).")
+        return None
+
+    els = {}
+    for e in fluxo.get("elementos") or []:
+        i = e.get("id", "")
+        if not i or i in els:
+            erro(f"elemento com id vazio ou repetido: '{i}'.")
+        if e.get("tipo") not in TIPOS_ELEMENTO:
+            erro(f"elemento {i}: tipo invalido '{e.get('tipo')}'.")
+        els[i] = e
+    trans = fluxo.get("transicoes") or []
+    saidas = {i: [] for i in els}
+    for t in trans:
+        if t.get("de") not in els or t.get("para") not in els:
+            erro(f"transicao {t.get('de')} -> {t.get('para')}: id inexistente.")
+            continue
+        saidas[t["de"]].append(t)
+
+    inicios = [i for i, e in els.items() if e.get("tipo") == "inicio"]
+    fins = [i for i, e in els.items() if e.get("tipo") == "fim"]
+    if len(inicios) != 1:
+        erro("O fluxo precisa de exatamente um 'inicio'.")
+    if not fins:
+        erro("O fluxo precisa de ao menos um 'fim'.")
+
+    # ordem (BFS sem retornos) e alcance
+    ordem, vistos = [], set()
+    if inicios:
+        fila = deque([inicios[0]])
+        while fila:
+            atual = fila.popleft()
+            if atual in vistos:
+                continue
+            vistos.add(atual)
+            ordem.append(atual)
+            for t in saidas.get(atual, []):
+                if not t.get("excecao"):
+                    fila.append(t["para"])
+        # alcance incluindo retornos
+        alc, fila = set(), deque([inicios[0]])
+        while fila:
+            a = fila.popleft()
+            if a in alc:
+                continue
+            alc.add(a)
+            for t in saidas.get(a, []):
+                fila.append(t["para"])
+        for i in els:
+            if i not in alc:
+                erro(f"elemento {i}: nao e alcancavel a partir do inicio.")
+        for i in els:
+            if i not in vistos and i in alc:
+                ordem.append(i)
+
+    pos = {i: n for n, i in enumerate(ordem)}
+
+    for i, e in els.items():
+        tipo = e.get("tipo")
+        if tipo != "fim" and not saidas[i]:
+            erro(f"elemento {i}: sem ligacao de saida.")
+        if tipo in ("subprocesso", "eventoRevisao") or (tipo == "tarefaSistema" and e.get("acaoSistema") in ("executarScript", "assinaturaDigital")):
+            if len(saidas[i]) != 1:
+                erro(f"elemento {i} ({tipo}): deve ter exatamente uma saida (ponha uma decisao depois).")
+        if tipo == "tarefaSistema" and e.get("acaoSistema") not in ("executarScript", "assinaturaDigital"):
+            aviso(f"elemento {i}: acao '{e.get('acaoSistema')}' e de DOCUMENTO; no ambiente ela apenas segue adiante.")
+        if tipo == "eventoRevisao":
+            aviso(f"elemento {i}: evento de revisao e de DOCUMENTO; ignorado no ambiente.")
+        if tipo == "tarefaSistema" and e.get("acaoSistema") == "assinaturaDigital":
+            a = e.get("assinatura") or {}
+            if a.get("documento") != "anexosRegistro":
+                erro(f"elemento {i}: no ambiente a assinatura usa 'anexosRegistro' (ligue os anexos no ambiente).")
+            if not a.get("signatarios"):
+                erro(f"elemento {i}: assinatura sem signatarios.")
+        if tipo == "gateway":
+            if len(saidas[i]) < 2:
+                erro(f"decisao {i}: precisa de ao menos dois caminhos.")
+            padroes = [t for t in saidas[i] if t.get("padrao")]
+            if len(padroes) > 1:
+                erro(f"decisao {i}: mais de um caminho padrao.")
+            if not padroes:
+                aviso(f"decisao {i}: sem caminho 'padrao' (o que acontece se nenhuma condicao bater?).")
+            for t in saidas[i]:
+                if not t.get("padrao") and not t.get("quando"):
+                    erro(f"decisao {i} -> {t['para']}: caminho sem condicao e sem 'padrao'.")
+        if tipo == "tarefaHumana":
+            validar_etapa(i, e, saidas[i], els, metas)
+
+    # condicoes por campo: tipo valido e preenchido antes
+    for t in trans:
+        q = t.get("quando") or {}
+        if "campo" in q:
+            m = metas.get(q["campo"])
+            if not m:
+                erro(f"caminho {t['de']} -> {t['para']}: campo '{q['campo']}' inexistente.")
+                continue
+            if m["tipo"] not in TIPOS_CONDICAO:
+                erro(f"caminho {t['de']} -> {t['para']}: campo '{q['campo']}' ({m['tipo']}) nao pode ser condicao.")
+            if not preenchido_antes(q["campo"], t["de"], els, pos):
+                aviso(f"caminho {t['de']} -> {t['para']}: '{q['campo']}' nao e preenchido (editavel) em nenhuma atividade antes desta decisao.")
+        # etapa -> decisao com botao: so e problema se a decisao trata
+        # outros botoes da etapa (eles nunca chegariam a ela).
+        if "resultado" in q and els.get(t.get("para"), {}).get("tipo") == "gateway" and els.get(t.get("de"), {}).get("tipo") == "tarefaHumana":
+            tratados = {(x.get("quando") or {}).get("resultado") for x in saidas[t["para"]]}
+            outros = {a.get("resultado") for a in els[t["de"]].get("acoes") or []} - {q["resultado"]}
+            barrados = (tratados & outros) - {(x.get("quando") or {}).get("resultado") for x in saidas[t["de"]] if x is not t}
+            if barrados:
+                erro(f"ligacao {t['de']} -> {t['para']} (etapa -> decisao) so deixa passar '{q['resultado']}': "
+                     f"{', '.join(sorted(barrados))} nunca chega(m) a decisao. Tire o 'quando' dessa ligacao.")
+
+    # responsaveis campoUsuario preenchido antes
+    for i, e in els.items():
+        for r in e.get("responsaveis") or []:
+            if r.get("tipo") == "campoUsuario":
+                if r.get("campo") not in metas or metas[r["campo"]]["tipo"] != "usuario":
+                    erro(f"etapa {i}: responsavel campoUsuario usa '{r.get('campo')}', que nao e metadado do tipo usuario.")
+                elif not preenchido_antes(r["campo"], i, els, pos, incluir_proprio=False):
+                    aviso(f"etapa {i}: responsavel vem do campo '{r['campo']}', mas ele nao e preenchido numa atividade anterior (cai no autor).")
+
+    # completude dos metadados
+    preenchidos_por_sistema = campos_preenchidos_por_sistema(els)
+    for ch, m in metas.items():
+        usos = [(i, c) for i, e in els.items() if e.get("tipo") == "tarefaHumana"
+                for c in (e.get("campos") or []) if c.get("chave") == ch]
+        if not usos and ch not in preenchidos_por_sistema:
+            erro(f"metadado '{ch}' nao aparece em nenhuma atividade (inclua numa etapa ou remova).")
+        editavel = any(not c.get("somenteLeitura") for _, c in usos)
+        if usos and not editavel and ch not in preenchidos_por_sistema:
+            erro(f"metadado '{ch}' so aparece como Somente leitura: ninguem consegue preencher.")
+        if m.get("exibirQuando") and not preenchido_antes(m["exibirQuando"].get("campo"), None, els, pos):
+            aviso(f"metadado '{ch}': a condicao de exibicao depende de '{m['exibirQuando'].get('campo')}', que nao e preenchido em nenhuma atividade.")
+
+    validar_ambiente(amb, els, metas, ordem)
+    return ordem, els, metas
+
+
+def validar_etapa(i, e, saidas, els, metas):
+    if not e.get("responsaveis"):
+        erro(f"etapa {i}: sem responsaveis.")
+    for r in e.get("responsaveis") or []:
+        if r.get("tipo") not in TIPOS_RESP:
+            erro(f"etapa {i}: responsavel com tipo invalido '{r.get('tipo')}'.")
+        if r.get("tipo") == "usuario" and not r.get("email"):
+            erro(f"etapa {i}: responsavel 'usuario' sem e-mail.")
+        if r.get("tipo") in ("area",) and not r.get("area"):
+            erro(f"etapa {i}: responsavel 'area' sem sigla.")
+    acoes = e.get("acoes") or [{"chave": "concluir", "resultado": "concluido"}]
+    resultados = [a.get("resultado") for a in acoes]
+    if len(set(resultados)) != len(resultados):
+        erro(f"etapa {i}: dois botoes com o mesmo resultado.")
+    for a in acoes:
+        if not CAMEL.match(a.get("chave", "")):
+            erro(f"etapa {i}: botao '{a.get('chave')}' com chave fora do padrao.")
+    if len(acoes) > 1:
+        destinos_gateway = [t for t in saidas if els.get(t["para"], {}).get("tipo") == "gateway"]
+        if not destinos_gateway:
+            cobertos = {(t.get("quando") or {}).get("resultado") for t in saidas}
+            for r in resultados:
+                if r not in cobertos and not any(not t.get("quando") for t in saidas):
+                    erro(f"etapa {i}: o botao de resultado '{r}' nao leva a lugar nenhum.")
+    p = e.get("prazoDiasUteis")
+    if p is not None and not (0 <= p <= 365):
+        erro(f"etapa {i}: prazoDiasUteis entre 0 e 365.")
+    if p is None:
+        aviso(f"etapa {i}: sem prazo (prazoDiasUteis).")
+    vistos = set()
+    for c in e.get("campos") or []:
+        ch = c.get("chave")
+        if ch not in metas:
+            erro(f"etapa {i}: campo '{ch}' nao existe em metadados.")
+        if ch in vistos:
+            erro(f"etapa {i}: campo '{ch}' repetido.")
+        vistos.add(ch)
+        if c.get("obrigatorio") and c.get("somenteLeitura"):
+            erro(f"etapa {i}: campo '{ch}' nao pode ser obrigatorio e somente leitura ao mesmo tempo.")
+        if c.get("mostrarQuando") or c.get("obrigatorioQuando"):
+            aviso(f"etapa {i}: campo '{ch}' usa regra na etapa (formato antigo); prefira 'exibirQuando' no metadado.")
+        mc = c.get("modoColunas")
+        if mc:
+            meta = metas.get(ch, {})
+            cols = {x.get("chave") for x in meta.get("colunas") or []}
+            for col, modo in mc.items():
+                if col not in cols:
+                    erro(f"etapa {i}: modoColunas cita coluna inexistente '{col}' em '{ch}'.")
+                if modo not in ("oculta", "leitura"):
+                    erro(f"etapa {i}: modoColunas.{col} deve ser 'oculta' ou 'leitura'.")
+
+
+def campos_preenchidos_por_sistema(els):
+    s = set()
+    for e in els.values():
+        if e.get("tipo") == "tarefaSistema":
+            sc = e.get("script") or {}
+            s.update(sc.get("camposSaida") or [])
+            a = e.get("assinatura") or {}
+            for k in ("campoSituacao", "campoLink"):
+                if a.get(k):
+                    s.add(a[k])
+        if e.get("tipo") == "subprocesso":
+            sub = e.get("subprocesso") or {}
+            if sub.get("campoReferencias"):
+                s.add(sub["campoReferencias"])
+    return s
+
+
+def preenchido_antes(campo, elemento_id, els, pos, incluir_proprio=True):
+    limite = pos.get(elemento_id, 10 ** 6) if elemento_id else 10 ** 6
+    sistema = campos_preenchidos_por_sistema(els)
+    if campo in sistema:
+        return True
+    for i, e in els.items():
+        if e.get("tipo") != "tarefaHumana":
+            continue
+        p = pos.get(i, 10 ** 6)
+        if p < limite or (incluir_proprio and i == elemento_id):
+            for c in e.get("campos") or []:
+                if c.get("chave") == campo and not c.get("somenteLeitura"):
+                    return True
+    return False
+
+
+def validar_ambiente(amb, els, metas, ordem):
+    if not amb:
+        erro("Pacote sem 'ambiente' (esta skill entrega o ambiente completo, com o item no menu).")
+        return
+    for k in ("nome", "prefixoCodigo", "rotuloRegistro"):
+        if not str(amb.get(k, "")).strip():
+            erro(f"ambiente.{k} e obrigatorio.")
+    if amb.get("chave") and not re.match(r"^[a-z0-9]+(-[a-z0-9]+)*$", amb["chave"]):
+        erro("ambiente.chave: minusculas e hifen (ex.: nao-conformidades).")
+    if not re.match(r"^[A-Z0-9]{2,6}$", str(amb.get("prefixoCodigo", ""))):
+        erro("ambiente.prefixoCodigo: 2-6 letras/numeros maiusculos.")
+    if amb.get("icone") and amb["icone"] not in ICONES:
+        erro(f"ambiente.icone invalido '{amb['icone']}'.")
+    if not amb.get("liberadoParaTodos") and not amb.get("perfisPadrao"):
+        aviso("ambiente sem liberacao padrao: so aparece para quem for liberado em Usuarios e acessos.")
+    telas = amb.get("telas")
+    if not telas:
+        erro("ambiente.telas ausente (visoes, colunas e etapas fazem parte do ambiente completo).")
+        return
+    visoes = telas.get("visoes") or []
+    if not any((v.get("filtro") or {}).get("tipo") == "aguardandoVoce" for v in visoes):
+        erro("telas.visoes: inclua 'Aguardando voce' (filtro aguardandoVoce).")
+    humanas = {i for i, e in els.items() if e.get("tipo") == "tarefaHumana"}
+    for v in visoes:
+        f = v.get("filtro") or {}
+        if f.get("tipo") not in FILTROS:
+            erro(f"visao '{v.get('nome')}': filtro invalido '{f.get('tipo')}'.")
+        if f.get("tipo") == "etapas" and els:
+            for x in f.get("etapas") or []:
+                if x not in humanas:
+                    erro(f"visao '{v.get('nome')}': etapa '{x}' nao e atividade do fluxo.")
+        if f.get("tipo") == "campo":
+            m = metas.get(f.get("campo"))
+            if not m or m["tipo"] not in ("lista", "simNao", "avaliacao"):
+                erro(f"visao '{v.get('nome')}': filtro por campo exige campo lista/simNao/avaliacao.")
+    for c in telas.get("colunas") or []:
+        if c.startswith("campo:"):
+            if metas and c[6:] not in metas:
+                erro(f"telas.colunas: '{c}' nao existe em metadados.")
+        elif c not in COLUNAS_BASE:
+            erro(f"telas.colunas: coluna invalida '{c}'.")
+    if els:
+        ids = [x.get("id") for x in telas.get("etapas") or []]
+        for x in ids:
+            if x not in humanas:
+                erro(f"telas.etapas: '{x}' nao e atividade do fluxo.")
+        faltam = [i for i in ordem if i in humanas and i not in ids]
+        if faltam:
+            aviso(f"telas.etapas nao lista: {', '.join(faltam)} (ficam fora da barra de sequencia).")
+
+
+def matriz(ordem, els, metas):
+    etapas = [i for i in ordem if els[i].get("tipo") == "tarefaHumana"]
+    cab = "| Campo (tipo) | " + " | ".join(f"{n + 1}. {els[i].get('nome', i)}" for n, i in enumerate(etapas)) + " |"
+    linhas = [cab, "|" + "---|" * (len(etapas) + 1)]
+    sistema = campos_preenchidos_por_sistema(els)
+    for ch, m in metas.items():
+        cel = []
+        for i in etapas:
+            c = next((x for x in els[i].get("campos") or [] if x.get("chave") == ch), None)
+            if not c:
+                cel.append("—")
+            elif c.get("somenteLeitura"):
+                cel.append("L")
+            elif c.get("obrigatorio"):
+                cel.append("O")
+            else:
+                cel.append("E")
+        extra = []
+        if m.get("exibirQuando"):
+            extra.append(f"só se {m['exibirQuando']['campo']}={m['exibirQuando']['valor']}")
+        if ch in sistema:
+            extra.append("preenchido pelo sistema")
+        nome = f"{m.get('rotulo')} (`{ch}`, {m.get('tipo')})" + (f" — {'; '.join(extra)}" if extra else "")
+        linhas.append(f"| {nome} | " + " | ".join(cel) + " |")
+    linhas.append("")
+    linhas.append("Legenda: O = obrigatório · E = editável (opcional) · L = somente leitura · — = não exibir")
+    return "\n".join(linhas)
+
+
+def main():
+    if len(sys.argv) < 2:
+        print(__doc__)
+        sys.exit(2)
+    pacote = carregar(sys.argv[1])
+    r = validar(pacote)
+    if "--matriz" in sys.argv:
+        if r:
+            print(matriz(*r))
+        sys.exit(0)
+    print(f"ERROS ({len(erros)})")
+    for e in erros:
+        print(f"  ✕ {e}")
+    print(f"AVISOS ({len(avisos)})")
+    for a in avisos:
+        print(f"  ⚠ {a}")
+    if r:
+        print("\nMATRIZ CAMPO × ATIVIDADE\n")
+        print(matriz(*r))
+    sys.exit(1 if erros else 0)
+
+
+if __name__ == "__main__":
+    main()

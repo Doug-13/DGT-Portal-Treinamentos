@@ -1,0 +1,153 @@
+{
+  "formato": "dgt-portal/pacote-processo@1",
+  "processo": {
+    "codigo": "QUA-NC",
+    "nome": "Não conformidades",
+    "descricao": "Registro, análise, tratamento e verificação de eficácia de não conformidades.",
+    "area": "QUA"
+  },
+  "metadados": [
+    { "chave": "origemNc", "rotulo": "Origem", "tipo": "lista", "opcoes": ["Auditoria", "Cliente", "Processo interno"] },
+    { "chave": "descricaoNc", "rotulo": "Descrição da não conformidade", "tipo": "textoLongo", "ajuda": "O que aconteceu, onde e quando. Sem nomes de pessoas." },
+    { "chave": "grau", "rotulo": "Grau", "tipo": "lista", "opcoes": ["Leve", "Moderada", "Grave"] },
+    { "chave": "responsavelTratamento", "rotulo": "Responsável pelo tratamento", "tipo": "usuario" },
+    { "chave": "contencao", "rotulo": "Ação de contenção imediata", "tipo": "textoLongo", "exibirQuando": { "campo": "grau", "valor": "Grave" } },
+    { "chave": "causaRaiz", "rotulo": "Causa raiz", "tipo": "textoLongo" },
+    { "chave": "planoAcao", "rotulo": "Plano de ação", "tipo": "tabela", "colunas": [
+      { "chave": "acao", "rotulo": "Ação", "tipo": "texto", "obrigatoria": true },
+      { "chave": "prazo", "rotulo": "Prazo", "tipo": "data", "obrigatoria": true },
+      { "chave": "concluida", "rotulo": "Concluída?", "tipo": "simNao" }
+    ] },
+    { "chave": "eficaz", "rotulo": "A ação foi eficaz?", "tipo": "simNao" },
+    { "chave": "justificativaIneficaz", "rotulo": "Por que não foi eficaz?", "tipo": "textoLongo", "exibirQuando": { "campo": "eficaz", "valor": "nao" } }
+  ],
+  "fluxo": {
+    "elementos": [
+      { "id": "inicio", "tipo": "inicio", "nome": "Início" },
+      {
+        "id": "registrar", "tipo": "tarefaHumana", "nome": "Registrar NC",
+        "instrucoes": "Descreva a não conformidade e indique o responsável pelo tratamento.",
+        "prazoDiasUteis": 1,
+        "responsaveis": [{ "tipo": "autorRevisao" }],
+        "campos": [
+          { "chave": "origemNc", "obrigatorio": true },
+          { "chave": "descricaoNc", "obrigatorio": true },
+          { "chave": "grau", "obrigatorio": true },
+          { "chave": "responsavelTratamento", "obrigatorio": true }
+        ],
+        "acoes": [{ "chave": "enviar", "rotulo": "Enviar para análise", "resultado": "enviado", "principal": true }]
+      },
+      {
+        "id": "analisar", "tipo": "tarefaHumana", "nome": "Analisar causa e planejar",
+        "instrucoes": "Use 5 porquês/Ishikawa. Em NC grave, registre a contenção imediata.",
+        "prazoDiasUteis": 5,
+        "anexoArquivo": "opcional",
+        "responsaveis": [{ "tipo": "campoUsuario", "campo": "responsavelTratamento" }],
+        "campos": [
+          { "chave": "origemNc", "somenteLeitura": true },
+          { "chave": "descricaoNc", "somenteLeitura": true },
+          { "chave": "grau", "somenteLeitura": true },
+          { "chave": "contencao", "obrigatorio": true },
+          { "chave": "causaRaiz", "obrigatorio": true },
+          { "chave": "planoAcao", "obrigatorio": true, "modoColunas": { "concluida": "oculta" } }
+        ],
+        "acoes": [
+          { "chave": "enviarAprovacao", "rotulo": "Enviar para aprovação", "resultado": "enviado", "principal": true },
+          { "chave": "devolver", "rotulo": "Devolver ao registro", "resultado": "devolvido", "exigeComentario": true, "dispensaCampos": true }
+        ],
+        "notificacoes": [
+          {
+            "chave": "avisoResponsavel", "ativa": true, "momento": "aoChegar",
+            "incluirResponsaveisEtapa": true, "destinatarios": [], "canais": ["email"],
+            "assunto": "NC {registro} aguardando análise",
+            "mensagem": "Você é o responsável pelo tratamento da NC {registro}. Prazo: {prazo}. Acesse: {link}"
+          }
+        ]
+      },
+      {
+        "id": "aprovar", "tipo": "tarefaHumana", "nome": "Aprovar plano",
+        "instrucoes": "Confira causa raiz e plano de ação.",
+        "prazoDiasUteis": 2,
+        "responsaveis": [{ "tipo": "gestorArea" }],
+        "campos": [
+          { "chave": "descricaoNc", "somenteLeitura": true },
+          { "chave": "grau", "somenteLeitura": true },
+          { "chave": "contencao", "somenteLeitura": true },
+          { "chave": "causaRaiz", "somenteLeitura": true },
+          { "chave": "planoAcao", "somenteLeitura": true }
+        ],
+        "acoes": [
+          { "chave": "aprovar", "rotulo": "Aprovar", "resultado": "aprovado", "principal": true },
+          { "chave": "reprovar", "rotulo": "Reprovar", "resultado": "reprovado", "exigeComentario": true }
+        ]
+      },
+      {
+        "id": "executar", "tipo": "tarefaHumana", "nome": "Executar ações",
+        "instrucoes": "Marque cada ação como concluída e anexe as evidências.",
+        "prazoDiasUteis": 30,
+        "anexoArquivo": "obrigatorio",
+        "responsaveis": [{ "tipo": "campoUsuario", "campo": "responsavelTratamento" }],
+        "campos": [
+          { "chave": "descricaoNc", "somenteLeitura": true },
+          { "chave": "planoAcao", "obrigatorio": true, "modoColunas": { "acao": "leitura", "prazo": "leitura" } }
+        ],
+        "acoes": [{ "chave": "concluirAcoes", "rotulo": "Concluir ações", "resultado": "concluido", "principal": true }]
+      },
+      {
+        "id": "verificar", "tipo": "tarefaHumana", "nome": "Verificar eficácia",
+        "instrucoes": "Verifique se a NC voltou a ocorrer.",
+        "prazoDiasUteis": 10,
+        "responsaveis": [{ "tipo": "area", "area": "QUA" }],
+        "campos": [
+          { "chave": "descricaoNc", "somenteLeitura": true },
+          { "chave": "planoAcao", "somenteLeitura": true },
+          { "chave": "eficaz", "obrigatorio": true },
+          { "chave": "justificativaIneficaz", "obrigatorio": true }
+        ],
+        "acoes": [{ "chave": "registrarVerificacao", "rotulo": "Registrar verificação", "resultado": "verificado", "principal": true }]
+      },
+      { "id": "foiEficaz", "tipo": "gateway", "nome": "Foi eficaz?" },
+      { "id": "fim", "tipo": "fim", "nome": "NC encerrada" }
+    ],
+    "transicoes": [
+      { "de": "inicio", "para": "registrar" },
+      { "de": "registrar", "para": "analisar" },
+      { "de": "analisar", "para": "aprovar", "quando": { "resultado": "enviado" } },
+      { "de": "analisar", "para": "registrar", "quando": { "resultado": "devolvido" }, "excecao": true, "rotulo": "Devolvido" },
+      { "de": "aprovar", "para": "executar", "quando": { "resultado": "aprovado" } },
+      { "de": "aprovar", "para": "analisar", "quando": { "resultado": "reprovado" }, "excecao": true, "rotulo": "Reprovado" },
+      { "de": "executar", "para": "verificar" },
+      { "de": "verificar", "para": "foiEficaz" },
+      { "de": "foiEficaz", "para": "analisar", "quando": { "campo": "eficaz", "valor": "nao" }, "excecao": true, "rotulo": "Não eficaz" },
+      { "de": "foiEficaz", "para": "fim", "padrao": true, "rotulo": "Eficaz" }
+    ]
+  },
+  "ambiente": {
+    "nome": "Não Conformidades",
+    "chave": "nao-conformidades",
+    "icone": "alertTriangle",
+    "prefixoCodigo": "NC",
+    "rotuloRegistro": "Não conformidade",
+    "subtitulo": "Do registro à verificação de eficácia.",
+    "liberadoParaTodos": true,
+    "perfisPadrao": [],
+    "telas": {
+      "visoes": [
+        { "nome": "Aguardando você", "icone": "bell", "cor": "#B45309", "filtro": { "tipo": "aguardandoVoce" } },
+        { "nome": "Graves", "icone": "alertTriangle", "cor": "#B42318", "filtro": { "tipo": "campo", "campo": "grau", "valores": ["Grave"] } },
+        { "nome": "Em tratamento", "icone": "activity", "cor": "#6B4FBB", "filtro": { "tipo": "etapas", "etapas": ["analisar", "aprovar", "executar"] } },
+        { "nome": "Atrasadas", "icone": "clock", "cor": "#B42318", "filtro": { "tipo": "atrasados" } },
+        { "nome": "Encerradas", "icone": "checkCircle", "cor": "#107C10", "filtro": { "tipo": "situacao", "situacoes": ["concluido"] } }
+      ],
+      "colunas": ["codigo", "titulo", "campo:grau", "campo:origemNc", "etapa", "prazo", "situacao"],
+      "etapas": [
+        { "id": "registrar", "rotulo": "Registro" },
+        { "id": "analisar", "rotulo": "Análise" },
+        { "id": "aprovar", "rotulo": "Aprovação" },
+        { "id": "executar", "rotulo": "Execução" },
+        { "id": "verificar", "rotulo": "Eficácia" }
+      ],
+      "lista": { "todosVeemTodos": false }
+    }
+  }
+}

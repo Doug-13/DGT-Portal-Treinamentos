@@ -12,6 +12,12 @@ começando por "- Novo:", "- Melhoria:" ou "- Correção:". No próximo
 - Melhoria: entrada "avancar" acha o registro também pelo id (`registroPortal`) ou pelo código (`codigoPortal`) do registro no portal; a etapa e o botão podem ser informados pelo nome e pelo texto que aparecem no editor do fluxo.
 - Melhoria: o script do fluxo recebe o id do registro (`entrada.registro.id`), para enviar a sistemas de fora e receber o retorno.
 - Correção: tarefa Script e componente HTML davam "tempo limite" no SharePoint Online: a política de scripts (CSP) bloqueava o script do quadro isolado. O portal agora coloca o nonce da página nas tags <script> do quadro.
+
+## [1.4.41] - 2026-12-11
+
+- Novo: Ambientes — valores dos campos no banco para filtros e relatórios. A cada ação do fluxo, os valores do registro são gravados também na tabela dgt_ambientevalor, num lote único (tudo ou nada): uma linha por campo simples (valor em texto, número, data, usuário ou área) e uma por célula dos campos de tabela (com Linha e Coluna). O valor original continua no registro. Na Configuração do ambiente aparece o resumo dos campos gravados e o botão "Reindexar registros" (Administrador do Sistema). Nova fonte de dashboard "Ambientes — valores dos campos" e uso direto no Power BI. Rodar de novo criar-tabelas-ambientes.ps1.
+- Correção: importação do pacote JSON passa a manter a "largura" dos campos (antes era descartada).
+- Novo: skill criador-ambiente-dgt (docs/skill-criador-ambiente-dgt) — entrevista guiada em 7 fases e gera o pacote JSON de um ambiente completo (metadados, fluxo, matriz campo × atividade, regras de exibição, telas) só depois da confirmação; validador scripts/validar_pacote.py e exemplo docs/exemplos/pacote-nao-conformidades.json (testado no build).
 - Novo: tarefa Script chama integrações com DGT.integracao('NOME', dados). Na tarefa, a seção "Integrações liberadas" lista as integrações cadastradas; o script monta os dados e o servidor (Custom API dgt_ChamarIntegracao) faz a chamada com o endereço e o segredo da integração, confere que a tarefa do fluxo libera a integração e devolve { ok, status, dados, texto, mensagem } ao script. Sem regras de autenticação, o segredo vai no cabeçalho x-webhook-token (webhooks da MAAX). No teste do editor nada é enviado. Instalar com instalar-chamar-integracao.ps1.
 - Correção: a importação do pacote JSON passa a manter a ação nativa "Criar oportunidade no CIGAM" (antes só mantinha "Lançar B.O.M. no CIGAM").
 - Correção: Implantações › Painel da carteira › Fluxo de caixa — o recebimento passa a seguir a regra do Financeiro: NF de implantação emitida no mês de faturamento com vencimento no último dia desse mês, ou seja, o valor entra no próprio mês de faturamento (antes: 1º dia útil do mês seguinte). Ex.: competência jan/27 → faturamento fev/27 → vencimento 28/02/27 → fev/27.
@@ -46,7 +52,6 @@ começando por "- Novo:", "- Melhoria:" ou "- Correção:". No próximo
 - Melhoria: ajustes e correções internas.
 
 ## [1.4.37] - 2026-12-08
-
 
 - Novo: Integrações › entrada do tipo "avançar" — um sistema de fora conclui a etapa de espera ("Aguardando …") de um registro que já existe, achado por um campo (ex.: idOportunidadeCrm), gravando os dados recebidos; o servidor confere o recebimento antes de aceitar. Novo marcador {pastaAnexos} nas saídas (link da pasta de anexos do registro). Usado pela Proposta Técnica: o CRM avança as esperas "Aguardando CRM" ao enviar a DEIP e ao concluir a Apresentação de Soluções.
 

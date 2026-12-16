@@ -12,6 +12,8 @@ import {
 
 import { IResumoValoresBom } from '../../services/hh/valoresProjeto';
 
+import { IComplementosHH } from '../../services/hh/complementosHH';
+
 import { ILinhaBom, solucoesDoPonto } from './pdfBom';
 
 // ============================================================
@@ -166,3 +168,228 @@ export const gerarJsonBom = (e: IEntradaJsonBom): Record<string, unknown> => {
 
 export const nomeArquivoJsonBom = (bom: IBomRegistro): string =>
   `BOM ${bom.numero.replace(/^BOM\s*/i, '')} ${bom.revisao}.json`;
+
+// ============================================================
+// JSON NO MODELO DA API DO CIGAM (webhook MAAX)
+//
+// Regras definidas pela área (11/12/2026):
+//   Conta controle: sempre 76 · Faturar: sempre "N" · Conta gerencial: 505
+//   Tabela de preço (tipo de projeto da demanda):
+//     Aquisição → 010 · Locação 12 → 012 · Locação 24 → 024
+//     Locação 36, 48 e 60 → 036 (o prazo vai em vigencia_meses)
+//   Tipo de operação:
+//     Implantação, suprimentos, desenvolvimento (e materiais):
+//       aquisição → 5102A · locação no RS → A5933 · fora do RS → 6933L
+//     Manutenção:
+//       aquisição ou locação no RS → 5933A · fora do RS → 6933F
+// Campos ainda sem fonte saem como null.
+// ============================================================
+
+export const CONTA_CONTROLE_CIGAM = 76;
+export const FATURAR_CIGAM = 'N';
+export const CONTA_GERENCIAL_CIGAM = 505;
+
+export interface ITipoProjetoCigam {
+  locacao: boolean;
+  meses?: number;          // vigência da locação
+  tabelaPreco?: string;    // 010, 012, 024 ou 036
+}
+
+export const tipoProjetoCigam = (tipoProjeto: string | undefined): ITipoProjetoCigam | undefined => {
+  const t = (tipoProjeto || '').toLowerCase();
+  if (t.indexOf('aquisi') >= 0) {
+    return { locacao: false, tabelaPreco: '010' };
+  }
+  const m = /loca[cç][aã]o\D*(\d+)/i.exec(tipoProjeto || '');
+  if (!m) {
+    return undefined;
+  }
+  const meses = Number(m[1]);
+  const tabelaPreco = meses === 12 ? '012' : meses === 24 ? '024' : meses >= 36 ? '036' : undefined;
+  return { locacao: true, meses, tabelaPreco };
+};
+
+export type NaturezaHoras = 'implantacao' | 'manutencao';
+
+export const tipoOperacaoCigam = (
+  tipo: ITipoProjetoCigam | undefined,
+  uf: string | undefined,
+  natureza: NaturezaHoras
+): string | null => {
+  if (!tipo) {
+    return null;
+  }
+  const noRs = (uf || '').trim().toUpperCase() === 'RS';
+  if (natureza === 'manutencao') {
+    return !tipo.locacao || noRs ? '5933A' : '6933F';
+  }
+  if (!tipo.locacao) {
+    return '5102A';
+  }
+  return noRs ? 'A5933' : '6933L';
+};
+
+export interface IEntradaJsonCigam {
+  bom: IBomRegistro;
+  demanda: IDemandaBom;
+  linhas: ILinhaBom[];
+  // Dados do último lançamento, quando houver (representante etc.).
+  representante?: string;
+  unidadeNegocio?: string;
+  controle?: string;
+  // Totais do projeto (Implantação, Supply, Integração, Manutenção).
+  horas?: IHorasPapelCigam[];
+}
+
+// Papel no CIGAM de cada composição dos Totais do projeto.
+export const PAPEIS_CIGAM: Record<ChavePapelCigam, number> = { implantacao: 3, supply: 11, manutencao: 18, integracao: 36 };
+
+// ------------------------------------------------------------
+// HORAS DOS PAPÉIS (só a quantidade de horas vai ao CIGAM)
+//
+// Cálculo sugerido = valor do Totais do projeto ÷ valor-hora,
+// arredondado para 1 casa. O usuário pode alterar o valor-hora ou
+// digitar as horas (manual). Integração usa as horas informadas no
+// Cálculo de HH. Valores-hora padrão = premissas do Cálculo de HH
+// (Analista de Projetos R$ 90/h e Suprimentos R$ 50/h).
+// ------------------------------------------------------------
+
+export type ChavePapelCigam = 'implantacao' | 'supply' | 'integracao' | 'manutencao';
+
+export interface IHorasPapelCigam {
+  chave: ChavePapelCigam;
+  papel: number;
+  nome: string;
+  valor: number;           // R$ do Totais do projeto
+  valorHora: number;       // R$/h usado no cálculo
+  horasCalculadas: number;
+  horasManuais?: number;   // preenchido = substitui o cálculo
+  natureza: NaturezaHoras;
+}
+
+export const VALOR_HORA_PADRAO: Record<ChavePapelCigam, number> = {
+  implantacao: 90,
+  supply: 50,
+  integracao: 350,
+  manutencao: 90
+};
+
+const umaCasa = (v: number): number => Math.round((Number(v) || 0) * 10) / 10;
+
+export const horasDoPapel = (h: IHorasPapelCigam): number =>
+  h.horasManuais !== undefined && h.horasManuais !== null && !isNaN(h.horasManuais)
+    ? umaCasa(h.horasManuais)
+    : h.horasCalculadas;
+
+export const calcularHorasCigam = (
+  r: IResumoValoresBom | undefined,
+  complementos: IComplementosHH | undefined,
+  anteriores?: IHorasPapelCigam[]
+): IHorasPapelCigam[] => {
+  if (!r) {
+    return [];
+  }
+  const area = (trecho: string): number =>
+    (r.areas || []).filter(a => (a.nome || a.chave || '').toLowerCase().indexOf(trecho) >= 0)
+      .reduce((t, a) => t + (a.valor || 0), 0);
+  const integ = complementos && complementos.integracao && complementos.integracao.tem ? complementos.integracao : undefined;
+  const base: { chave: ChavePapelCigam; nome: string; valor: number; natureza: NaturezaHoras; horasFixas?: number; valorHoraFixo?: number }[] = [
+    { chave: 'implantacao', nome: 'Implantação', valor: area('implant'), natureza: 'implantacao' },
+    { chave: 'supply', nome: 'Supply', valor: area('supply'), natureza: 'implantacao' },
+    { chave: 'integracao', nome: 'Integração', valor: r.integracao || 0, natureza: 'implantacao',
+      horasFixas: integ ? Number(integ.horas) || 0 : undefined, valorHoraFixo: integ ? Number(integ.valorHora) || undefined : undefined },
+    { chave: 'manutencao', nome: 'Manutenção', valor: r.manutencao || 0, natureza: 'manutencao' }
+  ];
+  return base.filter(b => b.valor > 0).map(b => {
+    const ant = (anteriores || []).filter(a => a.chave === b.chave)[0];
+    const valorHora = ant && ant.valorHora > 0 ? ant.valorHora : (b.valorHoraFixo || VALOR_HORA_PADRAO[b.chave]);
+    const horasCalculadas = b.horasFixas !== undefined && !(ant && ant.valorHora !== (b.valorHoraFixo || 0))
+      ? b.horasFixas
+      : umaCasa(valorHora > 0 ? b.valor / valorHora : 0);
+    return {
+      chave: b.chave,
+      papel: PAPEIS_CIGAM[b.chave],
+      nome: b.nome,
+      valor: Math.round(b.valor * 100) / 100,
+      valorHora,
+      horasCalculadas,
+      horasManuais: ant ? ant.horasManuais : undefined,
+      natureza: b.natureza
+    };
+  });
+};
+
+const papeisDoProjeto = (
+  horas: IHorasPapelCigam[] | undefined,
+  tipo: ITipoProjetoCigam | undefined,
+  uf: string | undefined
+): Record<string, unknown>[] =>
+  (horas || []).map(h => ({
+    papel: h.papel,
+    quantidade: horasDoPapel(h),
+    contaControle: CONTA_CONTROLE_CIGAM,
+    tipoOperacao: tipoOperacaoCigam(tipo, uf, h.natureza),
+    unidadeMedida: 'HR'
+  }));
+
+const dataIso = (v: string | undefined): string | null => {
+  const t = (v || '').trim();
+  return /^\d{4}-\d{2}-\d{2}/.test(t) ? t.substring(0, 10) : null;
+};
+
+export const gerarJsonCigam = (e: IEntradaJsonCigam): Record<string, unknown> => {
+  const numero = e.bom.numero.replace(/^BOM\s*/i, '');
+  const titulo = [e.demanda.cliente || e.demanda.nome, e.demanda.tipoProjeto]
+    .map(t => (t || '').trim()).filter(Boolean).join(' - ').toUpperCase();
+  const tipo = tipoProjetoCigam(e.demanda.tipoProjeto);
+  const operacaoMaterial = tipoOperacaoCigam(tipo, e.demanda.uf, 'implantacao');
+
+  // Agrupa os materiais por categoria do B.O.M., somando o mesmo código.
+  const grupos: { descricao: string; materiais: Record<string, unknown>[] }[] = [];
+  e.linhas.forEach(l => {
+    const descricao = (l.categoria || 'OUTROS').toUpperCase();
+    let grupo = grupos.filter(g => g.descricao === descricao)[0];
+    if (!grupo) {
+      grupo = { descricao, materiais: [] };
+      grupos.push(grupo);
+    }
+    const codigo = l.pendente ? null : texto(l.codigo);
+    const existente = codigo ? grupo.materiais.filter(m => m.material === codigo)[0] : undefined;
+    if (existente) {
+      existente.quantidade = Number(existente.quantidade) + l.quantidade;
+      return;
+    }
+    grupo.materiais.push({
+      material: codigo,
+      quantidade: l.quantidade,
+      contaControle: CONTA_CONTROLE_CIGAM,
+      tipoOperacao: operacaoMaterial,
+      faturar: FATURAR_CIGAM
+    });
+  });
+
+  return {
+    bom: `BOM-${numero}`,
+    revisao: e.bom.revisao,
+    titulo: titulo || null,
+    unidade_negocio: e.unidadeNegocio || '001',
+    cliente_cigam: texto(e.demanda.codigoCigam),
+    representante: texto(e.representante),
+    controle: e.controle || 'NA',
+    previsao_venda: dataIso(e.demanda.prazoEntrega),
+    condicao_pagamento: null,
+    tabela_preco: tipo && tipo.tabelaPreco ? tipo.tabelaPreco : null,
+    modalidade: tipo && tipo.locacao ? 'L' : null,
+    vigencia_meses: tipo && tipo.meses ? tipo.meses : null,
+    validade_dias: null,
+    conta_gerencial: CONTA_GERENCIAL_CIGAM,
+    previsao_inicio: null,
+    linhas: [
+      { descricao: 'HH', papeis: papeisDoProjeto(e.horas, tipo, e.demanda.uf) },
+      ...grupos
+    ]
+  };
+};
+
+export const nomeArquivoJsonCigam = (bom: IBomRegistro): string =>
+  `BOM ${bom.numero.replace(/^BOM\s*/i, '')} ${bom.revisao} CIGAM.json`;

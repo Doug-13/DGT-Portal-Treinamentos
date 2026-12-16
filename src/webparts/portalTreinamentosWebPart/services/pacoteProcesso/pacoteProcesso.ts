@@ -14,6 +14,7 @@ import {
   IFluxoMetadado,
   IFluxoResponsavel,
   IFluxoTransicao,
+  LarguraCampo,
   StatusDocumentoEtapa,
   TipoCampoFluxo,
   TipoColunaTabela,
@@ -70,6 +71,10 @@ import {
   layoutPadrao,
   normalizarLayout
 } from '../ambientes/layoutAmbiente';
+
+import {
+  LARGURAS_CAMPO
+} from '../fluxo/larguraCampo';
 
 // ============================================================
 // PACOTE DE PROCESSO (JSON) — formato "dgt-portal/pacote-processo@1"
@@ -530,6 +535,7 @@ export const interpretarPacote = (
       exibirQuando: meta.exibirQuando && meta.exibirQuando.campo
         ? { campo: texto(meta.exibirQuando.campo), valor: texto(meta.exibirQuando.valor) }
         : undefined,
+      largura: LARGURAS_CAMPO.indexOf(meta.largura as LarguraCampo) > 0 ? meta.largura : undefined,
       ajuda: texto(meta.ajuda) || undefined
     });
   });
