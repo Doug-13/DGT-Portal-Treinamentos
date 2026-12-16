@@ -8,6 +8,11 @@ começando por "- Novo:", "- Melhoria:" ou "- Correção:". No próximo
 
 ## [Não publicado]
 
+- Novo: fluxo genérico "Retorno de integrações" (Power Automate, gatilho HTTP) para sistemas de fora devolverem resultados ao portal (ex.: o número da oportunidade criada pela automação da MAAX); grava em Recebimentos de integração e a regra de entrada "avancar" de cada integração decide o que fazer. Criador do fluxo: integracao-crm/power-automate/criar-fluxo-retorno-integracoes.ps1.
+- Melhoria: entrada "avancar" acha o registro também pelo id (`registroPortal`) ou pelo código (`codigoPortal`) do registro no portal; a etapa e o botão podem ser informados pelo nome e pelo texto que aparecem no editor do fluxo.
+- Melhoria: o script do fluxo recebe o id do registro (`entrada.registro.id`), para enviar a sistemas de fora e receber o retorno.
+- Correção: tarefa Script e componente HTML davam "tempo limite" no SharePoint Online: a política de scripts (CSP) bloqueava o script do quadro isolado. O portal agora coloca o nonce da página nas tags <script> do quadro.
+
 ## [1.4.41] - 2026-12-11
 
 - Novo: Ambientes — valores dos campos no banco para filtros e relatórios. A cada ação do fluxo, os valores do registro são gravados também na tabela dgt_ambientevalor, num lote único (tudo ou nada): uma linha por campo simples (valor em texto, número, data, usuário ou área) e uma por célula dos campos de tabela (com Linha e Coluna). O valor original continua no registro. Na Configuração do ambiente aparece o resumo dos campos gravados e o botão "Reindexar registros" (Administrador do Sistema). Nova fonte de dashboard "Ambientes — valores dos campos" e uso direto no Power BI. Rodar de novo criar-tabelas-ambientes.ps1.

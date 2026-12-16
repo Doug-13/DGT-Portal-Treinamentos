@@ -48,8 +48,10 @@ return { valores: { logradouro: r.dados.logradouro, cepEncontrado: 'sim' }, mens
 **Testar script** (no editor) roda de verdade com valores de exemplo em JSON, mostra os campos que
 seriam preenchidos, o log e se bloquearia — sem gravar nada.
 
-> Como o componente HTML, o script depende de a política de scripts do SharePoint (CSP) permitir o
-> quadro isolado. Teste o exemplo de CEP com **Testar script** no seu ambiente.
+> **Política de scripts do SharePoint (CSP).** O SharePoint bloqueia script embutido sem o *nonce*
+> da página, e o quadro isolado herda essa política. O portal lê o nonce da página e o coloca nas tags
+> do quadro (`utils/nonceCsp.ts`). Sem isso, o console mostra *"Executing inline script violates ...
+> script-src"* e o teste só dá **tempo limite**.
 
 ## Chamar uma integração (`DGT.integracao`)
 

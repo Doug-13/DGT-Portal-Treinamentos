@@ -1,4 +1,8 @@
 import {
+  atributoNonce
+} from '../../utils/nonceCsp';
+
+import {
   IFonteDadosComponente
 } from './valorComponente';
 
@@ -287,20 +291,24 @@ export const filtrarSaidaScript = (
 // Documento isolado (iframe sandbox) que roda o script
 // ------------------------------------------------------------
 
-export const montarDocumentoScript = (codigo: string): string => {
+// nonce: o da política de scripts do SharePoint (utils/nonceCsp.ts).
+// Sem ele, o SharePoint bloqueia os scripts do quadro e o portal só vê
+// o tempo limite.
+export const montarDocumentoScript = (codigo: string, nonce: string = ''): string => {
+  const atributo = atributoNonce(nonce);
   // "</script" no código do usuário fecharia a tag.
   const seguro = (codigo || '').replace(/<\/script/gi, '<\\/script');
   // Erro de SINTAXE no script impede o bloco inteiro de rodar: sem este
   // aviso o portal só veria o tempo limite. window.onerror (num bloco
   // separado) devolve a mensagem e a linha do script do usuário.
-  const avisoErro = `<script>
+  const avisoErro = `<script${atributo}>
 window.onerror = function (msg, src, linha) {
   var l = Number(linha || 0) - __DESLOCAMENTO__;
   parent.postMessage({ canal: 'dgt-script', tipo: 'fim', resultado: { erro: 'Erro no script' + (l > 0 ? ' (linha ' + l + ')' : '') + ': ' + String(msg) } }, '*');
   return true;
 };
 </script>`;
-  const documento = `<!DOCTYPE html><html><head><meta charset="utf-8"></head><body>${avisoErro}<script>
+  const documento = `<!DOCTYPE html><html><head><meta charset="utf-8"></head><body>${avisoErro}<script${atributo}>
 (function () {
   var pendentes = {}, sequencia = 0;
   function enviar(m) { m.canal = 'dgt-script'; parent.postMessage(m, '*'); }

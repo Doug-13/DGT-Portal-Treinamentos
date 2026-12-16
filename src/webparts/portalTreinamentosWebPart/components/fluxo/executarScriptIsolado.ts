@@ -1,4 +1,8 @@
 import {
+  lerNonceDaPagina
+} from '../../utils/nonceCsp';
+
+import {
   DataverseService
 } from '../../services/DataverseService';
 
@@ -100,7 +104,8 @@ export const executarScriptIsolado = (
     quadro.setAttribute('sandbox', 'allow-scripts');
     quadro.setAttribute('aria-hidden', 'true');
     quadro.style.cssText = 'position:absolute;width:0;height:0;border:0;visibility:hidden;';
-    quadro.srcdoc = montarDocumentoScript(config.codigo);
+    // Com o nonce da página: o SharePoint bloqueia script embutido sem ele.
+    quadro.srcdoc = montarDocumentoScript(config.codigo, lerNonceDaPagina());
 
     let terminado = false;
     let relogio = 0;
