@@ -53,7 +53,15 @@ if (negativos.length > 0) {
   return { erro: `Adesão acima do saldo: ${negativos.join('; ')}.` };
 }
 if (alterados === 0) {
-  return { erro: 'Nenhum item com Quantidade Aderida. Informe a quantidade aderida em pelo menos um item.' };
+  // Ajuda a achar a chave certa: lista as colunas que vieram na tabela.
+  const chaves = [];
+  itens.forEach(l => Object.keys(l).forEach(c => { if (chaves.indexOf(c) < 0) { chaves.push(c); } }));
+  const semColuna = !itens.some(l => !vazio(l[QTD_ADERIDA]));
+  return {
+    erro: semColuna
+      ? `Nenhum item com "${QTD_ADERIDA}". Colunas encontradas na tabela: ${chaves.join(', ')}. Ajuste as chaves no topo do script (veja "chave:" em Metadados › Colunas da tabela).`
+      : 'Nenhum item com Quantidade Aderida. Informe a quantidade aderida em pelo menos um item.'
+  };
 }
 
 return {

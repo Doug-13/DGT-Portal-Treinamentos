@@ -295,13 +295,14 @@ const EditorColunas: React.FC<{
           (coluna, indice) => (
             <div
               key={`coluna-${indice}`}
-              style={{ display: 'grid', gridTemplateColumns: '64px 1.4fr 1fr 1.4fr 110px 70px 32px', gap: '6px', alignItems: 'center' }}
+              style={{ display: 'grid', gridTemplateColumns: '64px 1.4fr 1fr 1.4fr 110px 70px 32px', gap: '6px', alignItems: 'start' }}
             >
               <div style={{ display: 'flex', gap: '4px' }}>
                 {botaoSeta('↑', `Subir a coluna ${coluna.rotulo}`, !editavel || indice === 0, () => onAlterar(mover(colunas, indice, indice - 1)))}
                 {botaoSeta('↓', `Descer a coluna ${coluna.rotulo}`, !editavel || indice === colunas.length - 1, () => onAlterar(mover(colunas, indice, indice + 1)))}
               </div>
 
+              <div>
               <input
                 type="text"
                 aria-label={`Nome da coluna ${indice + 1} de ${rotuloTabela}`}
@@ -322,8 +323,12 @@ const EditorColunas: React.FC<{
                       }
                   );
                 }}
-                style={{ ...estiloEntradaPainel, minHeight: '32px' }}
+                style={{ ...estiloEntradaPainel, minHeight: '32px', width: '100%', boxSizing: 'border-box' }}
               />
+              <span style={{ display: 'block', fontSize: '11px', color: '#5B6576', marginTop: '2px' }} title="Identificador usado em scripts, integrações e no pacote JSON">
+                chave: {coluna.chave}
+              </span>
+              </div>
 
               <select
                 aria-label={`Tipo da coluna ${coluna.rotulo}`}
