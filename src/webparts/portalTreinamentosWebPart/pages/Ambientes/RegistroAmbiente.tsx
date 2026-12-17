@@ -1,6 +1,12 @@
 import * as React from 'react';
 
 import {
+  controlaRevisao,
+  revisaoDoRegistro
+} from '../../services/ambientes/layoutAmbiente';
+
+
+import {
   IAmbiente,
   IAmbienteRegistro,
   SituacaoRegistroAmbiente
@@ -292,6 +298,8 @@ const RegistroAmbiente: React.FC<IRegistroAmbienteProps> = (props) => {
       : etapasDoFluxo(definicao).map(elemento => ({ elemento, rotulo: elemento.nome }));
   }, [definicao, layout]);
 
+  // Ambiente com revisão: Rev.00A, Rev.00, Rev.01A...
+  const revisaoAtual = controlaRevisao(ambiente.layoutJson) ? revisaoDoRegistro(registro, instancia && instancia.revisao) : '';
   const atualId = instancia && instancia.status !== 'concluido' ? instancia.elementoAtualId : '';
   const [selecionada, setSelecionada] = React.useState<string>('');
 
@@ -515,6 +523,7 @@ const RegistroAmbiente: React.FC<IRegistroAmbienteProps> = (props) => {
           <span style={{ padding: '5px 10px', borderRadius: '8px', background: '#EEF4FA', color: ESCURO.texto, fontSize: '12.5px', fontWeight: 700 }}>
             {registro.codigo}
           </span>
+          {revisaoAtual && <span style={{ padding: '2px 8px', borderRadius: '6px', background: '#FFF4E5', color: '#8A4B00', fontSize: '12.5px', fontWeight: 700 }}>{revisaoAtual}</span>}
           <strong style={{ fontSize: '16px', color: ESCURO.texto, flex: 1, minWidth: '200px' }}>{registro.titulo}</strong>
           <Selo texto={situacao.texto} cor={situacao.cor} fundo={situacao.fundo} />
           {mostrarSequencia && etapas.length > 0 && (
@@ -700,6 +709,7 @@ const RegistroAmbiente: React.FC<IRegistroAmbienteProps> = (props) => {
                   <div style={{ fontSize: '16px', fontWeight: 800, color: ESCURO.texto, lineHeight: '21px', wordBreak: 'break-word' }}>{registro.titulo}</div>
                   <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '6px', marginTop: '8px' }}>
                     <span style={{ padding: '2px 8px', borderRadius: '6px', background: '#EEF4FA', color: ESCURO.texto, fontSize: '12px', fontWeight: 700 }}>{registro.codigo}</span>
+                    {revisaoAtual && <span style={{ padding: '2px 8px', borderRadius: '6px', background: '#FFF4E5', color: '#8A4B00', fontSize: '12px', fontWeight: 700 }}>{revisaoAtual}</span>}
                     <Selo texto={situacao.texto} cor={situacao.cor} fundo={situacao.fundo} />
                   </div>
                 </div>

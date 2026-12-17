@@ -297,7 +297,9 @@ Se alguma falhar, o pacote ainda pode ser importado como **rascunho**; o portal 
 
 Cria um item no menu, ligado a este fluxo, com telas configuradas.
 **Use ambiente para solicitações/pedidos (não são documentos).** Fluxos com
-`subprocesso`, publicação ou revisão são de **documentos**: deixe sem `ambiente`.
+`subprocesso` ou publicação são de **documentos**: deixe sem `ambiente`.
+Exceção: `eventoRevisao` vale no ambiente quando `telas.revisao.ativa` é
+`true` (veja "Registros com revisão" abaixo).
 
 ```json
 {
@@ -332,6 +334,19 @@ Cria um item no menu, ligado a este fluxo, com telas configuradas.
 
 Sem `telas`, as telas são geradas do fluxo. O ambiente ainda precisa ser **liberado
 em Usuários e acessos** (ou use `liberadoParaTodos` / `perfisPadrao`).
+
+### Registros com revisão (`telas.revisao`)
+
+```json
+"telas": { "revisao": { "ativa": true }, "colunas": ["codigo", "revisao", "titulo"] }
+```
+
+O registro nasce **Rev.00A**. Cada `eventoRevisao` do fluxo muda o número
+pelo `tipoRevisao`: `subrevisao` (00A → 00B), `revisao` (00B → 00, ou
+00 → 01A), `novaRevisao` (→ 01A) e `fechar` (00B → 00). Para "reiniciar com
+revisão", desenhe o caminho de volta passando por um `novaRevisao` e feche
+com `fechar` ao concluir. A coluna `revisao` mostra a revisão na lista.
+Sem `telas.revisao`, os eventos de revisão são ignorados no ambiente.
 
 ### Apresentação catálogo (`telas.apresentacao: "catalogo"`)
 

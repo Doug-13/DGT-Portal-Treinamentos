@@ -3,6 +3,15 @@ import {
 } from '../DataverseService';
 
 import {
+  CHAVE_REVISAO_REGISTRO
+} from './esquemaAmbientes';
+
+import {
+  controlaRevisao,
+  layoutComRevisao
+} from './layoutAmbiente';
+
+import {
   IContextoAcesso
 } from '../AutorizacaoService';
 
@@ -575,7 +584,11 @@ export class AmbienteService {
       const corpo: Record<string, unknown> = {
         ...this.corpoAmbiente(dados),
         [AMBIENTE.chave]: dados.chave.trim(),
-        [AMBIENTE.ativo]: true
+        [AMBIENTE.ativo]: true,
+        // Revisão dos registros: fica no layout (dgt_layoutjson).
+        ...(dados.controlarRevisao && estadoColunasLayout.disponivel !== false
+          ? { [AMBIENTE.layout]: layoutComRevisao('', true) }
+          : {})
       };
 
       if (!persistencia.local) {
@@ -606,7 +619,7 @@ export class AmbienteService {
           permiteAnexos: !!dados.permiteAnexos,
           bibliotecaAnexos: (dados.bibliotecaAnexos || '').trim(),
           mostrarSequencia: dados.mostrarSequencia !== false,
-          layoutJson: ''
+          layoutJson: dados.controlarRevisao && estadoColunasLayout.disponivel !== false ? layoutComRevisao('', true) : ''
         }
       };
     } catch (erro) {
@@ -640,6 +653,7 @@ export class AmbienteService {
 
     let processoId = ambiente.processoId;
     let processoNome = ambiente.processoNome;
+    let layoutNovo = ambiente.layoutJson;
     const trocarFluxo = !!dados.processoId && guid(dados.processoId) !== guid(ambiente.processoId);
 
     try {
@@ -647,6 +661,11 @@ export class AmbienteService {
         ...this.corpoAmbiente(dados),
         [AMBIENTE.ativo]: dados.ativo
       };
+      // Revisão dos registros (no layout): grava só se mudou.
+      if (dados.controlarRevisao !== undefined && dados.controlarRevisao !== controlaRevisao(ambiente.layoutJson) && estadoColunasLayout.disponivel !== false) {
+        layoutNovo = layoutComRevisao(ambiente.layoutJson, dados.controlarRevisao);
+        corpo[AMBIENTE.layout] = layoutNovo;
+      }
 
       if (trocarFluxo) {
         const existente = await this.fluxoExistente(dados.processoId as string);
@@ -684,7 +703,8 @@ export class AmbienteService {
         liberadoParaTodos: dados.liberadoParaTodos,
         perfisPadrao: dados.perfisPadrao,
         prefixoCodigo: dados.prefixoCodigo.trim(),
-        rotuloRegistro: dados.rotuloRegistro.trim()
+        rotuloRegistro: dados.rotuloRegistro.trim(),
+        layoutJson: layoutNovo
       }
     };
   }
@@ -830,6 +850,7 @@ export class AmbienteService {
       etapaAtual: texto(registro, REGISTRO.etapaAtual),
       etapaAtualId: texto(registro, REGISTRO.etapaAtualId),
       valores: lerValoresJson(registro[REGISTRO.valores]),
+      revisao: lerValoresJson(registro[REGISTRO.valores])[CHAVE_REVISAO_REGISTRO] || '',
       prazoEtapa: texto(registro, REGISTRO.prazoEtapa),
       criadoEm: texto(registro, REGISTRO.criadoEm),
       concluidoEm: texto(registro, REGISTRO.concluidoEm)

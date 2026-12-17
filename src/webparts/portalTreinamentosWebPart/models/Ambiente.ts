@@ -113,6 +113,10 @@ export interface IAmbienteRegistro {
   // Valores dos campos do fluxo (colunas e filtros da visão geral).
   valores: Record<string, string>;
 
+  // Revisão atual (ambientes com revisão: Rev.00A, Rev.00, Rev.01A...).
+  // Vazio = ambiente sem revisão.
+  revisao?: string;
+
   prazoEtapa: string;
 
   criadoEm: string;
@@ -144,6 +148,9 @@ export interface INovoAmbiente {
   bibliotecaAnexos?: string;
   // Tela do registro: sequência de atividades no topo (padrão: sim).
   mostrarSequencia?: boolean;
+  // Registros com revisão (Rev.00A → Rev.00 → Rev.01A...) pelos eventos
+  // de revisão do fluxo. Gravado no layout (dgt_layoutjson).
+  controlarRevisao?: boolean;
 }
 
 export interface IEdicaoAmbiente extends INovoAmbiente {

@@ -3,6 +3,15 @@ import {
 } from '../notificacoes/NotificacaoFluxoService';
 
 import {
+  CHAVE_REVISAO_REGISTRO
+} from './esquemaAmbientes';
+
+import {
+  REVISAO_INICIAL_REGISTRO,
+  controlaRevisao
+} from './layoutAmbiente';
+
+import {
   IDependenciasSubprocessoAmbiente,
   ID_ATOR_INTEGRACAO,
   ISolicitanteFilho,
@@ -340,7 +349,7 @@ export class AmbienteFluxoService {
         };
       }
 
-      return { ativo: true, motivo: '', processo, definicao: publicada, avisos: avisosFluxoAmbiente(publicada) };
+      return { ativo: true, motivo: '', processo, definicao: publicada, avisos: avisosFluxoAmbiente(publicada, controlaRevisao(ambiente.layoutJson)) };
     } catch (erro) {
       return { ativo: false, motivo: `Não foi possível ler o fluxo do ambiente: ${mensagem(erro)}` };
     }
@@ -641,7 +650,9 @@ export class AmbienteFluxoService {
           {
             revisaoId: registro.id,
             documentoId: registro.id,
-            revisao: registro.codigo,
+            // Ambiente com revisão: nasce Rev.00A e os eventos de
+            // revisão do fluxo numeram como nos documentos.
+            revisao: controlaRevisao(ambiente.layoutJson) ? REVISAO_INICIAL_REGISTRO : registro.codigo,
             ator: await this.ator(disponibilidade.definicao, registro, contexto),
             simulado: false,
             valoresIniciais: extras ? extras.valoresIniciais : undefined,
@@ -1141,7 +1152,10 @@ export class AmbienteFluxoService {
     const corpoLayout: Record<string, unknown> = {
       ...corpo,
       [REGISTRO.etapaAtualId]: concluido || !atual ? null : atual.id,
-      [REGISTRO.valores]: JSON.stringify(instancia.valores || {}).substring(0, 1000000)
+      [REGISTRO.valores]: JSON.stringify({
+        ...(instancia.valores || {}),
+        ...(/^Rev\./.test(instancia.revisao || '') ? { [CHAVE_REVISAO_REGISTRO]: instancia.revisao } : {})
+      }).substring(0, 1000000)
     };
 
     try {

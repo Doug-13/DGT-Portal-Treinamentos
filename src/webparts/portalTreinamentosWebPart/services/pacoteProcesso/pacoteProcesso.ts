@@ -207,6 +207,9 @@ export interface IPacoteAmbiente {
     // registro (o fluxo é o mesmo). Ver services/ambientes/catalogo.ts.
     apresentacao?: 'lista' | 'catalogo';
     catalogo?: Partial<IConfigCatalogo>;
+    // Registros com revisão (Rev.00A → Rev.00 → Rev.01A...) pelos
+    // eventos de revisão do fluxo (eventoRevisao + tipoRevisao).
+    revisao?: { ativa: boolean };
   };
 }
 
@@ -1021,7 +1024,8 @@ export const interpretarPacote = (
         lista: { ...base.lista, ...(telas.lista || {}) },
         ...(telas.apresentacao === 'catalogo'
           ? { apresentacao: 'catalogo' as const, catalogo: normalizarConfigCatalogo(telas.catalogo as IConfigCatalogo) }
-          : {})
+          : {}),
+        ...(telas.revisao && telas.revisao.ativa ? { revisao: { ativa: true } } : {})
       }, definicao);
       if (layout.apresentacao === 'catalogo' && layout.catalogo) {
         conferirConfigCatalogo(layout.catalogo, metadados).forEach(aviso => avisos.push(`ambiente.telas.catalogo: ${aviso}`));
@@ -1233,7 +1237,8 @@ export const exportarPacote = (
         lista: dados.layout.lista,
         ...(dados.layout.apresentacao === 'catalogo'
           ? { apresentacao: 'catalogo' as const, catalogo: dados.layout.catalogo }
-          : {})
+          : {}),
+        ...(dados.layout.revisao && dados.layout.revisao.ativa ? { revisao: { ativa: true } } : {})
       };
     }
   }

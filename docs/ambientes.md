@@ -322,6 +322,27 @@ Próximos passos (plano em `claude/plano-criador-de-ambiente.md` no projeto): um
 servidor passa a manter a tabela a cada gravação, venha de onde vier; depois disso, o portal
 pode passar a ler da tabela e o JSON deixa de ser a fonte.
 
+## Registros com revisão
+
+Em **Novo/Editar ambiente › Revisão dos registros**, marque *Registros com
+revisão*. O registro nasce **Rev.00A** e os **eventos de revisão** do fluxo
+mudam o número como nos documentos:
+
+| Tipo do evento | Exemplo |
+|---|---|
+| Sub-revisão | Rev.00A → Rev.00B |
+| Revisão | Rev.00B → Rev.00 (fecha) ou Rev.00 → Rev.01A (abre) |
+| Nova revisão | Rev.00 → Rev.01A |
+| Fechar | Rev.00B → Rev.00 |
+
+Exemplo (atas): *Cadastrar* → evento **Fechar** (Rev.00) → *Vigente*;
+*Revisar ata* entra por **Nova revisão** (Rev.01A) e sai por **Fechar**
+(Rev.01). A revisão aparece no cabeçalho do registro, nos cards, em cada
+passo do histórico e na coluna **Revisão** da lista (Personalizar telas ›
+Colunas). Fica gravada no layout do ambiente (`dgt_layoutjson`): **não
+precisa de coluna nova no Dataverse**. Registros já existentes continuam
+com o código como revisão até passarem por um novo início de fluxo.
+
 ## Apresentação catálogo
 
 Uma **forma de apresentar** o ambiente — o fluxo, os campos, os responsáveis, o histórico,
