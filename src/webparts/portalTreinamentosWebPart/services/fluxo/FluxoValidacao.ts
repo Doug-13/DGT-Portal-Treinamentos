@@ -1,4 +1,8 @@
 import {
+  conferirColunasCalculadas
+} from './valoresTabela';
+
+import {
   validarConfigNotificacao
 } from './notificacaoFluxo';
 
@@ -387,6 +391,10 @@ export const validarDefinicao = (
               erros.push(`Informe as opções da coluna "${coluna.rotulo}" (tabela "${metadado.rotulo}").`);
             }
           }
+        );
+
+        conferirColunasCalculadas(colunas).forEach(
+          erro => erros.push(`Tabela "${metadado.rotulo}": ${erro}.`)
         );
       }
     }

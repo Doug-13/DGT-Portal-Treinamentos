@@ -1,0 +1,492 @@
+{
+  "formato": "dgt-portal/pacote-processo@1",
+  "processo": {
+    "codigo": "AMB-ATAS-RP",
+    "nome": "Ambiente: Atas de Registro de Preço",
+    "descricao": "Atas de registro de preço: cadastro, adesões (caronas) e revisões, com saldo por item."
+  },
+  "metadados": [
+    {
+      "chave": "municipio",
+      "rotulo": "Município (órgão gerenciador)",
+      "tipo": "texto",
+      "largura": "metade"
+    },
+    {
+      "chave": "numeroAta",
+      "rotulo": "Nº do registro de preço / ata",
+      "tipo": "texto",
+      "largura": "metade"
+    },
+    {
+      "chave": "vigenciaInicio",
+      "rotulo": "Início da vigência",
+      "tipo": "data",
+      "largura": "metade"
+    },
+    {
+      "chave": "vigenciaFim",
+      "rotulo": "Fim da vigência",
+      "tipo": "data",
+      "largura": "metade",
+      "ajuda": "O portal avisa 60 dias antes de vencer."
+    },
+    {
+      "chave": "objeto",
+      "rotulo": "Objeto",
+      "tipo": "textoLongo"
+    },
+    {
+      "chave": "itens",
+      "rotulo": "Itens da ata",
+      "tipo": "tabela",
+      "ajuda": "Quantidade disponível para carona e valor unitário. Use \"Colar do Excel\" para trazer os itens da planilha.",
+      "colunas": [
+        {
+          "chave": "numero",
+          "rotulo": "Nº",
+          "tipo": "texto"
+        },
+        {
+          "chave": "item",
+          "rotulo": "Item",
+          "tipo": "texto",
+          "obrigatoria": true
+        },
+        {
+          "chave": "quantidade",
+          "rotulo": "Quantidade para carona",
+          "tipo": "numero",
+          "obrigatoria": true
+        },
+        {
+          "chave": "valorUnitario",
+          "rotulo": "Valor unitário (R$)",
+          "tipo": "numero",
+          "obrigatoria": true
+        }
+      ]
+    },
+    {
+      "chave": "adesoes",
+      "rotulo": "Adesões",
+      "tipo": "tabela",
+      "ajuda": "Uma linha por item aderido. O nome do item deve ser igual ao da tabela de itens; o portal não deixa passar do saldo.",
+      "colunas": [
+        {
+          "chave": "data",
+          "rotulo": "Data da adesão",
+          "tipo": "data",
+          "obrigatoria": true
+        },
+        {
+          "chave": "orgao",
+          "rotulo": "Órgão aderente",
+          "tipo": "texto",
+          "obrigatoria": true
+        },
+        {
+          "chave": "documento",
+          "rotulo": "Processo / ofício",
+          "tipo": "texto"
+        },
+        {
+          "chave": "item",
+          "rotulo": "Item",
+          "tipo": "texto",
+          "obrigatoria": true
+        },
+        {
+          "chave": "quantidade",
+          "rotulo": "Quantidade",
+          "tipo": "numero",
+          "obrigatoria": true
+        },
+        {
+          "chave": "valorUnitario",
+          "rotulo": "Valor unitário aderido (R$)",
+          "tipo": "numero"
+        }
+      ]
+    },
+    {
+      "chave": "observacoes",
+      "rotulo": "Observações",
+      "tipo": "textoLongo"
+    }
+  ],
+  "fluxo": {
+    "elementos": [
+      {
+        "id": "inicio",
+        "tipo": "inicio",
+        "nome": "Início"
+      },
+      {
+        "id": "cadastrar",
+        "tipo": "tarefaHumana",
+        "nome": "Cadastrar ata",
+        "instrucoes": "Preencha os dados da ata e os itens (use \"Colar do Excel\" na tabela de itens).",
+        "responsaveis": [
+          {
+            "tipo": "autorRevisao"
+          }
+        ],
+        "campos": [
+          {
+            "chave": "municipio",
+            "obrigatorio": true
+          },
+          {
+            "chave": "numeroAta"
+          },
+          {
+            "chave": "vigenciaInicio"
+          },
+          {
+            "chave": "vigenciaFim",
+            "obrigatorio": true
+          },
+          {
+            "chave": "objeto"
+          },
+          {
+            "chave": "itens",
+            "obrigatorio": true
+          },
+          {
+            "chave": "observacoes"
+          }
+        ],
+        "acoes": [
+          {
+            "chave": "cadastrada",
+            "rotulo": "Ata cadastrada",
+            "resultado": "concluido",
+            "principal": true
+          }
+        ]
+      },
+      {
+        "id": "vigente",
+        "tipo": "tarefaHumana",
+        "nome": "Ata vigente",
+        "instrucoes": "A ata está em uso. Para cada carona, use \"Registrar adesão\"; para reajuste, aditivo ou prorrogação, \"Revisar ata\".",
+        "responsaveis": [
+          {
+            "tipo": "autorRevisao"
+          }
+        ],
+        "campos": [
+          {
+            "chave": "municipio",
+            "somenteLeitura": true
+          },
+          {
+            "chave": "numeroAta",
+            "somenteLeitura": true
+          },
+          {
+            "chave": "vigenciaFim",
+            "somenteLeitura": true
+          },
+          {
+            "chave": "itens",
+            "somenteLeitura": true
+          },
+          {
+            "chave": "adesoes",
+            "somenteLeitura": true
+          }
+        ],
+        "acoes": [
+          {
+            "chave": "registrarAdesao",
+            "rotulo": "Registrar adesão",
+            "resultado": "adesao",
+            "principal": true
+          },
+          {
+            "chave": "revisar",
+            "rotulo": "Revisar ata",
+            "resultado": "revisao"
+          },
+          {
+            "chave": "encerrar",
+            "rotulo": "Encerrar ata",
+            "resultado": "encerrado",
+            "exigeComentario": true,
+            "mensagemConfirmacao": "Encerrar a ata? Ela sai das vigentes; o histórico fica."
+          }
+        ]
+      },
+      {
+        "id": "adesao",
+        "tipo": "tarefaHumana",
+        "nome": "Registrar adesão",
+        "instrucoes": "Inclua uma linha por item aderido (data, órgão, item e quantidade). O saldo é conferido ao concluir.",
+        "responsaveis": [
+          {
+            "tipo": "autorRevisao"
+          }
+        ],
+        "campos": [
+          {
+            "chave": "itens",
+            "somenteLeitura": true
+          },
+          {
+            "chave": "adesoes",
+            "obrigatorio": true
+          }
+        ],
+        "acoes": [
+          {
+            "chave": "adesaoRegistrada",
+            "rotulo": "Adesão registrada",
+            "resultado": "concluido",
+            "principal": true
+          },
+          {
+            "chave": "voltarAdesao",
+            "rotulo": "Voltar sem alterar",
+            "resultado": "devolvido",
+            "dispensaCampos": true
+          }
+        ]
+      },
+      {
+        "id": "revisar",
+        "tipo": "tarefaHumana",
+        "nome": "Revisar ata",
+        "instrucoes": "Altere preços, quantidades ou vigência e descreva o motivo no comentário (fica no histórico). A ata está em trabalho (ex.: Rev.01A) até concluir.",
+        "responsaveis": [
+          {
+            "tipo": "autorRevisao"
+          }
+        ],
+        "campos": [
+          {
+            "chave": "municipio",
+            "obrigatorio": true
+          },
+          {
+            "chave": "numeroAta"
+          },
+          {
+            "chave": "vigenciaInicio"
+          },
+          {
+            "chave": "vigenciaFim",
+            "obrigatorio": true
+          },
+          {
+            "chave": "objeto"
+          },
+          {
+            "chave": "itens",
+            "obrigatorio": true
+          },
+          {
+            "chave": "adesoes",
+            "somenteLeitura": true
+          },
+          {
+            "chave": "observacoes"
+          }
+        ],
+        "acoes": [
+          {
+            "chave": "revisada",
+            "rotulo": "Revisão concluída",
+            "resultado": "concluido",
+            "principal": true,
+            "exigeComentario": true
+          }
+        ]
+      },
+      {
+        "id": "fecharCadastro",
+        "tipo": "eventoRevisao",
+        "nome": "Fechar Rev.00",
+        "tipoRevisao": "fechar"
+      },
+      {
+        "id": "abrirRevisao",
+        "tipo": "eventoRevisao",
+        "nome": "Abrir nova revisão",
+        "tipoRevisao": "novaRevisao"
+      },
+      {
+        "id": "fecharRevisao",
+        "tipo": "eventoRevisao",
+        "nome": "Fechar revisão",
+        "tipoRevisao": "fechar"
+      },
+      {
+        "id": "fim",
+        "tipo": "fim",
+        "nome": "Ata encerrada"
+      }
+    ],
+    "transicoes": [
+      {
+        "de": "inicio",
+        "para": "cadastrar"
+      },
+      {
+        "de": "cadastrar",
+        "para": "fecharCadastro"
+      },
+      {
+        "de": "fecharCadastro",
+        "para": "vigente"
+      },
+      {
+        "de": "vigente",
+        "para": "adesao",
+        "quando": {
+          "resultado": "adesao"
+        },
+        "rotulo": "Adesão"
+      },
+      {
+        "de": "vigente",
+        "para": "abrirRevisao",
+        "quando": {
+          "resultado": "revisao"
+        },
+        "rotulo": "Revisão"
+      },
+      {
+        "de": "abrirRevisao",
+        "para": "revisar"
+      },
+      {
+        "de": "vigente",
+        "para": "fim",
+        "quando": {
+          "resultado": "encerrado"
+        },
+        "rotulo": "Encerrada"
+      },
+      {
+        "de": "adesao",
+        "para": "vigente",
+        "excecao": true
+      },
+      {
+        "de": "revisar",
+        "para": "fecharRevisao"
+      },
+      {
+        "de": "fecharRevisao",
+        "para": "vigente"
+      }
+    ]
+  },
+  "ambiente": {
+    "nome": "Atas de Registro de Preço",
+    "chave": "atas-registro-preco",
+    "icone": "fileText",
+    "descricao": "Atas de registro de preço com saldo por item, adesões (caronas), alertas de vigência e histórico.",
+    "subtitulo": "Saldo, adesões e histórico de cada ata.",
+    "prefixoCodigo": "ATA",
+    "rotuloRegistro": "Ata",
+    "liberadoParaTodos": false,
+    "perfisPadrao": [],
+    "telas": {
+      "apresentacao": "catalogo",
+      "revisao": {
+        "ativa": true
+      },
+      "catalogo": {
+        "itens": {
+          "campo": "itens",
+          "colunaItem": "item",
+          "colunaQuantidade": "quantidade",
+          "colunaValor": "valorUnitario"
+        },
+        "consumo": {
+          "campo": "adesoes",
+          "colunaItem": "item",
+          "colunaQuantidade": "quantidade",
+          "colunaValor": "valorUnitario",
+          "rotulo": "Adesões"
+        },
+        "vigencia": {
+          "campo": "vigenciaFim",
+          "alertaDias": 60
+        },
+        "saldoBaixoPercentual": 10
+      },
+      "visoes": [
+        {
+          "nome": "Vigentes",
+          "icone": "checkCircle",
+          "cor": "#107C10",
+          "filtro": {
+            "tipo": "etapas",
+            "etapas": [
+              "vigente",
+              "adesao",
+              "revisar"
+            ]
+          }
+        },
+        {
+          "nome": "Em cadastro",
+          "icone": "clock",
+          "cor": "#B45309",
+          "filtro": {
+            "tipo": "etapas",
+            "etapas": [
+              "cadastrar"
+            ]
+          }
+        },
+        {
+          "nome": "Encerradas",
+          "icone": "folder",
+          "cor": "#64748B",
+          "filtro": {
+            "tipo": "situacao",
+            "situacoes": [
+              "concluido"
+            ]
+          }
+        }
+      ],
+      "colunas": [
+        "codigo",
+        "revisao",
+        "titulo",
+        "campo:municipio",
+        "campo:numeroAta",
+        "etapa",
+        "situacao"
+      ],
+      "etapas": [
+        {
+          "id": "cadastrar",
+          "rotulo": "Cadastro"
+        },
+        {
+          "id": "vigente",
+          "rotulo": "Vigente"
+        },
+        {
+          "id": "adesao",
+          "rotulo": "Adesão"
+        },
+        {
+          "id": "revisar",
+          "rotulo": "Revisão"
+        }
+      ],
+      "lista": {
+        "todosVeemTodos": true
+      }
+    }
+  }
+}

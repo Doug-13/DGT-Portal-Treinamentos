@@ -22,12 +22,17 @@ namespace DGT.Treinamentos.Plugins
     // gravados do registro (vindos do CRM). Resposta:
     //   ResultadoJson = { ok, codigo, jaExistia, mensagem }
     //
-    // CONFIGURAÇÃO: Integrações › CIGAM-OPORTUNIDADE no portal:
-    //   Endereço = base da API, ex.: https://dgtportaishml.cigam.cloud/api/api
-    //   Ambiente = Homologação
-    //   Segredo  = senha do usuário de integração (coluna protegida)
-    // O login do usuário vem do parâmetro "usuario" da tarefa do fluxo.
-    // A senha e o hash NUNCA vão para log, mensagem, URL ou registro.
+    // CONFIGURAÇÃO: Integrações › CIGAM-OPORTUNIDADE no portal. Dois modos,
+    // escolhidos pelo endereço:
+    //  (a) MAAX (recomendado): Endereço = webhook da automação em bots.maaxhub
+    //      (https://api-bots.maaxhub.com.br/api/automation/webhook/<id>);
+    //      Segredo = token do webhook (vai só no cabeçalho x-webhook-token).
+    //      A automação chama a ferramenta cigam.standard.criar-oportunidade com
+    //      o corpo recebido (OportunidadeDTO + registroId) e devolve o resultado
+    //      (o número da oportunidade) na mesma chamada.
+    //  (b) API direta: Endereço = https://dgtportaishml.cigam.cloud/api/api;
+    //      Segredo = senha do usuário de integração; "usuario" vem da tarefa.
+    // Senha, hash e token NUNCA vão para log, mensagem, URL ou registro.
     //
     // NÃO DUPLICA: cada criação fica em Recebimentos de integração
     // (dgt_integracaoentrada, integração CIGAM-OPORTUNIDADE, situação
@@ -38,7 +43,7 @@ namespace DGT.Treinamentos.Plugins
     // ================================================================
     public sealed class CriarOportunidadeCigamPlugin : IPlugin
     {
-        private static readonly HttpClient Http = new HttpClient { Timeout = TimeSpan.FromSeconds(30) };
+        private static readonly HttpClient Http = new HttpClient { Timeout = TimeSpan.FromSeconds(60) };
 
         public void Execute(IServiceProvider serviceProvider)
         {
@@ -68,13 +73,16 @@ namespace DGT.Treinamentos.Plugins
             var config = IntegracaoComum.Ler(sistema, OportunidadeCigam.Integracao, tracing);
             if (config.Id == Guid.Empty || IntegracaoComum.ValidarUrl(config.Url).Length > 0)
             {
-                throw new InvalidPluginExecutionException("Configure Integrações › CIGAM-OPORTUNIDADE no portal: endereço da API do CIGAM (ex.: https://dgtportaishml.cigam.cloud/api/api) e a senha do usuário de integração.");
+                throw new InvalidPluginExecutionException("Configure Integrações › CIGAM-OPORTUNIDADE no portal: o endereço do webhook da automação MAAX (ou da API do CIGAM) e o segredo.");
             }
+            var viaMaax = OportunidadeCigam.EhWebhookMaax(config.Url);
             if (config.Segredo.Length == 0)
             {
-                throw new InvalidPluginExecutionException("Integrações › CIGAM-OPORTUNIDADE está sem a senha do usuário de integração.");
+                throw new InvalidPluginExecutionException(viaMaax
+                    ? "Integrações › CIGAM-OPORTUNIDADE está sem o token do webhook da MAAX."
+                    : "Integrações › CIGAM-OPORTUNIDADE está sem a senha do usuário de integração.");
             }
-            if (usuario.Length == 0)
+            if (!viaMaax && usuario.Length == 0)
             {
                 throw new InvalidPluginExecutionException("Informe o usuário de integração do CIGAM na tarefa \"Criar oportunidade no CIGAM\" do fluxo.");
             }
@@ -104,11 +112,30 @@ namespace DGT.Treinamentos.Plugins
                 throw new InvalidPluginExecutionException("Não foi possível criar a oportunidade no CIGAM: " + string.Join(" ", montagem.Erros));
             }
 
+            int status;
+            string resposta;
+            if (viaMaax)
+            {
+                var corpoMaax = (JObject)montagem.Corpo.DeepClone();
+                corpoMaax["registroId"] = registroId.ToString();
+                corpoMaax["codigoRegistro"] = codigoRegistro;
+                corpoMaax["origem"] = "portal-dgt";
+                Postar(config.Url, null, corpoMaax, out status, out resposta, config.Segredo);
+                var codigoMaax = OportunidadeCigam.CodigoNaResposta(resposta);
+                tracing.Trace("Webhook MAAX criar-oportunidade ({0}): HTTP {1}, código {2}.", codigoRegistro, status, codigoMaax.Length > 0 ? codigoMaax : "-");
+                if (status < 200 || status >= 300 || OportunidadeCigam.FalhaExplicita(resposta) || codigoMaax.Length == 0)
+                {
+                    throw new InvalidPluginExecutionException(MensagemMaax(status, resposta, codigoMaax.Length == 0 && status >= 200 && status < 300));
+                }
+                Registrar(sistema, registroId, codigoRegistro, corpoMaax, IntegracaoConector.Processado, codigoMaax,
+                    $"Oportunidade {codigoMaax} criada no CIGAM pela automação MAAX ({config.Ambiente}).");
+                Responder(context, true, codigoMaax, false, $"Oportunidade {codigoMaax} criada no CIGAM ({(config.Ambiente.Length > 0 ? config.Ambiente : "via MAAX")}).");
+                return;
+            }
+
             var baseUrl = config.Url.TrimEnd('/');
 
             // 1. Login (senha só no corpo; nunca em log ou mensagem).
-            int status;
-            string resposta;
             Postar(baseUrl + "/genericos/ge/Login/Autenticar", null,
                 new JObject { ["NomeUsuario"] = usuario, ["Senha"] = config.Segredo }, out status, out resposta);
             var hash = OportunidadeCigam.Hash(resposta);
@@ -184,6 +211,24 @@ namespace DGT.Treinamentos.Plugins
             sistema.Create(linha);
         }
 
+        private static string MensagemMaax(int status, string resposta, bool semNumero)
+        {
+            var texto = OportunidadeCigam.MensagensWebhook(resposta);
+            switch (status)
+            {
+                case 0: return "Sem resposta do webhook da MAAX (tempo esgotado ou falha de rede). A oportunidade pode ter sido criada: confira no CIGAM antes de aprovar de novo.";
+                case 401:
+                case 403: return "Token do webhook recusado pela MAAX: confira o Segredo em Integrações › CIGAM-OPORTUNIDADE.";
+                case 404: return "Endereço do webhook errado ou automação desativada na MAAX (Integrações › CIGAM-OPORTUNIDADE).";
+            }
+            if (semNumero)
+            {
+                return "A automação MAAX respondeu sem o número da oportunidade" + (texto.Length > 0 ? ": " + texto : ".")
+                    + " Ajuste a automação para devolver o resultado da ferramenta cigam.standard.criar-oportunidade (ex.: { \"codigoOportunidade\": 4150 }) e confira no CIGAM se ela foi criada antes de aprovar de novo.";
+            }
+            return $"O CIGAM não criou a oportunidade (via MAAX, HTTP {status}){(texto.Length > 0 ? ": " + texto : ".")}";
+        }
+
         private static string MensagemErro(string inicio, int status, string resposta)
         {
             var textos = OportunidadeCigam.Mensagens(resposta);
@@ -192,7 +237,7 @@ namespace DGT.Treinamentos.Plugins
         }
 
         // Sem repetição automática (criar duas vezes duplicaria a oportunidade).
-        private static void Postar(string url, string hash, JObject corpo, out int status, out string conteudo)
+        private static void Postar(string url, string hash, JObject corpo, out int status, out string conteudo, string tokenWebhook = null)
         {
             status = 0;
             conteudo = string.Empty;
@@ -203,6 +248,10 @@ namespace DGT.Treinamentos.Plugins
                     if (!string.IsNullOrEmpty(hash))
                     {
                         requisicao.Headers.TryAddWithoutValidation("Authorization", "Bearer " + hash);
+                    }
+                    if (!string.IsNullOrEmpty(tokenWebhook))
+                    {
+                        requisicao.Headers.TryAddWithoutValidation("x-webhook-token", tokenWebhook);
                     }
                     requisicao.Headers.TryAddWithoutValidation("Accept", "application/json");
                     requisicao.Content = new StringContent(corpo.ToString(Formatting.None), Encoding.UTF8, "application/json");

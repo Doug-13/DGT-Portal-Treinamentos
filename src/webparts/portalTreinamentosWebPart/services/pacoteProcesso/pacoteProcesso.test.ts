@@ -16,6 +16,21 @@ import {
   definicaoParaBpmnXml
 } from '../fluxo/bpmn/bpmnConversao';
 
+import {
+  executarAcao,
+  iniciarInstancia
+} from '../fluxo/FluxoEngine';
+
+import {
+  IFluxoDefinicao,
+  IFluxoInstancia
+} from '../../models/Fluxo';
+
+import {
+  calcularSaldo,
+  conferirSaldoAoConcluir
+} from '../ambientes/catalogo';
+
 // ============================================================
 // TESTES — pacote de processo (JSON gerado por IA)
 // Usa os MESMOS exemplos da documentação (docs/exemplos): se o
@@ -158,7 +173,7 @@ describe('Pacote de processo (JSON)', () => {
   });
 
   it('todos os exemplos da documentação são válidos', () => {
-    ['pacote-plano-de-acao.json', 'pacote-auditoria.json', 'pacote-solicitacao-compra.json', 'pacote-ambiente-fluxo-existente.json', 'pacote-arquitetura-bom.json', 'pacote-arquitetura-solucoes-fluxo.json']
+    ['pacote-plano-de-acao.json', 'pacote-auditoria.json', 'pacote-solicitacao-compra.json', 'pacote-ambiente-fluxo-existente.json', 'pacote-arquitetura-bom.json', 'pacote-arquitetura-solucoes-fluxo.json', 'pacote-nao-conformidades.json']
       .forEach(nome => {
         const resultado = interpretarPacote(exemplo(nome), referencias);
         expect({ nome, erros: resultado.erros, publicacao: resultado.errosPublicacao }).toEqual({ nome, erros: [], publicacao: [] });
@@ -185,5 +200,49 @@ describe('Pacote de processo (JSON)', () => {
     expect(interpretarPacote(aplicado.entrada, referencias).erros).toEqual([]);
 
     expect(aplicarNoProcesso('{ quebrado', { codigo: 'X', nome: 'X' }).entrada).toBe('{ quebrado');
+  });
+
+  it('Atas de registro de preço: ambiente com fluxo na apresentação catálogo (cadastrar → vigente ⇄ adesão/revisão → encerrar)', () => {
+    const resultado = interpretarPacote(exemplo('catalogo-atas.pacote.json'), referencias);
+    expect(resultado.erros).toEqual([]);
+    expect(resultado.avisos).toEqual([]);
+    expect(resultado.errosPublicacao).toEqual([]);
+    const pacote = resultado.pacote as NonNullable<typeof resultado.pacote>;
+    const layout = (pacote.ambiente as NonNullable<typeof pacote.ambiente>).layout as NonNullable<NonNullable<typeof pacote.ambiente>['layout']>;
+    expect(layout.apresentacao).toBe('catalogo');
+    const config = layout.catalogo as NonNullable<typeof layout.catalogo>;
+    expect(config.consumo.campo).toBe('adesoes');
+    expect(layout.revisao).toEqual({ ativa: true });
+
+    // O fluxo roda como em qualquer ambiente, com o laço da adesão.
+    const definicao = { ...(pacote.definicao as IFluxoDefinicao), id: 'f', processoId: 'p', versao: 1, status: 'publicado', metadados: pacote.metadados } as IFluxoDefinicao;
+    const ator = { id: 'u1', nome: 'Ana', papeisTeste: ['autorRevisao'] };
+    const elementoPorNome = (nome: string): string => (definicao.elementos.find(item => item.nome === nome) as { id: string }).id;
+    let instancia = iniciarInstancia(definicao, { revisaoId: 'r', documentoId: 'r', revisao: 'Rev.00A', ator, simulado: false }).instancia as IFluxoInstancia;
+    expect(instancia.elementoAtualId).toBe(elementoPorNome('Cadastrar ata'));
+    const itens = JSON.stringify([{ item: 'Firewall', quantidade: '1', valorUnitario: '1500' }]);
+    const passo1 = executarAcao(definicao, instancia, { acaoChave: 'cadastrada', comentario: '', valores: { municipio: 'Novo Hamburgo', vigenciaFim: '2027-03-31', itens }, ator });
+    expect((passo1 as unknown as { erros?: string[] }).erros || []).toEqual([]);
+    instancia = passo1.instancia as IFluxoInstancia;
+    expect(instancia.elementoAtualId).toBe(elementoPorNome('Ata vigente'));
+    expect(instancia.revisao).toBe('Rev.00');
+    instancia = executarAcao(definicao, instancia, { acaoChave: 'registrarAdesao', comentario: '', valores: {}, ator }).instancia as IFluxoInstancia;
+    expect(instancia.elementoAtualId).toBe(elementoPorNome('Registrar adesão'));
+    const adesoes = JSON.stringify([{ data: '2026-12-17', orgao: 'Canoas', item: 'Firewall', quantidade: '1' }]);
+    expect(conferirSaldoAoConcluir(config, { itens, adesoes })).toEqual([]);
+    instancia = executarAcao(definicao, instancia, { acaoChave: 'adesaoRegistrada', comentario: '', valores: { adesoes }, ator }).instancia as IFluxoInstancia;
+    expect(instancia.elementoAtualId).toBe(elementoPorNome('Ata vigente'));
+    expect(calcularSaldo(config, { itens, adesoes }).itens[0].situacao).toBe('esgotado');
+    expect(instancia.revisao).toBe('Rev.00');
+
+    // Revisão: abre Rev.01A ao entrar, fecha Rev.01 ao concluir.
+    instancia = executarAcao(definicao, instancia, { acaoChave: 'revisar', comentario: '', valores: {}, ator }).instancia as IFluxoInstancia;
+    expect(instancia.elementoAtualId).toBe(elementoPorNome('Revisar ata'));
+    expect(instancia.revisao).toBe('Rev.01A');
+    instancia = executarAcao(definicao, instancia, { acaoChave: 'revisada', comentario: 'Reajuste', valores: { municipio: 'Novo Hamburgo', vigenciaFim: '2027-06-30', itens }, ator }).instancia as IFluxoInstancia;
+    expect(instancia.elementoAtualId).toBe(elementoPorNome('Ata vigente'));
+    expect(instancia.revisao).toBe('Rev.01');
+    instancia = executarAcao(definicao, instancia, { acaoChave: 'encerrar', comentario: 'Vigência encerrada', valores: {}, ator }).instancia as IFluxoInstancia;
+    expect(instancia.status).toBe('concluido');
   });
 });

@@ -1,3 +1,4 @@
+import { IRevisaoBomArquivada, ISelecaoKit } from './montadorBom';
 import {
   executarScriptIsolado
 } from '../../components/fluxo/executarScriptIsolado';
@@ -148,6 +149,19 @@ const faltaColunaFluxo = (erro: unknown): boolean =>
 // ------------------------------------------------------------
 // Onde o estado do fluxo é gravado: no próprio B.O.M.
 // ------------------------------------------------------------
+
+// Fluxos publicados antes da v16 chamam o valor dos itens de "Custo
+// total do projeto". O campo é só o valor dos itens (base do HH): o
+// rótulo é corrigido na leitura, para a tela e para o histórico novo.
+const ROTULO_CUSTO_ITENS = 'Custo total dos itens (R$)';
+const rotulosCorrigidos = (definicao: IFluxoDefinicao): IFluxoDefinicao => ({
+  ...definicao,
+  elementos: definicao.elementos.map(elemento => ({
+    ...elemento,
+    campos: (elemento.campos || []).map(campo =>
+      campo.chave === 'custoProjeto' ? { ...campo, rotulo: ROTULO_CUSTO_ITENS } : campo)
+  }))
+});
 
 export class BomFluxoRepositorio implements IFluxoRepositorio {
 
@@ -626,7 +640,7 @@ export class BomFluxoService {
       return undefined;
     }
     const definicao = await this.fluxo.definicaoDaInstancia(instancia);
-    return definicao ? { instancia, definicao } : undefined;
+    return definicao ? { instancia, definicao: rotulosCorrigidos(definicao) } : undefined;
   }
 
   // ----------------------------------------------------------
@@ -1009,10 +1023,72 @@ export class BomFluxoService {
     }
   }
 
+  // Revisão substituída: guarda demanda, Go/No-Go, kit, HH e a lista
+  // congelada da revisão anterior em selecaoKit.revisoesAnteriores. Só
+  // acrescenta; nada é apagado. A lista congelada vem do envio em aberto
+  // ou do último envio devolvido daquela revisão.
+  private async arquivarRevisao(bom: IBomRegistro, novaRevisao: string, etapa: string): Promise<string> {
+    try {
+      const selecao = await this.bom.lerSelecaoKit(bom.id);
+      if (selecao === 'semColuna') {
+        return '';
+      }
+      const atual: ISelecaoKit = selecao || { versao: 1, pontos: [], softwares: {} as ISelecaoKit['softwares'] };
+      const anteriores = atual.revisoesAnteriores || [];
+      if (anteriores.some(r => r.revisao === bom.revisao)) {
+        return '';
+      }
+      const visao = await this.bom.carregarVisaoGeral();
+      const demanda = visao.demandas.find(d => d.id === bom.demandaId);
+      const analise = visao.ultimaAnalise[bom.demandaId];
+      const envios = (atual.enviosAnteriores || []).filter(e => !e.revisao || e.revisao === bom.revisao);
+      const congelado = atual.bomEnviado || (envios.length > 0 ? envios[envios.length - 1] : undefined);
+      const arquivo: IRevisaoBomArquivada = {
+        revisao: bom.revisao,
+        substituidaPor: novaRevisao,
+        substituidaEm: new Date().toISOString(),
+        etapa,
+        demanda: demanda ? {
+          nome: demanda.nome, cliente: demanda.cliente, codigoCigam: demanda.codigoCigam,
+          municipio: demanda.municipio, uf: demanda.uf, canal: demanda.canal, modalidade: demanda.modalidade,
+          tipoProjeto: demanda.tipoProjeto, tipoEntrega: demanda.tipoEntrega, prazoEntrega: demanda.prazoEntrega,
+          numeroCrm: demanda.numeroCrm, escopo: demanda.escopo, solucoes: demanda.solucoes || []
+        } : undefined,
+        goNoGo: analise ? {
+          decisao: analise.decisao, pontuacao: analise.pontuacao, parecer: analise.parecer,
+          avaliador: analise.avaliadorNome, data: analise.data
+        } : undefined,
+        pontos: atual.pontos || [],
+        complementosHH: atual.complementosHH,
+        bomEnviado: congelado
+      };
+      await this.bom.salvarSelecaoKit(bom.id, { ...atual, revisoesAnteriores: [...anteriores, arquivo] }, atual.atualizadoPor || 'Fluxo do B.O.M.');
+      return '';
+    } catch (erro) {
+      return `O fluxo avançou, mas a revisão ${bom.revisao} não foi arquivada (a revisão do B.O.M. não foi trocada): ${mensagem(erro)}`;
+    }
+  }
+
   // Grava no B.O.M. a etapa do fluxo (listas, filtros e Power BI).
   public async sincronizar(bom: IBomRegistro, estado: IEstadoFluxoBom): Promise<string> {
 
     const etapa: EtapaBom = etapaBomDaInstancia(estado.instancia);
+
+    // Revisão: o motor renumera nos eventos de revisão do fluxo
+    // (00A → 00B, 00B → 00, 00 → 01A); grava no B.O.M.
+    const revisao = (estado.instancia.revisao || '').trim();
+    if (revisao && revisao !== bom.revisao) {
+      // Guarda o retrato da revisão que sai (consulta, obsoleta).
+      const avisoArquivo = await this.arquivarRevisao(bom, revisao, etapaBomDaInstancia(estado.instancia));
+      if (avisoArquivo) {
+        return avisoArquivo;
+      }
+      try {
+        await this.bom.atualizarRevisao(bom.id, revisao);
+      } catch (erro) {
+        return `O fluxo avançou, mas a revisão do B.O.M. (${revisao}) não foi gravada: ${mensagem(erro)}`;
+      }
+    }
 
     try {
       await this.bom.atualizarEtapa(bom.id, etapa);

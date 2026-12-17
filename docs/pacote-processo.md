@@ -81,6 +81,39 @@ O fluxo do ambiente pode ser trocado depois em **Configuração → Trocar fluxo
 | `avaliacao` | matriz de critérios com nota, peso e faixas (Go/No-Go) | `avaliacao` (obrigatório) |
 | `componente` | tela personalizada: nativa (ex.: Montador de B.O.M.) ou HTML isolado | `componente` (obrigatório) — ver `docs/componentes.md` |
 
+### Coluna calculada (tabela)
+
+Numa `tabela`, a coluna `tipo: "calculado"` é preenchida pelo portal a
+partir de duas colunas da mesma linha: **A (operação) B**.
+
+```json
+"colunas": [
+  { "chave": "quantidade", "rotulo": "Quantidade", "tipo": "numero" },
+  { "chave": "consumido", "rotulo": "Consumido", "tipo": "numero" },
+  { "chave": "saldo", "rotulo": "Saldo", "tipo": "calculado",
+    "calculo": { "a": "quantidade", "operacao": "-", "b": "consumido", "casas": 2 } }
+]
+```
+
+- `operacao`: `-`, `+`, `*` ou `/` (divisão por zero deixa vazio).
+- `a` e `b`: colunas `numero`, `data` ou outra `calculado` (pode encadear).
+- Em `-` e `+` de números, coluna vazia vale 0; as duas vazias = vazio.
+- Data − Data = diferença em **dias** (datas não somam nem multiplicam).
+- `casas`: casas decimais (padrão 2). O resultado é gravado na linha
+  (com ponto decimal) e aparece formatado (1.234,5); não é digitado nem
+  obrigatório.
+
+### Linha de total (tabela)
+
+Em colunas `numero` ou `calculado`, `"total": true` soma a coluna numa
+linha **Σ Total** no fim da tabela (no preenchimento e na leitura).
+Linhas vazias não contam.
+
+```json
+{ "chave": "valorAderido", "rotulo": "Valor aderido", "tipo": "calculado", "total": true,
+  "calculo": { "a": "quantidadeAderida", "operacao": "*", "b": "valorUnitario" } }
+```
+
 ### Avaliação (`tipo: "avaliacao"`)
 
 Critérios com nota (escala com cores vermelho → verde), peso, pontuação e **faixas** (sinaleira).
@@ -297,7 +330,9 @@ Se alguma falhar, o pacote ainda pode ser importado como **rascunho**; o portal 
 
 Cria um item no menu, ligado a este fluxo, com telas configuradas.
 **Use ambiente para solicitações/pedidos (não são documentos).** Fluxos com
-`subprocesso`, publicação ou revisão são de **documentos**: deixe sem `ambiente`.
+`subprocesso` ou publicação são de **documentos**: deixe sem `ambiente`.
+Exceção: `eventoRevisao` vale no ambiente quando `telas.revisao.ativa` é
+`true` (veja "Registros com revisão" abaixo).
 
 ```json
 {
@@ -332,6 +367,46 @@ Cria um item no menu, ligado a este fluxo, com telas configuradas.
 
 Sem `telas`, as telas são geradas do fluxo. O ambiente ainda precisa ser **liberado
 em Usuários e acessos** (ou use `liberadoParaTodos` / `perfisPadrao`).
+
+### Registros com revisão (`telas.revisao`)
+
+```json
+"telas": { "revisao": { "ativa": true }, "colunas": ["codigo", "revisao", "titulo"] }
+```
+
+O registro nasce **Rev.00A**. Cada `eventoRevisao` do fluxo muda o número
+pelo `tipoRevisao`: `subrevisao` (00A → 00B), `revisao` (00B → 00, ou
+00 → 01A), `novaRevisao` (→ 01A) e `fechar` (00B → 00). Para "reiniciar com
+revisão", desenhe o caminho de volta passando por um `novaRevisao` e feche
+com `fechar` ao concluir. A coluna `revisao` mostra a revisão na lista.
+Sem `telas.revisao`, os eventos de revisão são ignorados no ambiente.
+
+### Apresentação catálogo (`telas.apresentacao: "catalogo"`)
+
+Mesmo ambiente, mesmo fluxo e mesmas regras — muda só a forma de mostrar: a lista vira
+**cards** (valor, saldo, vigência, alertas e etapa atual) e o registro ganha o **painel de
+itens e saldo**. Dois metadados **tabela** alimentam o saldo: os itens e o consumo (ex.:
+adesões); `saldo = quantidade − consumo do item` (pelo nome do item).
+
+```json
+"telas": {
+  "apresentacao": "catalogo",
+  "catalogo": {
+    "itens":   { "campo": "itens", "colunaItem": "item", "colunaQuantidade": "quantidade", "colunaValor": "valorUnitario" },
+    "consumo": { "campo": "adesoes", "colunaItem": "item", "colunaQuantidade": "quantidade", "colunaValor": "valorUnitario", "rotulo": "Adesões" },
+    "vigencia": { "campo": "vigenciaFim", "alertaDias": 60 },
+    "saldoBaixoPercentual": 10
+  },
+  "colunas": ["codigo", "titulo", "campo:municipio", "campo:numeroAta", "etapa", "situacao"]
+}
+```
+
+- Os `campo:` de `colunas` aparecem no card. `consumo.campo` vazio = sem consumo;
+  `consumo.colunaValor` vazio = usa o valor do item.
+- Ao concluir uma etapa, o portal recusa consumo acima da quantidade e item de consumo que
+  não está na tabela de itens.
+- Exemplo completo (cadastro → vigente ⇄ adesão/revisão → encerrada):
+  `docs/exemplos/catalogo-atas.pacote.json`.
 
 ## Ordem de importação com subprocesso
 

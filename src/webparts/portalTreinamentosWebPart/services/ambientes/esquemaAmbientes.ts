@@ -63,6 +63,10 @@ export const REGISTRO = {
   solicitanteBind: 'dgt_Solicitante@odata.bind'
 };
 
+// Revisão atual do registro (ambientes com revisão), copiada em
+// dgt_valoresjson a cada ação para a lista e os cards.
+export const CHAVE_REVISAO_REGISTRO = '__revisao';
+
 export const ANOTACAO_FORMATADA = '@OData.Community.Display.V1.FormattedValue';
 
 // Prefixo do código do processo criado para cada ambiente.

@@ -38,6 +38,7 @@ import SelecaoKitEtapa from './SelecaoKitEtapa';
 
 import {
   IBomEnviado,
+  IRevisaoBomArquivada,
   ISelecaoKit,
   montarBom
 } from '../../services/bom/montadorBom';
@@ -93,6 +94,8 @@ import {
 import PainelFluxoOrcamento from '../Orcamento/PainelFluxoOrcamento';
 
 import HistoricoFluxoBom from './HistoricoFluxoBom';
+import RodapeAcoes, { EncaixesRodapeContext } from './RodapeAcoes';
+import RevisaoObsoletaBom from './RevisaoObsoletaBom';
 
 import {
   SeloPrazo
@@ -103,9 +106,11 @@ import {
 } from '../../services/orcamento/diasUteis';
 
 import {
+  formatarMoeda,
   mapaPrecosDoCatalogo,
   totalizarItens
 } from '../../services/bom/valoresBom';
+import { resumoValoresBom } from '../../services/hh/valoresProjeto';
 
 import {
   COR,
@@ -279,7 +284,7 @@ const IconeX: React.FC = () => (
 
 type AbaBom = 'demanda' | 'gonogo' | 'kit' | 'hh' | 'pronto';
 
-const ABA_DO_PASSO: Record<number, AbaBom> = { 1: 'demanda', 2: 'gonogo', 3: 'kit', 4: 'hh', 5: 'pronto' };
+const ABA_DO_PASSO: Record<number, AbaBom> = { 1: 'demanda', 2: 'gonogo', 3: 'kit', 4: 'hh', 5: 'pronto', 6: 'pronto', 7: 'pronto' };
 
 // Etapa em que o B.O.M. está → aba que abre.
 const abaDaEtapa = (etapa: EtapaBom): AbaBom =>
@@ -301,7 +306,11 @@ const CabecalhoBom: React.FC<{
   aba: AbaBom;
   onAba: (aba: AbaBom) => void;
   onVoltar: () => void;
-}> = ({ bom, demanda, etapa, ultima, aba, onAba, onVoltar }) => {
+  // Revisões anteriores (obsoletas) e a escolhida para consulta ('' = atual).
+  revisoesAnteriores?: string[];
+  revisaoVista?: string;
+  onRevisao?: (revisao: string) => void;
+}> = ({ bom, demanda, etapa, ultima, aba, onAba, onVoltar, revisoesAnteriores = [], revisaoVista = '', onRevisao }) => {
 
   const atual = ETAPAS[etapa].passo;
   const bloqueado = etapa === 'Bloqueado no Go/No-Go' || etapa === 'Encerrado (NO-GO)';
@@ -338,8 +347,14 @@ const CabecalhoBom: React.FC<{
     if (passo === 4) {
       return atual >= 4 ? 'Prévia com o HH vigente' : 'Aguardando o kit';
     }
+    if (passo === 6) {
+      return atual > 6 ? 'Aprovado' : atual === 6 ? 'Aguardando aprovação' : 'Após o envio';
+    }
+    if (passo === 7) {
+      return etapa === 'Aprovado' ? 'Concluído' : 'Após a aprovação';
+    }
     if (atual > 5) {
-      return etapa === 'Aprovado' ? 'Aprovado' : 'Aguardando aprovação';
+      return 'Enviado para aprovação';
     }
     return atual === 5 ? 'Pronto para envio' : atual === 4 ? 'Disponível para revisão' : 'Aguardando o kit';
   };
@@ -391,6 +406,40 @@ const CabecalhoBom: React.FC<{
           BOM {bom.numero.replace(/^BOM\s*/i, '')}
         </span>
 
+        {/* Revisão do B.O.M. (padrão dos documentos: Rev.00A em trabalho).
+            Com revisões anteriores, vira um seletor: a anterior abre só
+            para consulta, marcada como obsoleta. */}
+        {bom.revisao && revisoesAnteriores.length === 0 && (
+          <span
+            title="Revisão do B.O.M. — muda nos eventos de revisão do fluxo"
+            style={{
+              padding: '6px 10px', borderRadius: '8px', fontSize: '12.5px', fontWeight: 700,
+              background: '#E6F7FB', color: '#0B6E85', border: '1px solid #9ADDEB', letterSpacing: '.02em'
+            }}
+          >
+            {bom.revisao}
+          </span>
+        )}
+        {bom.revisao && revisoesAnteriores.length > 0 && (
+          <select
+            aria-label="Revisão do B.O.M."
+            title="Revisão do B.O.M. — escolha uma anterior para consultar (obsoleta)"
+            value={revisaoVista}
+            onChange={evento => { if (onRevisao) { onRevisao(evento.target.value); } }}
+            style={{
+              padding: '6px 8px', borderRadius: '8px', fontSize: '12.5px', fontWeight: 700, cursor: 'pointer', fontFamily: FONTE,
+              background: revisaoVista ? '#FDE7E9' : '#E6F7FB',
+              color: revisaoVista ? '#B42318' : '#0B6E85',
+              border: `1px solid ${revisaoVista ? '#B42318' : '#9ADDEB'}`
+            }}
+          >
+            <option value="">{bom.revisao} · atual</option>
+            {revisoesAnteriores.slice().reverse().map(r => (
+              <option key={r} value={r}>{r} · obsoleta</option>
+            ))}
+          </select>
+        )}
+
         <strong style={{ fontSize: '15px', color: ESCURO.texto }}>{titulo}</strong>
 
         <span style={{ fontSize: '12.5px', color: ESCURO.texto2 }}>{meta}</span>
@@ -400,16 +449,20 @@ const CabecalhoBom: React.FC<{
       <div style={{ display: 'flex', alignItems: 'center', marginTop: '16px', overflowX: 'auto', gap: 0 }}>
         {
           PASSOS.map((item, indice) => {
-            const concluido = atual > item.passo;
-            const corrente = atual === item.passo || (item.passo === 5 && atual > 5);
+            // Última etapa (B.O.M. aprovado) conta como concluída.
+            const concluido = atual > item.passo || (etapa === 'Aprovado' && item.passo === 7);
+            const corrente = atual === item.passo;
             const travado = bloqueado && item.passo === 2;
             const clicavel =
               item.passo === 1 ||
               (item.passo === 2 && atual >= 2) ||
               (item.passo === 3 && atual >= 3 && !bloqueado) ||
               (item.passo === 4 && atual >= 4) ||
-              (item.passo === 5 && atual >= 4);
-            const selecionado = ABA_DO_PASSO[item.passo] === aba;
+              (item.passo === 5 && atual >= 4) ||
+              (item.passo >= 6 && atual >= item.passo);
+            // Etapas 5 a 7 abrem a mesma tela (B.O.M. pronto); destaca a corrente.
+            const selecionado = ABA_DO_PASSO[item.passo] === aba &&
+              (aba !== 'pronto' || item.passo === Math.min(Math.max(atual, 5), 7));
 
             const corMarcador =
               travado ? ESCURO.vermelho
@@ -589,6 +642,20 @@ const ArquiteturaPage: React.FC<IArquiteturaPageProps> = ({
   // Aberto por um link (ex.: B.O.M. da Proposta Técnica em um ambiente).
   const [bomId, setBomId] = React.useState<string>(() => consumirAberturaRegistro(CHAVE_ABERTURA_BOM) || '');
   const [aba, setAba] = React.useState<AbaBom>('demanda');
+  // Dentro de cada etapa: o conteúdo da etapa ou o histórico do B.O.M.
+  const [vistaBom, setVistaBom] = React.useState<'etapa' | 'historico'>('etapa');
+  // Revisão anterior aberta para consulta ('' = revisão atual).
+  const [revisaoVista, setRevisaoVista] = React.useState<string>('');
+  React.useEffect(() => { setRevisaoVista(''); }, [bomId]);
+  // Rodapé único de ações (fluxo + etapa), sempre no fim da tela.
+  const [encaixeFluxo, setEncaixeFluxo] = React.useState<HTMLElement | null>(null);
+  const [encaixeComentario, setEncaixeComentario] = React.useState<HTMLElement | null>(null);
+  const [encaixeEtapa, setEncaixeEtapa] = React.useState<HTMLElement | null>(null);
+  const encaixesRodape = React.useMemo(
+    () => ({ fluxo: encaixeFluxo, comentario: encaixeComentario, etapa: encaixeEtapa }),
+    [encaixeFluxo, encaixeComentario, encaixeEtapa]
+  );
+  React.useEffect(() => { setVistaBom('etapa'); }, [aba, bomId]);
 
   // Etapa 3 — seleção de kit do B.O.M. aberto.
   const [selecaoKit, setSelecaoKit] = React.useState<ISelecaoKit | undefined>(undefined);
@@ -894,6 +961,20 @@ const ArquiteturaPage: React.FC<IArquiteturaPageProps> = ({
     }
   };
 
+  // Revisões anteriores (obsoletas) do B.O.M.: lidas em qualquer etapa,
+  // ao abrir o B.O.M. e sempre que a revisão muda.
+  const [revisoesArquivadas, setRevisoesArquivadas] = React.useState<IRevisaoBomArquivada[]>([]);
+  const revisaoDoBom = bom ? bom.revisao : '';
+  React.useEffect(() => {
+    setRevisoesArquivadas([]);
+    if (!servico || !bomId) {
+      return;
+    }
+    servico.lerSelecaoKit(bomId)
+      .then(lida => setRevisoesArquivadas(lida && lida !== 'semColuna' && lida.revisoesAnteriores ? lida.revisoesAnteriores : []))
+      .catch(() => undefined);
+  }, [servico, bomId, revisaoDoBom]);
+
   // Carrega a seleção de kit ao abrir a etapa 3 ou 4.
   React.useEffect(() => {
     if (!servico || !bomId || (aba !== 'kit' && aba !== 'hh' && aba !== 'pronto') || kitCarregado === bomId) {
@@ -953,6 +1034,7 @@ const ArquiteturaPage: React.FC<IArquiteturaPageProps> = ({
     const ultima = visao ? visao.ultimaAnalise[demanda.id] : undefined;
 
     return (
+      <EncaixesRodapeContext.Provider value={encaixesRodape}>
       <section style={{ fontFamily: FONTE }}>
         <CabecalhoBom
           bom={bom}
@@ -962,7 +1044,23 @@ const ArquiteturaPage: React.FC<IArquiteturaPageProps> = ({
           aba={aba}
           onAba={setAba}
           onVoltar={() => { setBomId(''); window.scrollTo(0, 0); }}
+          revisoesAnteriores={revisoesArquivadas.map(r => r.revisao)}
+          revisaoVista={revisaoVista}
+          onRevisao={setRevisaoVista}
         />
+
+        {revisaoVista && revisoesArquivadas.filter(r => r.revisao === revisaoVista).map(arquivo => (
+          <RevisaoObsoletaBom
+            key={arquivo.revisao}
+            numeroBom={bom.numero.replace(/^BOM\s*/i, '')}
+            revisaoAtual={bom.revisao}
+            arquivo={arquivo}
+            onVoltar={() => setRevisaoVista('')}
+          />
+        ))}
+
+        {/* Revisão atual (fica escondida enquanto uma obsoleta é consultada) */}
+        <div style={{ display: revisaoVista ? 'none' : 'contents' }}>
 
         {mensagem && <div role="status" style={{ ...cartao, background: '#E7F6EC', borderColor: '#107C10', color: '#107C10', fontWeight: 700, padding: '10px 14px' }}>✓ {mensagem}</div>}
         {erro && <div role="alert" style={{ ...cartao, background: '#FDE7E9', borderColor: '#B42318', color: COR.azul, padding: '10px 14px', fontSize: '13px' }}>{erro}</div>}
@@ -1007,6 +1105,9 @@ const ArquiteturaPage: React.FC<IArquiteturaPageProps> = ({
                       : undefined
                   }
                   dataverseService={dataverseService}
+                  encaixeAcoes={encaixeFluxo}
+                  encaixeComentario={encaixeComentario}
+                  comentarioSobDemanda
                   onExecutar={(acaoChave, comentario, valoresPainel) =>
                     acaoFluxo({
                       acaoChave,
@@ -1022,8 +1123,36 @@ const ArquiteturaPage: React.FC<IArquiteturaPageProps> = ({
           })()
         }
 
+        {/* Abas: conteúdo da etapa | Histórico */}
+        {!fluxoCarregando && (
+          <div role="tablist" aria-label="Conteúdo do B.O.M." style={{ display: 'flex', gap: '4px', borderBottom: `1px solid ${COR.borda}`, marginBottom: '14px' }}>
+            {([
+              { chave: 'etapa' as const, rotulo: ({ demanda: 'Dados da demanda', gonogo: 'Matriz Go/No-Go', kit: 'Seleção de kit', hh: 'Cálculo de HH', pronto: 'B.O.M. pronto' } as Record<AbaBom, string>)[aba] },
+              { chave: 'historico' as const, rotulo: `Histórico${estadoFluxo ? ` (${estadoFluxo.instancia.historico.length})` : ''}` }
+            ]).map(item => {
+              const ativa = vistaBom === item.chave;
+              return (
+                <button
+                  key={item.chave}
+                  type="button"
+                  role="tab"
+                  aria-selected={ativa}
+                  onClick={() => setVistaBom(item.chave)}
+                  style={{
+                    padding: '9px 16px', border: 0, background: 'transparent', cursor: 'pointer', fontFamily: FONTE,
+                    fontSize: '13.5px', fontWeight: 700, color: ativa ? COR.azul : COR.texto2,
+                    borderBottom: ativa ? '3px solid #0F6CBD' : '3px solid transparent', marginBottom: '-1px'
+                  }}
+                >
+                  {item.rotulo}
+                </button>
+              );
+            })}
+          </div>
+        )}
+
         {
-          !fluxoCarregando && aba === 'demanda' && (
+          !fluxoCarregando && vistaBom === 'etapa' && aba === 'demanda' && (
             <DadosDemandaEtapa
               demanda={demanda}
               usuarios={usuarios}
@@ -1077,7 +1206,7 @@ const ArquiteturaPage: React.FC<IArquiteturaPageProps> = ({
         }
 
         {
-          !fluxoCarregando && aba === 'gonogo' && (
+          !fluxoCarregando && vistaBom === 'etapa' && aba === 'gonogo' && (
             !demanda.cadastroCompleto
               ? (
                 <div style={{ ...cartao, textAlign: 'center' }}>
@@ -1162,7 +1291,7 @@ const ArquiteturaPage: React.FC<IArquiteturaPageProps> = ({
         }
 
         {
-          !fluxoCarregando && aba === 'kit' && (
+          !fluxoCarregando && vistaBom === 'etapa' && aba === 'kit' && (
             kitCarregado !== bom.id
               ? <div style={{ ...cartao, color: COR.texto2 }}>Carregando a seleção de kit...</div>
               : (
@@ -1219,7 +1348,7 @@ const ArquiteturaPage: React.FC<IArquiteturaPageProps> = ({
         }
 
         {
-          !fluxoCarregando && aba === 'hh' && (
+          !fluxoCarregando && vistaBom === 'etapa' && aba === 'hh' && (
             <>
               {(() => {
                 // Valor dos itens da Seleção de kit (preços do CIGAM): base
@@ -1259,7 +1388,7 @@ const ArquiteturaPage: React.FC<IArquiteturaPageProps> = ({
                     setSelecaoKit(selecao);
                   };
                   return (
-                    <div style={{ display: 'flex', justifyContent: 'flex-end', alignItems: 'center', gap: '10px', marginTop: '16px', flexWrap: 'wrap' }}>
+                    <RodapeAcoes>
                       {!enviado && pendencias.length > 0 && (
                         <span style={{ fontSize: '12.5px', color: '#B45309', marginRight: 'auto' }}>{pendencias.join(' ')}</span>
                       )}
@@ -1299,8 +1428,16 @@ const ArquiteturaPage: React.FC<IArquiteturaPageProps> = ({
                                 ? { ...selecaoKit, complementosHH: { ...complementosHH, atualizadoEm: new Date().toISOString(), atualizadoPor: nome } }
                                 : selecaoKit;
                               const entrada = entradaValores();
+                              // Total do projeto no histórico (vale também para fluxos
+                              // publicados antes do campo "Total do projeto").
+                              const totalHH = entrada && entrada.custoProjeto !== undefined
+                                ? resumoValoresBom(entrada.custoProjeto, selecaoNova.complementosHH).total
+                                : undefined;
                               await acaoFluxo({
                                 papelEsperado: 'hh',
+                                comentario: totalHH !== undefined
+                                  ? `Total do projeto: ${formatarMoeda(totalHH)} (itens + Implantação + Supply + integração + manutenção)`
+                                  : undefined,
                                 valores: () => (entrada ? valoresDoBom({ ...entrada, selecao: selecaoNova }) : {}),
                                 preparar: async () => {
                                   if (complementosAlterados) {
@@ -1328,7 +1465,7 @@ const ArquiteturaPage: React.FC<IArquiteturaPageProps> = ({
                         Avançar para B.O.M. pronto →
                       </button>
                       )}
-                    </div>
+                    </RodapeAcoes>
                   );
                 })()
               }
@@ -1337,7 +1474,7 @@ const ArquiteturaPage: React.FC<IArquiteturaPageProps> = ({
         }
 
         {
-          !fluxoCarregando && aba === 'pronto' && (
+          !fluxoCarregando && vistaBom === 'etapa' && aba === 'pronto' && (
             kitCarregado !== bom.id
               ? <div style={{ ...cartao, color: COR.texto2 }}>Carregando o B.O.M....</div>
               : (
@@ -1376,7 +1513,7 @@ const ArquiteturaPage: React.FC<IArquiteturaPageProps> = ({
                       return;
                     }
                     const nome = contexto && contexto.nome ? contexto.nome : '';
-                    const selecao: ISelecaoKit = { ...selecaoKit, bomEnviado: { ...congelado, por: nome } };
+                    const selecao: ISelecaoKit = { ...selecaoKit, bomEnviado: { ...congelado, por: nome, revisao: bom.revisao } };
                     if (comFluxo) {
                       if (!editavel('bomPronto')) {
                         setErro(avisoEdicao('bomPronto'));
@@ -1415,11 +1552,29 @@ const ArquiteturaPage: React.FC<IArquiteturaPageProps> = ({
         }
 
         {
-          !fluxoCarregando && estadoFluxo && (
+          !fluxoCarregando && vistaBom === 'historico' && estadoFluxo && (
             <HistoricoFluxoBom instancia={estadoFluxo.instancia} />
           )
         }
+
+        {/* Rodapé de ações: comentário (quando aberto) e botões do fluxo e da etapa */}
+        <div
+          style={{
+            position: 'sticky', bottom: 0, zIndex: 10, marginTop: '16px',
+            display: vistaBom === 'historico' ? 'none' : 'block',
+            background: '#FFFFFF', border: `1px solid ${COR.borda}`, borderRadius: '14px',
+            padding: '10px 14px', boxShadow: '0 -6px 20px rgba(32,42,68,.08)'
+          }}
+        >
+          <div ref={setEncaixeComentario} />
+          <div style={{ display: 'flex', gap: '10px', justifyContent: 'flex-end', alignItems: 'center', flexWrap: 'wrap' }}>
+            <div ref={setEncaixeFluxo} style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', marginRight: 'auto' }} />
+            <div ref={setEncaixeEtapa} style={{ display: 'flex', gap: '10px', alignItems: 'center', flexWrap: 'wrap', justifyContent: 'flex-end' }} />
+          </div>
+        </div>
+        </div>
       </section>
+      </EncaixesRodapeContext.Provider>
     );
   }
 
@@ -1587,7 +1742,7 @@ const ArquiteturaPage: React.FC<IArquiteturaPageProps> = ({
                       </td>
                       <td style={{ padding: '10px 12px', borderBottom: `1px solid ${COR.borda}`, fontSize: '13px' }}>{l.bom.responsavelNome}</td>
                       <td style={{ padding: '10px 12px', borderBottom: `1px solid ${COR.borda}` }}>
-                        <span style={{ fontSize: '11px', color: COR.texto2, marginRight: '6px' }}>{est.passo}/5</span>
+                        <span style={{ fontSize: '11px', color: COR.texto2, marginRight: '6px' }}>{est.passo}/{PASSOS.length}</span>
                         <Selo texto={est.texto} cor={est.cor} fundo={est.fundo} />
                         {aguardaVoce(l.bom) && <div style={{ fontSize: '11.5px', fontWeight: 700, color: '#B45309', marginTop: '3px' }}>● Aguardando você</div>}
                       </td>

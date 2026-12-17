@@ -3,6 +3,15 @@ import {
 } from '../notificacoes/NotificacaoFluxoService';
 
 import {
+  CHAVE_REVISAO_REGISTRO
+} from './esquemaAmbientes';
+
+import {
+  REVISAO_INICIAL_REGISTRO,
+  controlaRevisao
+} from './layoutAmbiente';
+
+import {
   IDependenciasSubprocessoAmbiente,
   ID_ATOR_INTEGRACAO,
   ISolicitanteFilho,
@@ -20,6 +29,10 @@ import {
 import {
   executarScriptIsolado
 } from '../../components/fluxo/executarScriptIsolado';
+
+import {
+  chamarIntegracaoDoScript
+} from '../integracoes/chamarIntegracao';
 
 import {
   DataverseService
@@ -90,6 +103,10 @@ import {
 import {
   avisosFluxoAmbiente
 } from './compatibilidadeFluxoAmbiente';
+
+import {
+  AmbienteValoresService
+} from './AmbienteValoresService';
 
 import {
   REGISTRO,
@@ -205,6 +222,19 @@ class AmbienteFluxoRepositorio implements IFluxoRepositorio {
 // Tipos usados pelas telas
 // ------------------------------------------------------------
 
+
+// Compara o identificador vindo da integração com o id/chave interno
+// ou com o nome/rótulo mostrado no editor (sem acento, maiúsculas e
+// espaços extras).
+const normalizarIdentificador = (valor: string): string =>
+  (valor || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ').trim().toLowerCase();
+
+export const mesmoIdentificador = (pedido: string, id: string, nome?: string): boolean => {
+  const alvo = normalizarIdentificador(pedido);
+  return alvo.length > 0 &&
+    (alvo === normalizarIdentificador(id) || (!!nome && alvo === normalizarIdentificador(nome)));
+};
+
 export interface IEstadoFluxoRegistro {
   instancia: IFluxoInstancia;
   definicao: IFluxoDefinicao;
@@ -319,7 +349,7 @@ export class AmbienteFluxoService {
         };
       }
 
-      return { ativo: true, motivo: '', processo, definicao: publicada, avisos: avisosFluxoAmbiente(publicada) };
+      return { ativo: true, motivo: '', processo, definicao: publicada, avisos: avisosFluxoAmbiente(publicada, controlaRevisao(ambiente.layoutJson)) };
     } catch (erro) {
       return { ativo: false, motivo: `Não foi possível ler o fluxo do ambiente: ${mensagem(erro)}` };
     }
@@ -395,10 +425,13 @@ export class AmbienteFluxoService {
             elemento.script,
             {
               valores: instancia.valores,
-              registro: { codigo: registro.codigo, titulo: registro.titulo },
+              registro: { codigo: registro.codigo, titulo: registro.titulo, id: registro.id },
               usuario: usuario || { id: '', nome: '' }
             },
-            this.dataverse
+            this.dataverse,
+            undefined,
+            // DGT.integracao: Custom API com o registro e a tarefa da tela.
+            pedido => chamarIntegracaoDoScript(this.dataverse, { registroId: registro.id, elementoId: elemento.id }, pedido)
           )
           : { valores: {}, erros: ['o script não está configurado.'], log: [] },
       resolverResponsaveis: (responsaveis, valores) =>
@@ -617,7 +650,9 @@ export class AmbienteFluxoService {
           {
             revisaoId: registro.id,
             documentoId: registro.id,
-            revisao: registro.codigo,
+            // Ambiente com revisão: nasce Rev.00A e os eventos de
+            // revisão do fluxo numeram como nos documentos.
+            revisao: controlaRevisao(ambiente.layoutJson) ? REVISAO_INICIAL_REGISTRO : registro.codigo,
             ator: await this.ator(disponibilidade.definicao, registro, contexto),
             simulado: false,
             valoresIniciais: extras ? extras.valoresIniciais : undefined,
@@ -773,8 +808,10 @@ export class AmbienteFluxoService {
       return { ok: false, ignorado: true, erros: [`O fluxo do registro ${registro.codigo} ainda não começou.`], avisos: [] };
     }
     const atual = obterElementoAtual(antes.definicao, antes.instancia);
-    if (!atual || atual.id !== pedido.etapa) {
-      const esperada = antes.definicao.elementos.find(item => item.id === pedido.etapa);
+    // A etapa pode vir pelo id interno ou pelo nome que aparece no
+    // desenho; o botão, pela chave ou pelo texto do botão.
+    if (!atual || !mesmoIdentificador(pedido.etapa, atual.id, atual.nome)) {
+      const esperada = antes.definicao.elementos.find(item => mesmoIdentificador(pedido.etapa, item.id, item.nome));
       return {
         ok: false,
         ignorado: true,
@@ -782,7 +819,9 @@ export class AmbienteFluxoService {
         avisos: []
       };
     }
-    if (!atual.acoes.some(acao => acao.chave === pedido.botao)) {
+    const botao = atual.acoes.find(acao => acao.chave === pedido.botao) ||
+      atual.acoes.find(acao => mesmoIdentificador(pedido.botao, acao.chave, acao.rotulo));
+    if (!botao) {
       return { ok: false, erros: [`A etapa "${atual.nome}" não tem o botão "${pedido.botao}" (confira a entrada nas regras do conector).`], avisos: [] };
     }
     await this.vinculos();
@@ -792,7 +831,7 @@ export class AmbienteFluxoService {
       resultado = await this.fluxo.executar(
         registro.id,
         {
-          acaoChave: pedido.botao,
+          acaoChave: botao.chave,
           comentario: pedido.aviso,
           valores: {},
           ator,
@@ -1113,7 +1152,10 @@ export class AmbienteFluxoService {
     const corpoLayout: Record<string, unknown> = {
       ...corpo,
       [REGISTRO.etapaAtualId]: concluido || !atual ? null : atual.id,
-      [REGISTRO.valores]: JSON.stringify(instancia.valores || {}).substring(0, 1000000)
+      [REGISTRO.valores]: JSON.stringify({
+        ...(instancia.valores || {}),
+        ...(/^Rev\./.test(instancia.revisao || '') ? { [CHAVE_REVISAO_REGISTRO]: instancia.revisao } : {})
+      }).substring(0, 1000000)
     };
 
     try {
@@ -1126,10 +1168,22 @@ export class AmbienteFluxoService {
         // Colunas ainda não criadas: grava o essencial.
         await this.dataverse.atualizarRegistro(TABELAS_AMBIENTE.registro, registro.id, corpo);
       }
-      return '';
     } catch (erro) {
       return `O fluxo avançou, mas a situação do registro não foi atualizada: ${mensagem(erro)}`;
     }
+
+    // Valores dos campos para consulta (dgt_ambientevalor). Uma falha
+    // aqui não bloqueia nem assusta: o fluxo já avançou, e o
+    // Administrador pode reindexar o ambiente.
+    const avisoIndice =
+      await new AmbienteValoresService(this.dataverse).sincronizar(
+        { id: registro.id, ambienteId: registro.ambienteId, codigo: registro.codigo, valores: instancia.valores || {} },
+        definicao.metadados
+      );
+    if (avisoIndice) {
+      console.warn(`[ambientes] ${registro.codigo || registro.id}: ${avisoIndice}`);
+    }
+    return '';
   }
 
   // ----------------------------------------------------------

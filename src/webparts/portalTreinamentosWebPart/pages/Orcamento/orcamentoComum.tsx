@@ -360,16 +360,20 @@ export const gerarCsvOrcamento = (
   incluirContasZeradas: boolean
 ): string => {
 
+  // Coluna "Tipo": para somar no Excel, filtre só "Conta" e "Subitem".
+  // "Total do grupo", "Subtotal (soma dos subitens)" (conta mãe, ex.:
+  // 4.1.4.01.01.018), "Resultado" e "%" já são somas — somá-los junto
+  // com as contas conta o mesmo valor duas vezes.
   const cabecalho =
-    ['Cenário', 'Linha', 'Código', 'Conta']
+    ['Cenário', 'Linha', 'Código', 'Conta', 'Tipo']
       .concat(NOMES_MESES.map(mes => `${mes}/${ano}`))
       .concat(['Total']);
 
   const saida: string[] = [cabecalho.join(';')];
 
   // total: informado nas linhas de % (o % do ano não é a soma dos meses).
-  const linhaCsv = (grupo: string, codigo: string, conta: string, valores: number[], total?: number): string =>
-    [CENARIO_ORCADO, grupo, codigo, conta].map(textoCsv)
+  const linhaCsv = (grupo: string, codigo: string, conta: string, valores: number[], total?: number, tipo = 'Conta'): string =>
+    [CENARIO_ORCADO, grupo, codigo, conta, tipo].map(textoCsv)
       .concat(valores.map(numeroCsv))
       .concat([numeroCsv(total !== undefined ? total : somar(valores))])
       .join(';');
@@ -380,7 +384,7 @@ export const gerarCsvOrcamento = (
   const dre = calcularDre(linhas);
 
   const exportarGrupo = (grupo: { grupo: string; totais: number[]; contas: IContaSomada[] }): void => {
-    saida.push(linhaCsv(termoExibido(grupo.grupo), '', 'TOTAL', grupo.totais));
+    saida.push(linhaCsv(termoExibido(grupo.grupo), '', 'TOTAL', grupo.totais, undefined, 'Total do grupo'));
     const paisExportados: string[] = [];
     grupo.contas.forEach(conta => {
       if (conta.pai && paisExportados.indexOf(conta.pai) < 0) {
@@ -389,10 +393,10 @@ export const gerarCsvOrcamento = (
         grupo.contas
           .filter(item => item.pai === conta.pai)
           .forEach(item => item.valores.forEach((valor, mes) => { soma[mes] = arredondar(soma[mes] + valor); }));
-        saida.push(linhaCsv(termoExibido(grupo.grupo), conta.pai, CONTAS_MAE[conta.pai] || conta.pai, soma));
+        saida.push(linhaCsv(termoExibido(grupo.grupo), conta.pai, CONTAS_MAE[conta.pai] || conta.pai, soma, undefined, 'Subtotal (soma dos subitens)'));
       }
       if (conta.codigo !== conta.pai) {
-        saida.push(linhaCsv(termoExibido(grupo.grupo), conta.codigo, conta.conta, conta.valores));
+        saida.push(linhaCsv(termoExibido(grupo.grupo), conta.codigo, conta.conta, conta.valores, undefined, conta.pai ? 'Subitem' : 'Conta'));
       }
     });
   };
@@ -410,7 +414,8 @@ export const gerarCsvOrcamento = (
       '',
       item.tipo === 'percentual' ? '%' : 'RESULTADO',
       dre[item.id] || [],
-      item.tipo === 'percentual' ? totalAnualDre(item.id, dre) : undefined
+      item.tipo === 'percentual' ? totalAnualDre(item.id, dre) : undefined,
+      item.tipo === 'percentual' ? '%' : 'Resultado'
     ));
   });
 
@@ -426,7 +431,8 @@ export const gerarCsvOrcamento = (
       const sinal = sinalDaConta(linha.codigo);
       const valores = (linha.executado || []).map(valor => arredondar((valor || 0) * sinal));
       saida.push(
-        [CENARIO_EXECUTADO, termoExibido(linha.grupo), linha.codigo, linha.conta].map(textoCsv)
+        [CENARIO_EXECUTADO, termoExibido(linha.grupo), linha.codigo, linha.conta,
+          PLANO_CONTAS.some(conta => conta.grupo === linha.grupo && conta.codigo === linha.codigo && !!conta.pai) ? 'Subitem' : 'Conta'].map(textoCsv)
           .concat(valores.map(numeroCsv))
           .concat([numeroCsv(somar(valores))])
           .join(';')

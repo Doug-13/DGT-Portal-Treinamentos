@@ -73,8 +73,15 @@ const TABELAS: { [tabela: string]: Array<Record<string, unknown>> } = {
     { _dgt_documentorevisao_value: 'rev-2', dgt_etapanome: 'Revisão', createdon: '2027-04-01T12:00:00Z', dgt_concluidaem: '2027-04-04T12:00:00Z' }
   ],
   dgt_ambienteregistro: [
-    { _dgt_area_value: 'area-pro', dgt_codigo: 'SOL-1', dgt_etapaatual: 'Análise', dgt_prazoetapa: emDias(10), createdon: '2027-05-01T12:00:00Z' },
-    { dgt_codigo: 'SOL-2', dgt_etapaatual: 'Triagem', createdon: '2027-05-02T12:00:00Z' }
+    { dgt_ambienteregistroid: 'reg-1', _dgt_area_value: 'area-pro', dgt_codigo: 'SOL-1', dgt_etapaatual: 'Análise', dgt_prazoetapa: emDias(10), createdon: '2027-05-01T12:00:00Z' },
+    { dgt_ambienteregistroid: 'reg-2', dgt_codigo: 'SOL-2', dgt_etapaatual: 'Triagem', createdon: '2027-05-02T12:00:00Z' }
+  ],
+  dgt_ambientevalor: [
+    { _dgt_registro_value: 'reg-1', dgt_chave: 'valor', dgt_rotulo: 'Valor estimado', dgt_valortexto: '1.500,00', dgt_valornumero: 1500 },
+    { _dgt_registro_value: 'reg-1', dgt_chave: 'abertura', dgt_rotulo: 'Data de abertura', dgt_valortexto: '01/03/2027', dgt_valordata: '2027-03-01' },
+    { _dgt_registro_value: 'reg-2', dgt_chave: 'fornecedor', dgt_rotulo: 'Fornecedor', dgt_valortexto: 'ACME' },
+    { _dgt_registro_value: 'reg-2', dgt_chave: 'checklist', dgt_rotulo: 'Checklist', dgt_linha: 2, dgt_coluna: 'resultado', dgt_rotulocoluna: 'Resultado', dgt_valortexto: 'NC' },
+    { _dgt_registro_value: 'reg-de-outro-ano', dgt_chave: 'fornecedor', dgt_rotulo: 'Fornecedor', dgt_valortexto: 'Antigo' }
   ],
   dgt_licitacaoacompanhamento: [{ dgt_numeroedital: 'PE 10/2027', dgt_orgao: 'Prefeitura', dgt_valorestimado: 150000, createdon: '2027-06-01T12:00:00Z' }],
   dgt_fornecedordocumento: [{ dgt_datavencimento: emDias(-1), '_dgt_fornecedor_value@OData.Community.Display.V1.FormattedValue': 'Fornecedor X' }],
@@ -147,6 +154,18 @@ describe('Fontes dos módulos da plataforma', () => {
     expect((await carregar('ambientes.registros', ['area-ctl'])).map(l => l.codigo)).toEqual([]);
   });
 
+  it('ambientes.valores: valores (e células de tabela) dos registros do ano, respeitando a área do registro', async () => {
+    const todos = await carregar('ambientes.valores');
+    expect(todos.map(l => `${l.codigo}:${l.chaveCampo}`).sort()).toEqual(['SOL-1:abertura', 'SOL-1:valor', 'SOL-2:checklist', 'SOL-2:fornecedor']);
+    expect(todos.filter(l => l.chaveCampo === 'checklist')[0]).toMatchObject({ campo: 'Checklist', coluna: 'Resultado', linha: 2, valor: 'NC' });
+    expect(todos.filter(l => l.chaveCampo === 'valor')[0].linha).toBeUndefined();
+    expect(todos.filter(l => l.chaveCampo === 'valor')[0]).toMatchObject({ campo: 'Valor estimado', valor: '1.500,00', valorNumero: 1500, etapa: 'Análise', area: 'PRO · PROCESSOS' });
+    expect(todos.filter(l => l.chaveCampo === 'abertura')[0]).toMatchObject({ mesValor: 3, valorNumero: undefined });
+    // Registro sem área: só para quem vê todas as áreas.
+    expect((await carregar('ambientes.valores', ['area-pro'])).map(l => l.chaveCampo).sort()).toEqual(['abertura', 'valor']);
+    expect(await carregar('ambientes.valores', ['area-ctl'])).toEqual([]);
+  });
+
   it('licitacoes.editais: área LIC; gestor de outra área não vê', async () => {
     expect(await carregar('licitacoes.editais', ['area-lic'])).toEqual([expect.objectContaining({ area: 'LIC · LICITAÇÕES', edital: 'PE 10/2027', valorEstimado: 150000 })]);
     expect(await carregar('licitacoes.editais', ['area-ctl'])).toEqual([]);
@@ -168,7 +187,7 @@ describe('Fontes dos módulos da plataforma', () => {
 
   it('todas as fontes novas: cada linha só usa campos declarados e valores da lista fechada', async () => {
     const novas = CATALOGO_DASHBOARD.filter(f => /^(treinamentos|documentos\.tarefas|ambientes|licitacoes|fornecedores|projetos)/.test(f.id));
-    expect(novas.map(f => f.id)).toHaveLength(9);
+    expect(novas.map(f => f.id)).toHaveLength(10);
     for (const fonte of novas) {
       const linhas = await carregar(fonte.id);
       expect(linhas.length).toBeGreaterThan(0);

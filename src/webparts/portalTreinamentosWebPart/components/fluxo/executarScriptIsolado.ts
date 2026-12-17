@@ -1,4 +1,8 @@
 import {
+  lerNonceDaPagina
+} from '../../utils/nonceCsp';
+
+import {
   DataverseService
 } from '../../services/DataverseService';
 
@@ -12,7 +16,10 @@ import {
   IEntradaScript,
   IResultadoScript,
   TEMPO_LIMITE_PADRAO,
+  camposIgnoradosScript,
   filtrarSaidaScript,
+  integracaoLiberada,
+  normalizarNomeIntegracao,
   montarDocumentoScript,
   urlPermitida
 } from '../../services/fluxo/scriptFluxo';
@@ -29,6 +36,9 @@ import {
 //   servidor  → só as ações que a TELA do registro oferece (ex.: B.O.M.
 //               → lancarBomCigam). O script não escolhe o registro nem
 //               vê credenciais: a ação roda no servidor (Custom API).
+//   integracao→ só as integrações liberadas na tarefa; quem chama o
+//               sistema de fora é o SERVIDOR (dgt_ChamarIntegracao), com
+//               o segredo da integração. No teste do editor, simulado.
 // Ao fim (ou no tempo limite) o quadro é removido.
 // ============================================================
 
@@ -42,7 +52,9 @@ interface IMensagemScript {
   fonte?: string;
   filtros?: Record<string, string | number | boolean>;
   url?: string;
-  opcoes?: { metodo?: string; corpo?: unknown };
+  opcoes?: { metodo?: string; corpo?: unknown; caminho?: string };
+  nome?: string;
+  corpo?: unknown;
   texto?: string;
   acao?: string;
   dados?: Record<string, unknown>;
@@ -52,11 +64,29 @@ interface IMensagemScript {
 // Ações de servidor que a tela oferece ao script (nome → execução).
 export type AcoesServidorScript = Record<string, (dados: Record<string, unknown>) => Promise<unknown>>;
 
+// Chamada de integração (DGT.integracao). A tela do registro liga à
+// Custom API; o editor liga a um simulador (nada é enviado).
+export interface IPedidoIntegracaoScript {
+  nome: string;
+  corpo: unknown;
+  metodo?: string;
+  caminho?: string;
+}
+export type ChamarIntegracaoScript = (pedido: IPedidoIntegracaoScript) => Promise<unknown>;
+
+// Simulador do teste do editor: não chama nada e mostra no log o que iria.
+export const simularIntegracao = (log: (texto: string) => void): ChamarIntegracaoScript =>
+  async pedido => {
+    log(`[teste] DGT.integracao('${pedido.nome}'): nada foi enviado. Dados: ${JSON.stringify(pedido.corpo).substring(0, 800)}`);
+    return { ok: true, status: 0, simulado: true, dados: null, texto: '', mensagem: 'Teste do editor: a integração não foi chamada.' };
+  };
+
 export const executarScriptIsolado = (
   config: IConfigScript,
   entrada: IEntradaScript,
   dataverseService?: DataverseService,
-  acoesServidor?: AcoesServidorScript
+  acoesServidor?: AcoesServidorScript,
+  chamarIntegracao?: ChamarIntegracaoScript | 'simular'
 ): Promise<IResultadoScript> =>
   config.acaoNativa
     // Ação nativa não roda no quadro isolado: quem a executa é a tela do
@@ -75,7 +105,8 @@ export const executarScriptIsolado = (
     quadro.setAttribute('sandbox', 'allow-scripts');
     quadro.setAttribute('aria-hidden', 'true');
     quadro.style.cssText = 'position:absolute;width:0;height:0;border:0;visibility:hidden;';
-    quadro.srcdoc = montarDocumentoScript(config.codigo);
+    // Com o nonce da página: o SharePoint bloqueia script embutido sem ele.
+    quadro.srcdoc = montarDocumentoScript(config.codigo, lerNonceDaPagina());
 
     let terminado = false;
     let relogio = 0;
@@ -221,6 +252,33 @@ export const executarScriptIsolado = (
         return;
       }
 
+      if (m.tipo === 'integracao') {
+        const nome = normalizarNomeIntegracao(m.nome);
+        if (!integracaoLiberada(config, nome)) {
+          responder({ tipo: 'resposta', id: m.id, ok: false, erro: `A integração "${nome}" não está liberada nesta tarefa.` });
+          return;
+        }
+        const chamar =
+          chamarIntegracao === 'simular'
+            ? simularIntegracao(texto => { if (log.length < LIMITE_LOG) { log.push(texto.substring(0, 1000)); } })
+            : chamarIntegracao;
+        if (!chamar) {
+          responder({ tipo: 'resposta', id: m.id, ok: false, erro: `Integrações (DGT.integracao) não estão disponíveis nesta tela: use a tarefa num ambiente.` });
+          return;
+        }
+        const opcoes = m.opcoes && typeof m.opcoes === 'object' ? m.opcoes : {};
+        pausarRelogio();
+        chamar({
+          nome,
+          corpo: m.corpo === undefined ? {} : m.corpo,
+          metodo: opcoes.metodo ? String(opcoes.metodo) : undefined,
+          caminho: opcoes.caminho ? String(opcoes.caminho) : undefined
+        })
+          .then(dados => { retomarRelogio(); responder({ tipo: 'resposta', id: m.id, ok: true, dados }); })
+          .catch((erro: unknown) => { retomarRelogio(); responder({ tipo: 'resposta', id: m.id, ok: false, erro: erro instanceof Error ? erro.message : String(erro) }); });
+        return;
+      }
+
       if (m.tipo === 'fim') {
         const r = m.resultado || {};
         if (r.erro) {
@@ -229,6 +287,7 @@ export const executarScriptIsolado = (
         }
         terminar({
           valores: filtrarSaidaScript(config, r.valores),
+          ignorados: camposIgnoradosScript(config, r.valores),
           erros: [],
           mensagem: r.mensagem ? String(r.mensagem).substring(0, 300) : undefined,
           log

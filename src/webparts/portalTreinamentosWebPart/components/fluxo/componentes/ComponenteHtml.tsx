@@ -1,6 +1,11 @@
 import * as React from 'react';
 
 import {
+  aplicarNonce,
+  lerNonceDaPagina
+} from '../../../utils/nonceCsp';
+
+import {
   DataverseService
 } from '../../../services/DataverseService';
 
@@ -121,7 +126,8 @@ const ComponenteHtml: React.FC<IComponenteHtmlProps> = (props) => {
 
   // O documento NÃO muda com o valor (senão o iframe recarregaria a
   // cada alteração e o usuário perderia o que está fazendo).
-  const documento = React.useMemo(() => montarDocumentoComponente(props.config.html || ''), [props.config.html]);
+  // Com o nonce da página: o SharePoint bloqueia script embutido sem ele.
+  const documento = React.useMemo(() => aplicarNonce(montarDocumentoComponente(props.config.html || ''), lerNonceDaPagina()), [props.config.html]);
 
   // Últimos valores, para o ouvinte de mensagens (registrado uma vez).
   const atual = React.useRef(props);
