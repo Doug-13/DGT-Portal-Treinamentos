@@ -22,7 +22,10 @@ describe('Coluna calculada (tabela)', () => {
   });
 
   it('fica vazia sem operando ou com divisão por zero', () => {
-    expect(calcularCelula(colunas[3], { quantidade: '10' }, colunas)).toBe('');
+    // Soma/subtração: vazia vale 0; as duas vazias = vazio.
+    expect(calcularCelula(colunas[3], { quantidade: '10' }, colunas)).toBe('10');
+    expect(calcularCelula(colunas[3], {}, colunas)).toBe('');
+    expect(calcularCelula(colunas[5], { valor: '10' }, colunas)).toBe('');
     const divisao: IColunaTabela = { chave: 'd', rotulo: 'D', tipo: 'calculado', calculo: { a: 'quantidade', operacao: '/', b: 'consumido' } };
     expect(calcularCelula(divisao, { quantidade: '10', consumido: '0' }, colunas.concat(divisao))).toBe('');
   });
@@ -30,7 +33,7 @@ describe('Coluna calculada (tabela)', () => {
   it('aplicarCalculos grava o resultado e remove o que ficou vazio', () => {
     const [linha] = aplicarCalculos([{ quantidade: '5', consumido: '2', saldo: '99' }], colunas);
     expect(linha.saldo).toBe('3');
-    const [vazia] = aplicarCalculos([{ quantidade: '5', saldo: '99' }], colunas);
+    const [vazia] = aplicarCalculos([{ item: 'x', saldo: '99' }], colunas);
     expect(vazia.saldo).toBeUndefined();
   });
 

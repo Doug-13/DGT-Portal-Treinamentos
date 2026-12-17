@@ -97,6 +97,7 @@ partir de duas colunas da mesma linha: **A (operação) B**.
 
 - `operacao`: `-`, `+`, `*` ou `/` (divisão por zero deixa vazio).
 - `a` e `b`: colunas `numero`, `data` ou outra `calculado` (pode encadear).
+- Em `-` e `+` de números, coluna vazia vale 0; as duas vazias = vazio.
 - Data − Data = diferença em **dias** (datas não somam nem multiplicam).
 - `casas`: casas decimais (padrão 2). O resultado é gravado na linha
   (com ponto decimal) e aparece formatado (1.234,5); não é digitado nem

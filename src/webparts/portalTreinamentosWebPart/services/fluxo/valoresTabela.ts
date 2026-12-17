@@ -92,6 +92,13 @@ export const calcularCelula = (
 
   const a = operando(calculo.a);
   const b = operando(calculo.b);
+  // Soma e subtração de números: coluna vazia vale 0 (ex.: Quantidade
+  // − Aderida sem nenhuma adesão = Quantidade). As duas vazias = vazio.
+  if ((calculo.operacao === '-' || calculo.operacao === '+') && !a.data && !b.data &&
+    (a.numero !== undefined || b.numero !== undefined)) {
+    a.numero = a.numero === undefined ? 0 : a.numero;
+    b.numero = b.numero === undefined ? 0 : b.numero;
+  }
   if (a.numero === undefined || b.numero === undefined) {
     return '';
   }
