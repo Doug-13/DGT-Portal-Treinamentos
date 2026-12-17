@@ -1073,6 +1073,39 @@ atingiu o tempo limite → linha na fila para Supply com o link da execução
 4. **Pendência (confirmar):** antecedência do aviso de contrato — proposta de 15 dias,
    igual à dos documentos.
 
+## 10b. Excluir fornecedores de teste em produção
+
+`scripts/dataverse/limpar-fornecedores.ps1` exclui **só os fornecedores informados por
+protocolo** e tudo o que é deles. Com o portal em produção, não existe mais "apagar
+tudo": sem `-Protocolos`, o script recusa rodar.
+
+```powershell
+cd scripts\dataverse
+
+# 1) Simulação (padrão): razão social, protocolo e contagem por tabela
+.\limpar-fornecedores.ps1 -UrlAmbiente https://<org>.crm2.dynamics.com -Protocolos FORN-2026-0001,FORN-2026-0002
+
+# 2) Exclusão (pede para digitar os protocolos para confirmar)
+.\limpar-fornecedores.ps1 -UrlAmbiente https://<org>.crm2.dynamics.com -Protocolos FORN-2026-0001,FORN-2026-0002 -Executar -IncluirEmails
+```
+
+- **Protocolo não encontrado:** o script para antes de alterar qualquer coisa.
+- **O que exclui, por fornecedor, das filhas para o pai:** documentos dos colaboradores,
+  colaboradores, documentos, consultas, histórico, contratos, ciclos de homologação (com o
+  estado do SUP-HOM) e o fornecedor.
+- **`-IncluirEmails`:** exclui da fila `dgt_implemail` só as linhas desses fornecedores:
+  assunto com o protocolo, ou `dgt_motivo` com o id do fornecedor (pedido de documentos,
+  documentos a vencer), de um ciclo dele (ficha recebida) ou de um contrato dele
+  (contratos a vencer). Notificações do fluxo SUP-HOM sem o protocolo no assunto ficam.
+- **Não mexe em:** outros fornecedores, tipos de documento, acessos a colaboradores,
+  estrutura, processo SUP-HOM e na numeração do protocolo (em produção ela não volta;
+  `-ReiniciarProtocolo` foi removido).
+- **Segurança:** só lê ids, razão social e protocolo; nunca lê nem mostra CNPJ, CPF,
+  dados bancários ou e-mails. Não salva backup (exporte pelo Power Apps antes, se
+  precisar). Quem roda precisa de Excluir nessas tabelas (Administrador do sistema).
+- **À mão:** apagar as pastas desses fornecedores no SharePoint (Gestão de Fornecedores ›
+  Documentos Compartilhados › Fornecedores) e cancelar envelopes de teste no Clicksign.
+
 ## 11. Pendências a confirmar
 
 1. Visão Contratos no módulo (seção 7d), além da aba do fornecedor — implementada

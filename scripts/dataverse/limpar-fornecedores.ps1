@@ -1,66 +1,90 @@
 ﻿<#
 .SYNOPSIS
-  Limpa os DADOS do módulo Fornecedores (cadastros de teste), para deixar
-  o ambiente pronto para produção.
+  Exclui do módulo Fornecedores SÓ os fornecedores informados por protocolo
+  (ex.: cadastros de teste que ficaram em produção) e tudo o que é deles.
 
 .DESCRIPTION
-  Exclui os registros destas tabelas, das filhas para o fornecedor:
-    dgt_colaboradordocumento    Documentos de colaborador
-    dgt_fornecedorcolaborador   Colaboradores de fornecedor
-    dgt_fornecedordocumento     Documentos de fornecedor
-    dgt_fornecedorconsulta      Consultas (CNPJá, CEIS, CNEP)
-    dgt_fornecedorhistorico     Histórico do cadastro
-    dgt_fornecedorcontrato      Contratos
-    dgt_fornecedorhomologacao   Ciclos de homologação (com o estado do
-                                fluxo SUP-HOM, que fica no próprio ciclo)
-    dgt_fornecedor              Fornecedores
+  O portal está em PRODUÇÃO: não existe mais "apagar tudo". O parâmetro
+  -Protocolos é obrigatório; sem ele o script recusa rodar.
+
+  Para cada protocolo (dgt_protocolo, ex.: FORN-2026-0001):
+    1. Localiza o fornecedor. Se algum protocolo não for encontrado, o script
+       PARA e não altera nada.
+    2. Exclui só os registros ligados a esse fornecedor, das filhas para o pai:
+         dgt_colaboradordocumento    Documentos dos colaboradores dele
+         dgt_fornecedorcolaborador   Colaboradores
+         dgt_fornecedordocumento     Documentos
+         dgt_fornecedorconsulta      Consultas (CNPJá, CEIS, CNEP)
+         dgt_fornecedorhistorico     Histórico do cadastro
+         dgt_fornecedorcontrato      Contratos
+         dgt_fornecedorhomologacao   Ciclos de homologação (com o estado do
+                                     fluxo SUP-HOM, que fica no próprio ciclo)
+         dgt_fornecedor              O fornecedor
+    3. Com -IncluirEmails, exclui da fila dgt_implemail só as linhas desses
+       fornecedores: assunto com o protocolo, ou dgt_motivo com o id do
+       fornecedor, de um ciclo ou de um contrato dele (pedido de documentos,
+       ficha recebida, documentos e contratos a vencer).
 
   NÃO mexe em:
-    • estrutura (tabelas, colunas, perfis de campo, Custom API, plugin);
-    • TIPOS DE DOCUMENTO (configuração) — só com -IncluirTiposDocumento;
-    • processo/fluxo SUP-HOM, áreas, usuários e dados de outros módulos;
-    • arquivos no SharePoint (apague à mão as subpastas em
-      Gestão de Fornecedores › Documentos Compartilhados › Fornecedores);
-    • fila de e-mails dgt_implemail — só com -IncluirEmails, e apenas as
-      linhas com remetente "fornecedores".
+    • nenhum outro fornecedor;
+    • configuração (tipos de documento, acessos a colaboradores), estrutura,
+      processo/fluxo SUP-HOM, áreas e usuários;
+    • numeração do protocolo (em produção ela não volta);
+    • notificações do fluxo SUP-HOM sem o protocolo no assunto;
+    • arquivos no SharePoint (apague à mão as pastas desses fornecedores em
+      Gestão de Fornecedores › Documentos Compartilhados › Fornecedores) e
+      envelopes no Clicksign.
 
   SEGURANÇA
-    • Sem -Executar o script só SIMULA: mostra quantos registros seriam
-      excluídos e não altera nada. Rode primeiro assim.
-    • Com -Executar ele pede para digitar LIMPAR antes de começar.
-    • NÃO salva backup: os registros têm colunas protegidas (CNPJ, CPF,
-      dados bancários) e um JSON local as deixaria expostas. Se precisar
-      guardar algo, exporte pelo Power Apps antes.
-    • O script nunca escreve na tela valores das colunas protegidas —
-      só contagens e nomes de fornecedor/razão social.
+    • Sem -Executar o script só SIMULA: mostra razão social, protocolo e
+      quantos registros de cada tabela seriam excluídos. Rode primeiro assim.
+    • Com -Executar ele pede para digitar o(s) protocolo(s) para confirmar.
+    • NÃO salva backup: os registros têm colunas protegidas (CNPJ, CPF, dados
+      bancários) e um arquivo local as deixaria expostas.
+    • O script só lê ids, razão social e protocolo: nunca lê nem mostra CNPJ,
+      CPF, dados bancários ou e-mails.
 
   PERMISSÃO
     Quem executa precisa de Excluir nessas tabelas (ex.: Administrador do
     sistema do ambiente). Os perfis do portal não têm Excluir.
 
-  PROTOCOLO
-    O número automático (FORN-AAAA-0001) NÃO volta para 1 sozinho. Para
-    reiniciar, use -ReiniciarProtocolo (SetAutoNumberSeed com 1).
-
 .EXAMPLE
   # 1) Simular
-  .\limpar-fornecedores.ps1 -UrlAmbiente https://suaorg.crm2.dynamics.com
+  .\limpar-fornecedores.ps1 -UrlAmbiente https://suaorg.crm2.dynamics.com -Protocolos FORN-2026-0001,FORN-2026-0002
 
 .EXAMPLE
-  # 2) Excluir de verdade, reiniciar o protocolo e limpar os e-mails do módulo
-  .\limpar-fornecedores.ps1 -UrlAmbiente https://suaorg.crm2.dynamics.com -Executar -ReiniciarProtocolo -IncluirEmails
+  # 2) Excluir de verdade, com os e-mails desses fornecedores
+  .\limpar-fornecedores.ps1 -UrlAmbiente https://suaorg.crm2.dynamics.com -Protocolos FORN-2026-0001,FORN-2026-0002 -Executar -IncluirEmails
 #>
 
 param(
   [Parameter(Mandatory = $true)] [string] $UrlAmbiente,
+  [string[]] $Protocolos,
   [switch] $Executar,
-  [switch] $IncluirTiposDocumento,
   [switch] $IncluirEmails,
-  [switch] $ReiniciarProtocolo,
   [string] $Token
 )
 
 $ErrorActionPreference = 'Stop'
+
+# ------------------------------------------------------------
+# 0) Protocolos (obrigatórios)
+# ------------------------------------------------------------
+
+# Aceita "-Protocolos A,B" e "-Protocolos 'A, B'".
+$lista = @($Protocolos | ForEach-Object { "$_" -split '[,;\s]+' } | ForEach-Object { $_.Trim().ToUpperInvariant() } | Where-Object { $_ } | Select-Object -Unique)
+
+if ($lista.Count -eq 0) {
+  Write-Host 'Informe -Protocolos (ex.: -Protocolos FORN-2026-0001,FORN-2026-0002).' -ForegroundColor Red
+  Write-Host 'O portal está em produção: o script não apaga todos os fornecedores.' -ForegroundColor Red
+  exit 1
+}
+
+$invalidos = @($lista | Where-Object { $_ -notmatch '^[A-Z0-9][A-Z0-9-]{2,40}$' })
+if ($invalidos.Count -gt 0) {
+  Write-Host "Protocolo(s) inválido(s): $($invalidos -join ', ')" -ForegroundColor Red
+  exit 1
+}
 
 $UrlAmbiente = $UrlAmbiente.TrimEnd('/')
 $Api = "$UrlAmbiente/api/data/v9.2"
@@ -156,66 +180,129 @@ function Test-Coluna {
   }
 }
 
-# ------------------------------------------------------------
-# 1) O que será excluído (filhas primeiro)
-# ------------------------------------------------------------
+# Ids de uma tabela filha ligados a um pai (só a chave: nenhuma coluna protegida é lida).
+function Get-Ids {
+  param([string] $Conjunto, [string] $Tabela, [string] $Lookup, [string] $PaiId)
+  if (-not $Conjunto) { return @() }
+  $chave = "${Tabela}id"
+  return @(Get-Todos "$Conjunto`?`$select=$chave&`$filter=_${Lookup}_value eq $PaiId" | ForEach-Object { $_.$chave })
+}
 
-$tabelas = @(
-  'dgt_colaboradordocumento',
-  'dgt_fornecedorcolaborador',
-  'dgt_fornecedordocumento',
-  'dgt_fornecedorconsulta',
-  'dgt_fornecedorhistorico',
-  'dgt_fornecedorcontrato',
-  'dgt_fornecedorhomologacao',
-  'dgt_fornecedor'
-)
-if ($IncluirTiposDocumento) { $tabelas += 'dgt_tipodocumentofornecedor' }
+# ------------------------------------------------------------
+# 1) Localizar os fornecedores (para tudo se faltar algum)
+# ------------------------------------------------------------
 
 Write-Host ''
 Write-Host "Ambiente: $UrlAmbiente" -ForegroundColor Cyan
 if (-not $Executar) { Write-Host 'SIMULAÇÃO — nada será alterado.' -ForegroundColor Cyan }
 
-$plano = @()
+$conjFornecedor = Get-Conjunto 'dgt_fornecedor'
+if (-not $conjFornecedor) {
+  Write-Host 'A tabela dgt_fornecedor não existe neste ambiente.' -ForegroundColor Red
+  exit 1
+}
 
-foreach ($tabela in $tabelas) {
-  $conjunto = Get-Conjunto $tabela
-  if (-not $conjunto) {
-    Write-Host "  - $tabela não existe neste ambiente (ignorada)" -ForegroundColor DarkGray
+$fornecedores = @()
+$naoEncontrados = @()
+foreach ($protocolo in $lista) {
+  $achados = @(Get-Todos "$conjFornecedor`?`$select=dgt_fornecedorid,dgt_name,dgt_protocolo&`$filter=dgt_protocolo eq '$protocolo'")
+  if ($achados.Count -eq 0) {
+    $naoEncontrados += $protocolo
     continue
   }
-  $chave = "${tabela}id"
-  # Só a chave: nenhuma coluna protegida é lida.
-  $ids = @(Get-Todos "$conjunto`?`$select=$chave" | ForEach-Object { $_.$chave })
-  $plano += [pscustomobject]@{ Tabela = $tabela; Conjunto = $conjunto; Ids = $ids }
+  foreach ($f in $achados) {
+    $fornecedores += [pscustomobject]@{ Id = $f.dgt_fornecedorid; Nome = $f.dgt_name; Protocolo = $f.dgt_protocolo }
+  }
 }
 
+if ($naoEncontrados.Count -gt 0) {
+  Write-Host ''
+  Write-Host "Protocolo(s) não encontrado(s): $($naoEncontrados -join ', ')" -ForegroundColor Red
+  Write-Host 'Nada foi alterado. Confira os protocolos e rode de novo.' -ForegroundColor Red
+  exit 1
+}
+
+# ------------------------------------------------------------
+# 2) O que será excluído, por fornecedor (filhas primeiro)
+# ------------------------------------------------------------
+
+$conj = @{}
+foreach ($t in 'dgt_colaboradordocumento', 'dgt_fornecedorcolaborador', 'dgt_fornecedordocumento', 'dgt_fornecedorconsulta', 'dgt_fornecedorhistorico', 'dgt_fornecedorcontrato', 'dgt_fornecedorhomologacao') {
+  $conj[$t] = Get-Conjunto $t
+  if (-not $conj[$t]) { Write-Host "  - $t não existe neste ambiente (ignorada)" -ForegroundColor DarkGray }
+}
+
+$conjEmail = $null
 if ($IncluirEmails) {
-  $conjuntoEmail = Get-Conjunto 'dgt_implemail'
-  if ($conjuntoEmail -and (Test-Coluna 'dgt_implemail' 'dgt_remetente')) {
-    $ids = @(Get-Todos "$conjuntoEmail`?`$select=dgt_implemailid&`$filter=dgt_remetente eq 'fornecedores'" | ForEach-Object { $_.dgt_implemailid })
-    $plano += [pscustomobject]@{ Tabela = 'dgt_implemail (remetente fornecedores)'; Conjunto = $conjuntoEmail; Ids = $ids }
+  $conjEmail = Get-Conjunto 'dgt_implemail'
+  if (-not $conjEmail) { Write-Host '  - dgt_implemail não existe neste ambiente: e-mails ignorados' -ForegroundColor DarkGray }
+}
+
+$plano = @()      # uma linha por fornecedor × tabela
+$resumo = @()     # uma linha por fornecedor (tela)
+
+foreach ($f in $fornecedores) {
+
+  $colaboradores = Get-Ids $conj['dgt_fornecedorcolaborador'] 'dgt_fornecedorcolaborador' 'dgt_fornecedor' $f.Id
+  $docsColab = @()
+  foreach ($c in $colaboradores) {
+    $docsColab += Get-Ids $conj['dgt_colaboradordocumento'] 'dgt_colaboradordocumento' 'dgt_colaborador' $c
   }
-  else {
-    Write-Host '  - dgt_implemail sem a coluna dgt_remetente: e-mails não serão filtrados nem excluídos' -ForegroundColor DarkGray
+  $contratos = Get-Ids $conj['dgt_fornecedorcontrato'] 'dgt_fornecedorcontrato' 'dgt_fornecedor' $f.Id
+  $ciclos = Get-Ids $conj['dgt_fornecedorhomologacao'] 'dgt_fornecedorhomologacao' 'dgt_fornecedor' $f.Id
+
+  $porTabela = [ordered]@{
+    'dgt_colaboradordocumento'  = $docsColab
+    'dgt_fornecedorcolaborador' = $colaboradores
+    'dgt_fornecedordocumento'   = (Get-Ids $conj['dgt_fornecedordocumento'] 'dgt_fornecedordocumento' 'dgt_fornecedor' $f.Id)
+    'dgt_fornecedorconsulta'    = (Get-Ids $conj['dgt_fornecedorconsulta'] 'dgt_fornecedorconsulta' 'dgt_fornecedor' $f.Id)
+    'dgt_fornecedorhistorico'   = (Get-Ids $conj['dgt_fornecedorhistorico'] 'dgt_fornecedorhistorico' 'dgt_fornecedor' $f.Id)
+    'dgt_fornecedorcontrato'    = $contratos
+    'dgt_fornecedorhomologacao' = $ciclos
   }
+
+  # E-mails: assunto com o protocolo, ou motivo com o id do fornecedor, de um ciclo
+  # (com e sem hífens: o plugin grava o ciclo sem hífens) ou de um contrato dele.
+  $emails = @()
+  if ($conjEmail) {
+    $termos = @($f.Id) + @($ciclos) + @($ciclos | ForEach-Object { $_ -replace '-', '' }) + @($contratos)
+    $condicoes = @("contains(dgt_name,'$($f.Protocolo)')") + @($termos | ForEach-Object { "contains(dgt_motivo,'$_')" })
+    # Filtro em lotes (URL curta) e conferência do protocolo inteiro no assunto
+    # (FORN-2026-0001 não pode pegar FORN-2026-00010).
+    $vistos = @{}
+    for ($i = 0; $i -lt $condicoes.Count; $i += 15) {
+      $lote = $condicoes[$i..([Math]::Min($i + 14, $condicoes.Count - 1))] -join ' or '
+      foreach ($linha in (Get-Todos "$conjEmail`?`$select=dgt_implemailid,dgt_name,dgt_motivo&`$filter=$lote")) {
+        if ($vistos.ContainsKey($linha.dgt_implemailid)) { continue }
+        $peloAssunto = "$($linha.dgt_name)" -match ('(^|[^A-Z0-9])' + [regex]::Escape($f.Protocolo) + '($|[^0-9])')
+        $peloMotivo = $false
+        foreach ($t in $termos) { if ("$($linha.dgt_motivo)" -like "*$t*") { $peloMotivo = $true; break } }
+        if ($peloAssunto -or $peloMotivo) {
+          $vistos[$linha.dgt_implemailid] = $true
+          $emails += $linha.dgt_implemailid
+        }
+      }
+    }
+  }
+
+  foreach ($t in $porTabela.Keys) {
+    if ($conj[$t]) { $plano += [pscustomobject]@{ Fornecedor = $f; Tabela = $t; Conjunto = $conj[$t]; Ids = @($porTabela[$t]) } }
+  }
+  if ($conjEmail) { $plano += [pscustomobject]@{ Fornecedor = $f; Tabela = 'dgt_implemail'; Conjunto = $conjEmail; Ids = @($emails) } }
+  $plano += [pscustomobject]@{ Fornecedor = $f; Tabela = 'dgt_fornecedor'; Conjunto = $conjFornecedor; Ids = @($f.Id) }
+
+  $linhaResumo = [ordered]@{ Protocolo = $f.Protocolo; 'Razão social' = $f.Nome }
+  foreach ($t in $porTabela.Keys) { $linhaResumo[($t -replace '^dgt_', '')] = @($porTabela[$t]).Count }
+  if ($conjEmail) { $linhaResumo['e-mails'] = $emails.Count }
+  $resumo += [pscustomobject]$linhaResumo
 }
 
 Write-Host ''
-$plano | ForEach-Object { [pscustomobject]@{ Tabela = $_.Tabela; Registros = $_.Ids.Count } } |
-  Format-Table -AutoSize | Out-String -Width 200 | Write-Host
-
-$fornecedores = $plano | Where-Object { $_.Tabela -eq 'dgt_fornecedor' }
-if ($fornecedores -and $fornecedores.Ids.Count -gt 0) {
-  Write-Host 'Fornecedores que serão excluídos:' -ForegroundColor Cyan
-  Get-Todos "$($fornecedores.Conjunto)?`$select=dgt_name,dgt_protocolo&`$orderby=dgt_name" |
-    ForEach-Object { Write-Host "  • $($_.dgt_name) ($($_.dgt_protocolo))" }
-}
+Write-Host 'Fornecedores e registros que serão excluídos:' -ForegroundColor Cyan
+$resumo | Format-List | Out-String -Width 200 | Write-Host
 
 $total = ($plano | ForEach-Object { $_.Ids.Count } | Measure-Object -Sum).Sum
-Write-Host ''
-Write-Host "Total: $total registro(s)." -ForegroundColor Yellow
-if ($ReiniciarProtocolo) { Write-Host 'Protocolo: será reiniciado (próximo = FORN-AAAA-0001).' -ForegroundColor Yellow }
+Write-Host "Total: $total registro(s) de $($fornecedores.Count) fornecedor(es)." -ForegroundColor Yellow
 
 if (-not $Executar) {
   Write-Host ''
@@ -224,18 +311,19 @@ if (-not $Executar) {
 }
 
 # ------------------------------------------------------------
-# 2) Confirmação
+# 3) Confirmação: digitar os protocolos
 # ------------------------------------------------------------
 
 Write-Host ''
-$resposta = Read-Host 'Digite LIMPAR para excluir (qualquer outra coisa cancela)'
-if ($resposta -cne 'LIMPAR') {
-  Write-Host 'Cancelado. Nada foi alterado.' -ForegroundColor Yellow
+$resposta = Read-Host "Para confirmar, digite o(s) protocolo(s) separados por vírgula ($($lista -join ', '))"
+$digitados = @("$resposta" -split '[,;\s]+' | ForEach-Object { $_.Trim().ToUpperInvariant() } | Where-Object { $_ } | Select-Object -Unique | Sort-Object)
+if ((@($lista | Sort-Object) -join ',') -cne ($digitados -join ',')) {
+  Write-Host 'Os protocolos digitados não conferem. Cancelado: nada foi alterado.' -ForegroundColor Yellow
   return
 }
 
 # ------------------------------------------------------------
-# 3) Exclusão
+# 4) Exclusão (por fornecedor, das filhas para o pai)
 # ------------------------------------------------------------
 
 $falhas = @()
@@ -245,7 +333,7 @@ foreach ($item in $plano) {
   $i = 0
   foreach ($id in $item.Ids) {
     $i++
-    Write-Progress -Activity "Excluindo $($item.Tabela)" -Status "$i de $($item.Ids.Count)" -PercentComplete (100 * $i / [Math]::Max(1, $item.Ids.Count))
+    Write-Progress -Activity "Excluindo $($item.Tabela) — $($item.Fornecedor.Protocolo)" -Status "$i de $($item.Ids.Count)" -PercentComplete (100 * $i / [Math]::Max(1, $item.Ids.Count))
     try {
       Invoke-Dv -Metodo 'DELETE' -Caminho "$($item.Conjunto)($id)" | Out-Null
       $feitas++
@@ -254,24 +342,14 @@ foreach ($item in $plano) {
       $status = $null
       if ($_.Exception.Response) { $status = [int]$_.Exception.Response.StatusCode }
       # 404 = já foi excluído em cascata pelo pai.
-      if ($status -ne 404) { $falhas += "$($item.Tabela) $id : $($_.Exception.Message)" }
+      if ($status -ne 404) { $falhas += "$($item.Fornecedor.Protocolo) · $($item.Tabela) $id : $($_.Exception.Message)" }
     }
   }
   Write-Progress -Activity "Excluindo $($item.Tabela)" -Completed
 }
 
-if ($ReiniciarProtocolo -and (Get-Conjunto 'dgt_fornecedor')) {
-  try {
-    Invoke-Dv -Metodo 'POST' -Caminho 'SetAutoNumberSeed' -Corpo @{ EntityName = 'dgt_fornecedor'; AttributeName = 'dgt_protocolo'; Value = 1 } | Out-Null
-    Write-Host 'Protocolo reiniciado: o próximo fornecedor recebe o número 0001.' -ForegroundColor Green
-  }
-  catch {
-    $falhas += "Reiniciar protocolo: $($_.Exception.Message)"
-  }
-}
-
 # ------------------------------------------------------------
-# 4) Resultado
+# 5) Resultado
 # ------------------------------------------------------------
 
 Write-Host ''
@@ -280,8 +358,8 @@ Write-Host "Concluído: $feitas registro(s) excluído(s)." -ForegroundColor Gree
 if ($falhas.Count -gt 0) {
   Write-Host "$($falhas.Count) falha(s):" -ForegroundColor Red
   $falhas | Select-Object -First 20 | ForEach-Object { Write-Host "  - $_" -ForegroundColor Red }
-  Write-Host 'Pode rodar o script de novo: ele só pega o que sobrou.' -ForegroundColor Yellow
+  Write-Host 'Pode rodar o script de novo com os mesmos protocolos: ele só pega o que sobrou.' -ForegroundColor Yellow
 }
 
 Write-Host ''
-Write-Host 'Falta à mão: apagar as pastas dos fornecedores de teste no SharePoint (site Gestão de Fornecedores › Documentos Compartilhados › Fornecedores).' -ForegroundColor Cyan
+Write-Host 'Falta à mão: apagar as pastas desses fornecedores no SharePoint (site Gestão de Fornecedores › Documentos Compartilhados › Fornecedores) e cancelar envelopes de teste no Clicksign, se houver.' -ForegroundColor Cyan

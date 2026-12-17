@@ -15,7 +15,8 @@ import {
 
 import {
   IContrato,
-  IContratoOportunidade
+  IContratoOportunidade,
+  IContratoSincronizacao
 } from './modeloContratos';
 
 // ============================================================
@@ -229,3 +230,24 @@ export const bloqueioOportunidade = (c: Pick<IContrato, 'esfera' | 'dataTermino'
 // Observação do CIGAM: quebras de linha viram " | " (como a sincronização grava).
 export const observacaoEmUmaLinha = (texto: string): string =>
   String(texto || '').replace(/\s*(\r\n|\r|\n)+\s*/g, ' | ').trim();
+
+// ------------------------------------------------------------
+// Sincronização diária (MaaxBot → fluxo "DGT - Contratos - Receber do
+// MaaxBot", por volta das 06h). O MaaxBot só confirma que os dados
+// chegaram ao fluxo; por isso a tela avisa quando a última sincronização
+// concluída ficou velha (nenhuma nas últimas HORAS_SINCRONIZACAO_ATRASADA).
+// ------------------------------------------------------------
+
+export const HORARIO_SINCRONIZACAO = '06h';
+export const HORAS_SINCRONIZACAO_ATRASADA = 30;
+
+export const sincronizacaoAtrasada = (
+  concluida: Pick<IContratoSincronizacao, 'fim' | 'solicitadoEm'> | undefined,
+  agora: number = Date.now()
+): boolean => {
+  if (!concluida) {
+    return true;
+  }
+  const quando = new Date(concluida.fim || concluida.solicitadoEm).getTime();
+  return isNaN(quando) || agora - quando > HORAS_SINCRONIZACAO_ATRASADA * 3600000;
+};
