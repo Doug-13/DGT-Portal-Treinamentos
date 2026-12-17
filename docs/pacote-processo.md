@@ -81,6 +81,27 @@ O fluxo do ambiente pode ser trocado depois em **Configuração → Trocar fluxo
 | `avaliacao` | matriz de critérios com nota, peso e faixas (Go/No-Go) | `avaliacao` (obrigatório) |
 | `componente` | tela personalizada: nativa (ex.: Montador de B.O.M.) ou HTML isolado | `componente` (obrigatório) — ver `docs/componentes.md` |
 
+### Coluna calculada (tabela)
+
+Numa `tabela`, a coluna `tipo: "calculado"` é preenchida pelo portal a
+partir de duas colunas da mesma linha: **A (operação) B**.
+
+```json
+"colunas": [
+  { "chave": "quantidade", "rotulo": "Quantidade", "tipo": "numero" },
+  { "chave": "consumido", "rotulo": "Consumido", "tipo": "numero" },
+  { "chave": "saldo", "rotulo": "Saldo", "tipo": "calculado",
+    "calculo": { "a": "quantidade", "operacao": "-", "b": "consumido", "casas": 2 } }
+]
+```
+
+- `operacao`: `-`, `+`, `*` ou `/` (divisão por zero deixa vazio).
+- `a` e `b`: colunas `numero`, `data` ou outra `calculado` (pode encadear).
+- Data − Data = diferença em **dias** (datas não somam nem multiplicam).
+- `casas`: casas decimais (padrão 2). O resultado é gravado na linha
+  (com ponto decimal) e aparece formatado (1.234,5); não é digitado nem
+  obrigatório.
+
 ### Avaliação (`tipo: "avaliacao"`)
 
 Critérios com nota (escala com cores vermelho → verde), peso, pontuação e **faixas** (sinaleira).

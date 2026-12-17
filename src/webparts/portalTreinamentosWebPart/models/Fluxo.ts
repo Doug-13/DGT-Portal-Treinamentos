@@ -277,7 +277,22 @@ export type TipoColunaTabela =
   | 'usuario'
   | 'documento'
   | 'documentos'
-  | 'area';
+  | 'area'
+  // Calculada a partir de outras colunas da mesma linha
+  // (ex.: Saldo = Quantidade − Consumido). Não é digitada.
+  | 'calculado';
+
+// Operação de uma coluna calculada: A (operação) B.
+export type OperacaoCalculoColuna = '-' | '+' | '*' | '/';
+
+export interface ICalculoColuna {
+  // Chaves das colunas (Número, Data ou outra calculada).
+  a: string;
+  operacao: OperacaoCalculoColuna;
+  b: string;
+  // Casas decimais do resultado (padrão 2).
+  casas?: number;
+}
 
 // Coluna de um metadado do tipo tabela.
 // Coluna de tabela numa etapa (ver IFluxoCampo.modoColunas).
@@ -292,6 +307,9 @@ export interface IColunaTabela {
 
   // tipo = 'lista'
   opcoes?: string[];
+
+  // tipo = 'calculado': A (operação) B. Data − Data = dias.
+  calculo?: ICalculoColuna;
 
   obrigatoria?: boolean;
 }

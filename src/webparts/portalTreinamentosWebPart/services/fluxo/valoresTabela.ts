@@ -1,6 +1,7 @@
 import {
   IColunaTabela,
-  ModoColunaEtapa
+  ModoColunaEtapa,
+  OperacaoCalculoColuna
 } from '../../models/Fluxo';
 
 import {
@@ -27,6 +28,173 @@ import {
 // ============================================================
 
 export type LinhaTabela = Record<string, string>;
+
+// ------------------------------------------------------------
+// Colunas calculadas (tipo 'calculado'): A (operação) B
+// ------------------------------------------------------------
+
+export const OPERACOES_CALCULO: Array<{ valor: OperacaoCalculoColuna; rotulo: string }> = [
+  { valor: '-', rotulo: '−' },
+  { valor: '+', rotulo: '+' },
+  { valor: '*', rotulo: '×' },
+  { valor: '/', rotulo: '÷' }
+];
+
+const TIPOS_OPERANDO = ['numero', 'data', 'calculado'];
+
+const lerNumeroCelula = (
+  valor: string
+): number | undefined => {
+  const texto = (valor || '').trim().replace(/\s|R\$/g, '');
+  if (!texto) {
+    return undefined;
+  }
+  const normal = texto.indexOf(',') >= 0 ? texto.replace(/\./g, '').replace(',', '.') : texto;
+  const numero = Number(normal);
+  return Number.isNaN(numero) ? undefined : numero;
+};
+
+const lerDiaCelula = (
+  valor: string
+): number | undefined => {
+  const partes = /^(\d{4})-(\d{2})-(\d{2})/.exec((valor || '').trim());
+  return partes ? Date.UTC(Number(partes[1]), Number(partes[2]) - 1, Number(partes[3])) / 86400000 : undefined;
+};
+
+// Valor de uma coluna calculada numa linha ('' se faltar operando,
+// divisão por zero ou configuração inválida). Grava com ponto
+// decimal, como as colunas Número.
+export const calcularCelula = (
+  coluna: IColunaTabela,
+  linha: LinhaTabela,
+  colunas: IColunaTabela[],
+  profundidade: number = 0
+): string => {
+
+  const calculo = coluna.calculo;
+  if (coluna.tipo !== 'calculado' || !calculo || profundidade > 10) {
+    return '';
+  }
+
+  const operando = (chave: string): { numero?: number; data: boolean } => {
+    const origem = colunas.find(item => item.chave === chave);
+    if (!origem || origem.chave === coluna.chave) {
+      return { data: false };
+    }
+    if (origem.tipo === 'calculado') {
+      return { numero: lerNumeroCelula(calcularCelula(origem, linha, colunas, profundidade + 1)), data: false };
+    }
+    if (origem.tipo === 'data') {
+      return { numero: lerDiaCelula(linha[chave] || ''), data: true };
+    }
+    return { numero: origem.tipo === 'numero' ? lerNumeroCelula(linha[chave] || '') : undefined, data: false };
+  };
+
+  const a = operando(calculo.a);
+  const b = operando(calculo.b);
+  if (a.numero === undefined || b.numero === undefined) {
+    return '';
+  }
+  // Datas: só a diferença em dias (Data − Data).
+  if ((a.data || b.data) && !(a.data && b.data && calculo.operacao === '-')) {
+    return '';
+  }
+
+  const resultado =
+    calculo.operacao === '+' ? a.numero + b.numero
+      : calculo.operacao === '*' ? a.numero * b.numero
+        : calculo.operacao === '/' ? (b.numero === 0 ? NaN : a.numero / b.numero)
+          : a.numero - b.numero;
+
+  if (!Number.isFinite(resultado)) {
+    return '';
+  }
+  const casas = typeof calculo.casas === 'number' && calculo.casas >= 0 && calculo.casas <= 6 ? calculo.casas : 2;
+  return String(Number(resultado.toFixed(casas)));
+};
+
+// Linhas com as colunas calculadas preenchidas.
+export const aplicarCalculos = (
+  linhas: LinhaTabela[],
+  colunas: IColunaTabela[]
+): LinhaTabela[] => {
+  const calculadas = colunas.filter(coluna => coluna.tipo === 'calculado');
+  if (calculadas.length === 0) {
+    return linhas;
+  }
+  return linhas.map(linha => {
+    const nova: LinhaTabela = { ...linha };
+    calculadas.forEach(coluna => {
+      const valor = calcularCelula(coluna, linha, colunas);
+      if (valor) {
+        nova[coluna.chave] = valor;
+      } else {
+        delete nova[coluna.chave];
+      }
+    });
+    return nova;
+  });
+};
+
+// Problemas na configuração das colunas calculadas.
+export const conferirColunasCalculadas = (
+  colunas: IColunaTabela[]
+): string[] => {
+  const erros: string[] = [];
+  colunas.filter(coluna => coluna.tipo === 'calculado').forEach(coluna => {
+    const calculo = coluna.calculo;
+    if (!calculo || !calculo.a || !calculo.b) {
+      erros.push(`a coluna calculada "${coluna.rotulo}" precisa das duas colunas do cálculo`);
+      return;
+    }
+    if (OPERACOES_CALCULO.every(item => item.valor !== calculo.operacao)) {
+      erros.push(`a coluna calculada "${coluna.rotulo}" tem operação inválida (use -, +, * ou /)`);
+    }
+    [calculo.a, calculo.b].forEach(chave => {
+      const origem = colunas.find(item => item.chave === chave);
+      if (!origem) {
+        erros.push(`a coluna calculada "${coluna.rotulo}" usa a coluna "${chave}", que não existe`);
+      } else if (origem.chave === coluna.chave) {
+        erros.push(`a coluna calculada "${coluna.rotulo}" não pode usar ela mesma`);
+      } else if (TIPOS_OPERANDO.indexOf(origem.tipo) < 0) {
+        erros.push(`a coluna calculada "${coluna.rotulo}" só pode usar colunas Número, Data ou Calculado ("${origem.rotulo}" é ${origem.tipo})`);
+      }
+    });
+    const tipoA = (colunas.find(item => item.chave === calculo.a) || { tipo: '' }).tipo;
+    const tipoB = (colunas.find(item => item.chave === calculo.b) || { tipo: '' }).tipo;
+    if ((tipoA === 'data' || tipoB === 'data') && !(tipoA === 'data' && tipoB === 'data' && calculo.operacao === '-')) {
+      erros.push(`na coluna calculada "${coluna.rotulo}", datas só podem ser subtraídas de outra data (resultado em dias)`);
+    }
+    // Ciclo: A usa B que usa A...
+    const visitar = (chave: string, caminho: string[]): boolean => {
+      if (caminho.indexOf(chave) >= 0) {
+        return true;
+      }
+      const atual = colunas.find(item => item.chave === chave);
+      return !!(atual && atual.tipo === 'calculado' && atual.calculo &&
+        (visitar(atual.calculo.a, caminho.concat(chave)) || visitar(atual.calculo.b, caminho.concat(chave))));
+    };
+    if (calculo.a !== coluna.chave && calculo.b !== coluna.chave &&
+      (visitar(calculo.a, [coluna.chave]) || visitar(calculo.b, [coluna.chave]))) {
+      erros.push(`a coluna calculada "${coluna.rotulo}" depende dela mesma (cálculo circular)`);
+    }
+  });
+  return erros;
+};
+
+// Fórmula legível: "Quantidade − Consumido".
+export const descreverCalculo = (
+  coluna: IColunaTabela,
+  colunas: IColunaTabela[]
+): string => {
+  const calculo = coluna.calculo;
+  if (!calculo) {
+    return '';
+  }
+  const nome = (chave: string): string => (colunas.find(item => item.chave === chave) || { rotulo: chave }).rotulo;
+  const operacao = (OPERACOES_CALCULO.find(item => item.valor === calculo.operacao) || { rotulo: calculo.operacao }).rotulo;
+  return `${nome(calculo.a)} ${operacao} ${nome(calculo.b)}`;
+};
 
 export const lerLinhasTabela = (
   valor: string | undefined
@@ -87,6 +255,11 @@ export const validarCelula = (
 
   const texto =
     (valor || '').trim();
+
+  // Calculada: o portal preenche; nada a validar.
+  if (coluna.tipo === 'calculado') {
+    return undefined;
+  }
 
   if (!texto) {
     return coluna.obrigatoria
@@ -209,6 +382,12 @@ export const formatarCelula = (
 
   if (coluna.tipo === 'simNao') {
     return valor === 'sim' ? 'Sim' : 'Não';
+  }
+
+  if (coluna.tipo === 'calculado') {
+    const numero = Number(valor);
+    const casas = coluna.calculo && typeof coluna.calculo.casas === 'number' ? coluna.calculo.casas : 2;
+    return Number.isNaN(numero) ? valor : numero.toLocaleString('pt-BR', { maximumFractionDigits: casas });
   }
 
   if (coluna.tipo === 'data') {

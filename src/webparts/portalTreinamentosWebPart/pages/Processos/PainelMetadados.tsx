@@ -1,11 +1,17 @@
 import * as React from 'react';
 
 import {
+  OPERACOES_CALCULO,
+  conferirColunasCalculadas
+} from '../../services/fluxo/valoresTabela';
+
+import {
   IColunaTabela,
   IFluxoMetadado,
   LarguraCampo,
   TipoCampoFluxo,
-  TipoColunaTabela
+  TipoColunaTabela,
+  OperacaoCalculoColuna
 } from '../../models/Fluxo';
 
 import {
@@ -181,7 +187,8 @@ const TIPOS_COLUNA: Array<{ valor: TipoColunaTabela; rotulo: string }> = [
   { valor: 'usuario', rotulo: 'Usuário (busca na plataforma)' },
   { valor: 'documento', rotulo: 'Documento referenciado' },
   { valor: 'documentos', rotulo: 'Documentos referenciados (vários)' },
-  { valor: 'area', rotulo: 'Área (cadastradas no portal)' }
+  { valor: 'area', rotulo: 'Área (cadastradas no portal)' },
+  { valor: 'calculado', rotulo: 'Calculado (coluna A − coluna B)' }
 ];
 
 const lerOpcoes = (
@@ -321,7 +328,25 @@ const EditorColunas: React.FC<{
                 aria-label={`Tipo da coluna ${coluna.rotulo}`}
                 value={coluna.tipo}
                 disabled={!editavel}
-                onChange={evento => alterar(indice, { tipo: evento.target.value as TipoColunaTabela })}
+                onChange={evento => {
+                  const tipo = evento.target.value as TipoColunaTabela;
+                  if (tipo !== 'calculado') {
+                    alterar(indice, { tipo, calculo: undefined });
+                    return;
+                  }
+                  // Sugere as duas primeiras colunas numéricas.
+                  const numericas = colunas.filter((item, posicao) => posicao !== indice && (item.tipo === 'numero' || item.tipo === 'calculado'));
+                  alterar(indice, {
+                    tipo,
+                    obrigatoria: undefined,
+                    opcoes: undefined,
+                    calculo: coluna.calculo || {
+                      a: numericas[0] ? numericas[0].chave : '',
+                      operacao: '-',
+                      b: numericas[1] ? numericas[1].chave : ''
+                    }
+                  });
+                }}
                 style={{ ...estiloEntradaPainel, minHeight: '32px' }}
               >
                 {
@@ -331,6 +356,40 @@ const EditorColunas: React.FC<{
                 }
               </select>
 
+              {coluna.tipo === 'calculado' ? (
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 44px 1fr', gap: '4px' }}>
+                  {(['a', 'operacao', 'b'] as const).map(parte => (
+                    parte === 'operacao'
+                      ? (
+                        <select
+                          key={parte}
+                          aria-label={`Operação da coluna ${coluna.rotulo}`}
+                          value={coluna.calculo ? coluna.calculo.operacao : '-'}
+                          disabled={!editavel}
+                          onChange={evento => alterar(indice, { calculo: { ...(coluna.calculo || { a: '', b: '' }), operacao: evento.target.value as OperacaoCalculoColuna } })}
+                          style={{ ...estiloEntradaPainel, minHeight: '32px', padding: '0 4px' }}
+                        >
+                          {OPERACOES_CALCULO.map(item => <option key={item.valor} value={item.valor}>{item.rotulo}</option>)}
+                        </select>
+                      )
+                      : (
+                        <select
+                          key={parte}
+                          aria-label={`${parte === 'a' ? 'Primeira' : 'Segunda'} coluna do cálculo de ${coluna.rotulo}`}
+                          value={coluna.calculo ? coluna.calculo[parte] : ''}
+                          disabled={!editavel}
+                          onChange={evento => alterar(indice, { calculo: { ...(coluna.calculo || { a: '', b: '', operacao: '-' }), [parte]: evento.target.value } })}
+                          style={{ ...estiloEntradaPainel, minHeight: '32px' }}
+                        >
+                          <option value="">Coluna…</option>
+                          {colunas
+                            .filter((item, posicao) => posicao !== indice && (item.tipo === 'numero' || item.tipo === 'data' || item.tipo === 'calculado'))
+                            .map(item => <option key={item.chave} value={item.chave}>{item.rotulo}</option>)}
+                        </select>
+                      )
+                  ))}
+                </div>
+              ) : (
               <input
                 type="text"
                 aria-label={`Opções da coluna ${coluna.rotulo}`}
@@ -354,12 +413,13 @@ const EditorColunas: React.FC<{
                 onChange={evento => alterar(indice, { opcoes: lerOpcoes(evento.target.value) })}
                 style={{ ...estiloEntradaPainel, minHeight: '32px' }}
               />
+              )}
 
               <label style={{ display: 'flex', gap: '6px', alignItems: 'center', fontSize: '12.5px' }}>
                 <input
                   type="checkbox"
                   checked={!!coluna.obrigatoria}
-                  disabled={!editavel}
+                  disabled={!editavel || coluna.tipo === 'calculado'}
                   onChange={evento => alterar(indice, { obrigatoria: evento.target.checked || undefined })}
                 />
                 Obrigatória
@@ -382,6 +442,12 @@ const EditorColunas: React.FC<{
             </div>
           )
         )
+      }
+
+      {
+        conferirColunasCalculadas(colunas).map(erro => (
+          <div key={erro} style={{ fontSize: '12.5px', color: '#B54708' }}>⚠ {erro.charAt(0).toUpperCase() + erro.slice(1)}.</div>
+        ))
       }
 
       {

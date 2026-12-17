@@ -6,7 +6,9 @@ import {
 } from '../../models/Fluxo';
 
 import {
+  aplicarCalculos,
   colunasVisiveis,
+  descreverCalculo,
   formatarCelula,
   gravarLinhasTabela,
   LinhaTabela,
@@ -160,14 +162,16 @@ const TabelaCampoFluxo: React.FC<ITabelaCampoFluxoProps> = ({
   ): boolean =>
     !!modoColunas && modoColunas[coluna.chave] === 'leitura';
 
+  // Colunas calculadas: refeitas a cada leitura e a cada alteração
+  // (o valor gravado já sai com o resultado).
   const linhas =
-    lerLinhasTabela(valor);
+    aplicarCalculos(lerLinhasTabela(valor), todasColunas);
 
   const alterarLinhas = (
     novas: LinhaTabela[]
   ): void => {
     if (onAlterar) {
-      onAlterar(gravarLinhasTabela(novas));
+      onAlterar(gravarLinhasTabela(aplicarCalculos(novas, todasColunas)));
     }
   };
 
@@ -268,8 +272,8 @@ const TabelaCampoFluxo: React.FC<ITabelaCampoFluxoProps> = ({
     const rotuloCelula =
       `${coluna.rotulo}, linha ${indice + 1}`;
 
-    // Coluna só de leitura nesta etapa: mostra o valor, sem campo.
-    if (soLeitura(coluna)) {
+    // Coluna só de leitura nesta etapa (ou calculada): mostra o valor, sem campo.
+    if (soLeitura(coluna) || coluna.tipo === 'calculado') {
       return (
         <div
           aria-label={rotuloCelula}
@@ -401,8 +405,8 @@ const TabelaCampoFluxo: React.FC<ITabelaCampoFluxoProps> = ({
               {
                 colunas.map(
                   coluna => (
-                    <th key={coluna.chave} style={estiloCabecalho}>
-                      {coluna.rotulo}{coluna.obrigatoria && !soLeitura(coluna) ? ' *' : ''}
+                    <th key={coluna.chave} style={estiloCabecalho} title={coluna.tipo === 'calculado' ? `Calculado: ${descreverCalculo(coluna, todasColunas)}` : undefined}>
+                      {coluna.rotulo}{coluna.obrigatoria && !soLeitura(coluna) && coluna.tipo !== 'calculado' ? ' *' : ''}
                     </th>
                   )
                 )
