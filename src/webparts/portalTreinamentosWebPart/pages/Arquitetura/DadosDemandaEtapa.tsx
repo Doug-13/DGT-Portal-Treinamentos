@@ -1,4 +1,5 @@
 import * as React from 'react';
+import RodapeAcoes from './RodapeAcoes';
 
 import {
   IDemandaBom
@@ -258,12 +259,6 @@ const DadosDemandaEtapa: React.FC<IDadosDemandaEtapaProps> = ({
               {usuarios.map(item => <option key={item.id} value={item.id}>{item.nome}</option>)}
             </select>
           </div>
-          <div>
-            <label style={rotulo} htmlFor="dm-opcigam">Nº da oportunidade no CIGAM</label>
-            <input id="dm-opcigam" style={{ ...campo, background: COR.fundo }} value={d.oportunidadeCigam || ''} readOnly
-              placeholder="Criada na aprovação da DEIP"
-              title="Criada no CIGAM quando a Arquitetura aprova a DEIP na Proposta Técnica. Não é editável aqui." />
-          </div>
         </Grade>
         <div>
           <span style={rotulo}>Modalidade *</span>
@@ -353,14 +348,14 @@ const DadosDemandaEtapa: React.FC<IDadosDemandaEtapaProps> = ({
         </p>
       </Secao>
 
-      <div style={{ display: 'flex', gap: '10px', justifyContent: 'flex-end', flexWrap: 'wrap' }}>
+      <RodapeAcoes>
         <button type="button" style={botao('secundario', salvando)} disabled={salvando} onClick={() => salvar(false)}>
           Salvar rascunho
         </button>
         <button type="button" style={botao('principal', salvando)} disabled={salvando} onClick={() => salvar(true)}>
           {salvando ? 'Salvando…' : rotuloConcluir || (d.cadastroCompleto ? 'Salvar alterações' : 'Concluir e ir para o Go/No-Go →')}
         </button>
-      </div>
+      </RodapeAcoes>
     </div>
     </fieldset>
   );

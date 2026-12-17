@@ -23,7 +23,8 @@ import {
   decisaoPorPontuacao,
   liberaSelecaoKit,
   textoOpcao,
-  valorOpcao
+  valorOpcao,
+  REVISAO_INICIAL_BOM
 } from './esquemaBom';
 
 // ============================================================
@@ -62,8 +63,6 @@ export interface IDemandaBom {
   nome: string;
   cliente: string;
   codigoCigam: string;
-  // Criada no CIGAM na aprovação da DEIP (Proposta Técnica); só leitura aqui.
-  oportunidadeCigam?: string;
   municipio: string;
   uf: string;
   numeroCrm: string;
@@ -210,7 +209,6 @@ export class BomService {
       nome: texto(registro, DEMANDA.nome),
       cliente: texto(registro, DEMANDA.cliente),
       codigoCigam: texto(registro, DEMANDA.codigoCigam),
-      oportunidadeCigam: texto(registro, DEMANDA.oportunidadeCigam),
       municipio: texto(registro, DEMANDA.municipio),
       uf: textoOpcao(OPCOES_BOM.uf, registro[DEMANDA.uf]),
       numeroCrm: texto(registro, DEMANDA.numeroCrm),
@@ -382,7 +380,8 @@ export class BomService {
     return this.dataverse.referenciaLookup(tabela, id);
   }
 
-  // Novo B.O.M.: nasce na etapa "Dados da demanda", revisão RV00.
+  // Novo B.O.M.: nasce na etapa "Dados da demanda", revisão Rev.00A
+  // (padrão dos documentos: em trabalho tem letra; aprovada não tem).
   public async criarBom(dados: {
     demandaId?: string;
     responsavelId: string;
@@ -417,7 +416,7 @@ export class BomService {
     return this.dataverse.criarRegistro(TABELAS_BOM.bom, {
       [BIND_BOM.bomDemanda]: await this.bind(TABELAS_BOM.demanda, demandaId),
       [BIND_BOM.bomResponsavel]: await this.bind('dgt_usuario', dados.responsavelId),
-      [BOM.revisao]: 'RV00',
+      [BOM.revisao]: REVISAO_INICIAL_BOM,
       [BOM.etapa]: valorOpcao(OPCOES_BOM.etapa, 'Dados da demanda'),
       [BOM.ativo]: true
     });
@@ -451,10 +450,24 @@ export class BomService {
     selecao: ISelecaoKit,
     usuarioNome: string
   ): Promise<void> {
+    // Revisões arquivadas pelo fluxo nunca se perdem: a tela pode estar
+    // com uma seleção lida antes do arquivamento; junta com a gravada.
+    let revisoesAnteriores = selecao.revisoesAnteriores;
+    try {
+      const gravada = await this.lerSelecaoKit(bomId);
+      if (gravada && gravada !== 'semColuna' && gravada.revisoesAnteriores && gravada.revisoesAnteriores.length > 0) {
+        const vistas: Record<string, boolean> = {};
+        revisoesAnteriores = [...gravada.revisoesAnteriores, ...(selecao.revisoesAnteriores || [])]
+          .filter(r => (vistas[r.revisao] ? false : (vistas[r.revisao] = true)));
+      }
+    } catch {
+      // sem leitura: grava o que veio
+    }
     try {
       await this.dataverse.atualizarRegistro(TABELAS_BOM.bom, bomId, {
         [BOM.selecaoKit]: JSON.stringify({
           ...selecao,
+          revisoesAnteriores,
           atualizadoEm: new Date().toISOString(),
           atualizadoPor: usuarioNome
         })
@@ -503,6 +516,16 @@ export class BomService {
       }
       throw erro;
     }
+  }
+
+  // Revisão do B.O.M. (eventos de revisão do fluxo: 00A → 00B → 00 → 01A).
+  public async atualizarRevisao(
+    bomId: string,
+    revisao: string
+  ): Promise<void> {
+    await this.dataverse.atualizarRegistro(TABELAS_BOM.bom, bomId, {
+      [BOM.revisao]: revisao
+    });
   }
 
   public async atualizarEtapa(

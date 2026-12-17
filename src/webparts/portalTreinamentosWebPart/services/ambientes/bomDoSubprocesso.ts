@@ -10,7 +10,8 @@ import {
   OPCOES_BOM,
   TABELAS_BOM,
   textoOpcao,
-  valorOpcao
+  valorOpcao,
+  REVISAO_INICIAL_BOM
 } from '../bom/esquemaBom';
 
 import {
@@ -38,7 +39,7 @@ import {
 // quando a Arquitetura abre o B.O.M. no módulo. Aqui:
 //   • ehProcessoBom      → o fluxo escolhido no subprocesso é o ARQ-SOL?
 //   • corpoDemandaBom    → valores mapeados → colunas da demanda (puro);
-//   • criarBomDoSubprocesso → demanda + responsável + B.O.M. (RV00);
+//   • criarBomDoSubprocesso → demanda + responsável + B.O.M. (Rev.00A);
 //   • situacoesDosBoms   → etapa do B.O.M. → situação do "aguardar"
 //     (Aprovado = concluído; Encerrado (NO-GO) = cancelado).
 // ============================================================
@@ -159,7 +160,7 @@ export const criarBomDoSubprocesso = async (
   const bomId = guid(await dataverse.criarRegistro(TABELAS_BOM.bom, {
     [BIND_BOM.bomDemanda]: await dataverse.referenciaLookup(TABELAS_BOM.demanda, demandaId),
     [BIND_BOM.bomResponsavel]: await dataverse.referenciaLookup('dgt_usuario', guid(dados.responsavel.id)),
-    [BOM.revisao]: 'RV00',
+    [BOM.revisao]: REVISAO_INICIAL_BOM,
     [BOM.etapa]: valorOpcao(OPCOES_BOM.etapa, 'Dados da demanda'),
     [BOM.ativo]: true
   }));

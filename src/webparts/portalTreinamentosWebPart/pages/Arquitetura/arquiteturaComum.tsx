@@ -139,5 +139,8 @@ export const PASSOS = [
   { passo: 2, nome: 'Matriz Go/No-Go' },
   { passo: 3, nome: 'Seleção de kit' },
   { passo: 4, nome: 'Cálculo de HH' },
-  { passo: 5, nome: 'B.O.M. pronto' }
+  { passo: 5, nome: 'B.O.M. pronto' },
+  // Etapas do fluxo depois do envio (iguais ao desenho do fluxo).
+  { passo: 6, nome: 'Aprovação do B.O.M.' },
+  { passo: 7, nome: 'B.O.M. aprovado' }
 ];

@@ -1,4 +1,5 @@
 import * as React from 'react';
+import * as ReactDOM from 'react-dom';
 
 import {
   IFluxoAcao,
@@ -132,6 +133,13 @@ export interface IPainelFluxoOrcamentoProps {
   // vermelho; Fornecedores usa âmbar para não parecer reprovação. Quem
   // decide que a ação é devolução continua sendo o motor (ehAcaoDeDevolucao).
   tomDevolucao?: 'perigo' | 'atencao';
+  // Arquitetura de Soluções: os botões de ação e a caixa de comentário
+  // vão para o rodapé da página (encaixes), em vez de ficar no painel.
+  encaixeAcoes?: HTMLElement | null;
+  encaixeComentario?: HTMLElement | null;
+  // A caixa de comentário só aparece depois de clicar numa ação de
+  // devolução ou que exige comentário; o segundo clique confirma.
+  comentarioSobDemanda?: boolean;
 }
 
 // Ajuda do campo: ícone "?" ao lado do rótulo. O texto aparece ao passar
@@ -226,6 +234,8 @@ const PainelFluxoOrcamento: React.FC<IPainelFluxoOrcamentoProps> = (props) => {
 
   const [valores, setValores] = React.useState<Record<string, string>>({});
   const [comentario, setComentario] = React.useState('');
+  // comentarioSobDemanda: ação aguardando o comentário para confirmar.
+  const [acaoPendente, setAcaoPendente] = React.useState<string>('');
   const [erros, setErros] = React.useState<string[]>([]);
   const [verDiagrama, setVerDiagrama] = React.useState(props.diagramaAberto !== false);
   const [verHistorico, setVerHistorico] = React.useState(false);
@@ -254,10 +264,19 @@ const PainelFluxoOrcamento: React.FC<IPainelFluxoOrcamentoProps> = (props) => {
         .filter((texto, indice, lista) => !!texto && lista.indexOf(texto) === indice)
       : [];
 
+  // Desenha no encaixe (portal) quando houver; senão, no próprio painel.
+  const embrulhar = (destino: HTMLElement | null | undefined, conteudo: React.ReactElement): React.ReactNode =>
+    destino ? ReactDOM.createPortal(conteudo, destino) : conteudo;
+
   const prazo = tarefa && tarefa.prazo ? situacaoPrazo(tarefa.prazo, tarefa.criadaEm) : undefined;
 
   const executar = async (acao: IFluxoAcao): Promise<void> => {
     if (!elemento || !props.onExecutar) {
+      return;
+    }
+    if (props.comentarioSobDemanda && (acao.exigeComentario || ehAcaoDeDevolucao(acao)) && acaoPendente !== acao.chave) {
+      setAcaoPendente(acao.chave);
+      setErros([]);
       return;
     }
     const problemas = validarAcao(elemento, acao, comentario, valoresConsolidados);
@@ -275,6 +294,9 @@ const PainelFluxoOrcamento: React.FC<IPainelFluxoOrcamentoProps> = (props) => {
     const resultado = await props.onExecutar(acao.chave, comentario.trim(), valores);
     if (resultado.length > 0) {
       setErros(resultado);
+    } else {
+      setAcaoPendente('');
+      setComentario('');
     }
   };
 
@@ -635,10 +657,10 @@ const PainelFluxoOrcamento: React.FC<IPainelFluxoOrcamentoProps> = (props) => {
             </div>
           ) : props.podeAgir && props.onExecutar ? (
             <>
-              {acoesExibidas.length > 0 && (
-              <label style={{ display: 'block', marginBottom: '10px' }}>
+              {acoesExibidas.length > 0 && (!props.comentarioSobDemanda || acaoPendente) && embrulhar(props.encaixeComentario,
+              <label style={{ display: 'block', marginBottom: '10px', width: '100%' }}>
                 <span style={{ display: 'block', fontSize: '12.5px', fontWeight: 700, color: COR.azul, marginBottom: '4px' }}>
-                  Comentário {acoesExibidas.some(acao => acao.exigeComentario) ? '(obrigatório para algumas ações)' : '(opcional)'}
+                  {acaoPendente ? 'Comentário — informe o motivo e confirme' : 'Comentário'} {acaoPendente ? '' : acoesExibidas.some(acao => acao.exigeComentario) ? '(obrigatório para algumas ações)' : '(opcional)'}
                 </span>
                 <textarea
                   rows={3}
@@ -647,7 +669,9 @@ const PainelFluxoOrcamento: React.FC<IPainelFluxoOrcamentoProps> = (props) => {
                   onChange={evento => setComentario(evento.target.value)}
                   placeholder="Ex.: motivo da reprovação ou observação para a próxima etapa"
                   style={{ ...campo, resize: 'vertical' }}
+                  autoFocus={!!acaoPendente}
                 />
+                {acaoPendente && erros.length > 0 && props.encaixeComentario && <CaixaMensagem tipo="erro" texto={erros.join('\n')} />}
               </label>
               )}
 
@@ -661,8 +685,13 @@ const PainelFluxoOrcamento: React.FC<IPainelFluxoOrcamentoProps> = (props) => {
                 <div style={{ fontSize: '12px', color: COR.texto2, marginBottom: '8px' }}>{props.observacaoAcoes}</div>
               )}
 
-              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
-                {acoesExibidas.map(acao => {
+              {embrulhar(props.encaixeAcoes, <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
+                {acaoPendente && (
+                  <button type="button" disabled={props.processando} onClick={() => { setAcaoPendente(''); setErros([]); }} style={botao('secundario', props.processando)}>
+                    Cancelar
+                  </button>
+                )}
+                {acoesExibidas.filter(acao => !acaoPendente || acao.chave === acaoPendente).map(acao => {
                   const devolucao = ehAcaoDeDevolucao(acao);
                   return (
                     <button
@@ -675,11 +704,11 @@ const PainelFluxoOrcamento: React.FC<IPainelFluxoOrcamentoProps> = (props) => {
                         : botao(devolucao ? 'perigo' : acao.principal ? 'principal' : 'secundario', props.processando)}
                       title={acao.exigeComentario ? 'Exige comentário' : undefined}
                     >
-                      {props.processando ? 'Processando...' : acao.rotulo}
+                      {props.processando ? 'Processando...' : acaoPendente === acao.chave ? `Confirmar: ${acao.rotulo}` : acao.rotulo}
                     </button>
                   );
                 })}
-              </div>
+              </div>)}
             </>
           ) : (
             <div style={{ fontSize: '12.5px', color: COR.texto2 }}>

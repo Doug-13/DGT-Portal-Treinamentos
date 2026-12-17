@@ -1,4 +1,5 @@
 import * as React from 'react';
+import RodapeAcoes from './RodapeAcoes';
 
 import {
   CAMERAS_OCR,
@@ -542,6 +543,26 @@ const SelecaoKitEtapa: React.FC<ISelecaoKitEtapaProps> = ({
   const resultado = React.useMemo(() => montarBom(selecao), [selecao, precos]);
   const totalProjeto = React.useMemo(() => totalizarItens(resultado.itens, precos), [resultado, precos]);
 
+  // Bloqueio: não sai dos kits com item sem código ou sem valor do CIGAM
+  // (o total do projeto, o HH e o lançamento no CIGAM dependem dele).
+  const pendenciasValor = React.useMemo((): string[] => {
+    if (!precos) {
+      return ['Os valores do CIGAM ainda não foram carregados.'];
+    }
+    const semCodigo = resultado.itens.filter(i => !i.codigo || i.pendente).map(i => i.descricao);
+    const semValor = resultado.itens
+      .filter(i => i.codigo && !i.pendente && valorDoItem(precos, i.codigo) === undefined)
+      .map(i => `${i.codigo} (${i.descricao})`);
+    const lista: string[] = [];
+    if (semValor.length > 0) {
+      lista.push(`${semValor.length} item(ns) sem valor do CIGAM: ${semValor.join('; ')}.`);
+    }
+    if (semCodigo.length > 0) {
+      lista.push(`${semCodigo.length} item(ns) sem código do CIGAM: ${semCodigo.join('; ')}.`);
+    }
+    return lista;
+  }, [resultado, precos]);
+
   // Campo "Componente" do fluxo: repassa cada alteração (não a 1ª carga).
   const primeiraCarga = React.useRef(true);
   React.useEffect(() => {
@@ -740,6 +761,9 @@ const SelecaoKitEtapa: React.FC<ISelecaoKitEtapaProps> = ({
   };
 
   const salvar = (concluir: boolean): void => {
+    if (concluir && pendenciasValor.length > 0) {
+      return;
+    }
     onSalvar(selecao, concluir)
       .then(() => setAlterado(false))
       .catch(() => undefined);
@@ -1439,12 +1463,19 @@ const SelecaoKitEtapa: React.FC<ISelecaoKitEtapaProps> = ({
       {!somenteLeitura && !modoSimulacao && (
         <div
           style={{
-            position: 'sticky', bottom: 0, zIndex: 10, marginTop: '14px',
+            marginTop: '14px',
             display: 'flex', gap: '10px', alignItems: 'center', flexWrap: 'wrap',
             background: '#FFFFFF', border: `1px solid ${COR.borda}`, borderRadius: '14px',
             padding: '10px 14px', boxShadow: '0 -6px 20px rgba(32,42,68,.08)'
           }}
         >
+          {pendenciasValor.length > 0 && selecao.pontos.length > 0 && (
+            <div role="alert" style={{ flexBasis: '100%', padding: '9px 12px', borderRadius: '10px', background: '#FDE7E9', color: '#B42318', fontSize: '12.5px', lineHeight: '18px' }}>
+              <strong>🔒 Não é possível concluir a seleção de kit.</strong>
+              {pendenciasValor.map(texto => <div key={texto}>• {texto}</div>)}
+              <div style={{ color: COR.texto2, marginTop: '3px' }}>Cadastre o preço no CIGAM e use “atualizar valores” na aba Kits, ou troque o item por um código com valor.</div>
+            </div>
+          )}
           <span style={{ fontSize: '12.5px', color: COR.texto2 }}>
             <strong style={{ color: COR.azul }}>{resultado.totais.pontos}</strong> ponto(s) ·{' '}
             <strong style={{ color: COR.azul }}>{resultado.itens.length}</strong> itens
@@ -1452,20 +1483,20 @@ const SelecaoKitEtapa: React.FC<ISelecaoKitEtapaProps> = ({
             {erros.length > 0 && <span style={{ color: VERMELHO, fontWeight: 700 }}> · {erros.length} erro(s) para corrigir</span>}
             {alterado && <span style={{ color: AMBAR, fontWeight: 700 }}> · alterações não salvas</span>}
           </span>
-          <div style={{ marginLeft: 'auto', display: 'flex', gap: '8px' }}>
+          <RodapeAcoes>
             <button type="button" style={botao('secundario', salvando || semColuna)} disabled={salvando || semColuna} onClick={() => salvar(false)}>
               Salvar rascunho
             </button>
             <button
               type="button"
-              style={botao('principal', salvando || semColuna || erros.length > 0 || selecao.pontos.length === 0)}
-              disabled={salvando || semColuna || erros.length > 0 || selecao.pontos.length === 0}
-              title={erros.length > 0 ? 'Corrija os erros para concluir' : undefined}
+              style={botao('principal', salvando || semColuna || erros.length > 0 || selecao.pontos.length === 0 || pendenciasValor.length > 0)}
+              disabled={salvando || semColuna || erros.length > 0 || selecao.pontos.length === 0 || pendenciasValor.length > 0}
+              title={erros.length > 0 ? 'Corrija os erros para concluir' : pendenciasValor.length > 0 ? 'Há itens sem valor do CIGAM' : undefined}
               onClick={() => salvar(true)}
             >
               Concluir seleção de kit →
             </button>
-          </div>
+          </RodapeAcoes>
         </div>
       )}
 

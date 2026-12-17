@@ -1,4 +1,5 @@
 import * as React from 'react';
+import RodapeAcoes from './RodapeAcoes';
 
 import {
   SPHttpClient
@@ -349,14 +350,10 @@ const MatrizGoNoGoEtapa: React.FC<IMatrizGoNoGoEtapaProps> = ({
               }
             </div>}
 
-            {somenteLeitura ? (
+            {somenteLeitura && (
               <div role="status" style={{ marginTop: '12px', padding: '10px 12px', borderRadius: '10px', fontSize: '12.5px', background: '#F1F5F9', color: COR.texto2 }}>
                 🔒 {avisoSomenteLeitura || 'A análise não pode ser registrada nesta etapa.'}
               </div>
-            ) : (
-            <button type="button" style={{ ...botao('principal', salvando || !pesosValidos), width: '100%', marginTop: '12px', borderRadius: '10px', padding: '11px 14px' }} disabled={salvando || !pesosValidos} onClick={registrar}>
-              {salvando ? 'Registrando…' : 'Registrar análise'}
-            </button>
             )}
           </div>
 
@@ -455,6 +452,15 @@ const MatrizGoNoGoEtapa: React.FC<IMatrizGoNoGoEtapaProps> = ({
           </div>
         </div>
       </div>
+
+      {/* Ações no rodapé, na mesma posição de Dados da demanda */}
+      {!somenteLeitura && (
+        <RodapeAcoes>
+          <button type="button" style={botao('principal', salvando || !pesosValidos)} disabled={salvando || !pesosValidos} onClick={registrar}>
+            {salvando ? 'Registrando…' : 'Registrar análise →'}
+          </button>
+        </RodapeAcoes>
+      )}
 
     </div>
   );
