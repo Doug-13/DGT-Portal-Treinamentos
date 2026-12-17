@@ -3,6 +3,12 @@ import {
 } from '../fluxo/notificacaoFluxo';
 
 import {
+  IConfigCatalogo,
+  conferirConfigCatalogo,
+  normalizarConfigCatalogo
+} from '../ambientes/catalogo';
+
+import {
   AcaoSistemaFluxo,
   AnexoArquivoEtapa,
   IColunaTabela,
@@ -14,6 +20,7 @@ import {
   IFluxoMetadado,
   IFluxoResponsavel,
   IFluxoTransicao,
+  LarguraCampo,
   StatusDocumentoEtapa,
   TipoCampoFluxo,
   TipoColunaTabela,
@@ -34,7 +41,8 @@ import {
 } from '../fluxo/assinaturaFluxo';
 
 import {
-  IConfigScript
+  IConfigScript,
+  ehAcaoNativa
 } from '../fluxo/scriptFluxo';
 
 import {
@@ -46,6 +54,7 @@ import {
 } from '../fluxo/valorAvaliacao';
 
 import {
+  conferirColunasCalculadas,
   limparModoColunas
 } from '../fluxo/valoresTabela';
 
@@ -69,6 +78,10 @@ import {
   layoutPadrao,
   normalizarLayout
 } from '../ambientes/layoutAmbiente';
+
+import {
+  LARGURAS_CAMPO
+} from '../fluxo/larguraCampo';
 
 // ============================================================
 // PACOTE DE PROCESSO (JSON) — formato "dgt-portal/pacote-processo@1"
@@ -191,6 +204,13 @@ export interface IPacoteAmbiente {
     etapas?: Array<{ id: string; rotulo?: string; visivel?: boolean }>;
     registro?: Partial<IAmbienteLayout['registro']>;
     lista?: Partial<IAmbienteLayout['lista']>;
+    // 'catalogo' = cards com valor, saldo e alertas + painel de itens no
+    // registro (o fluxo é o mesmo). Ver services/ambientes/catalogo.ts.
+    apresentacao?: 'lista' | 'catalogo';
+    catalogo?: Partial<IConfigCatalogo>;
+    // Registros com revisão (Rev.00A → Rev.00 → Rev.01A...) pelos
+    // eventos de revisão do fluxo (eventoRevisao + tipoRevisao).
+    revisao?: { ativa: boolean };
   };
 }
 
@@ -265,7 +285,7 @@ export interface IResultadoInterpretacao {
 // ------------------------------------------------------------
 
 const TIPOS_CAMPO: TipoCampoFluxo[] = ['avaliacao', 'componente', 'simNao', 'texto', 'textoLongo', 'numero', 'data', 'lista', 'tabela', 'usuario', 'documento', 'documentos', 'area', 'arquivo'];
-const TIPOS_COLUNA: TipoColunaTabela[] = ['texto', 'textoLongo', 'numero', 'data', 'simNao', 'lista', 'usuario', 'documento', 'documentos', 'area'];
+const TIPOS_COLUNA: TipoColunaTabela[] = ['texto', 'textoLongo', 'numero', 'data', 'simNao', 'lista', 'usuario', 'documento', 'documentos', 'area', 'calculado'];
 const TIPOS_ELEMENTO: TipoElementoFluxo[] = ['inicio', 'fim', 'tarefaHumana', 'tarefaSistema', 'gateway', 'eventoRevisao', 'eventoNotificacao', 'subprocesso'];
 const TIPOS_RESPONSAVEL = ['autorRevisao', 'gestorArea', 'area', 'cargoArea', 'nivelHierarquico', 'usuario', 'campoUsuario'];
 const STATUS_DOCUMENTO: StatusDocumentoEtapa[] = ['Elaboração', 'Revisão', 'Aprovação', 'Vigente'];
@@ -517,6 +537,7 @@ export const interpretarPacote = (
           erros.push(`${onde} (${chave}): coluna "${coluna.chave}" do tipo lista precisa de "opcoes".`);
         }
       });
+      conferirColunasCalculadas(colunas).forEach(erro => erros.push(`${onde} (${chave}): ${erro}.`));
     }
     metadados.push({
       chave,
@@ -529,6 +550,7 @@ export const interpretarPacote = (
       exibirQuando: meta.exibirQuando && meta.exibirQuando.campo
         ? { campo: texto(meta.exibirQuando.campo), valor: texto(meta.exibirQuando.valor) }
         : undefined,
+      largura: LARGURAS_CAMPO.indexOf(meta.largura as LarguraCampo) > 0 ? meta.largura : undefined,
       ajuda: texto(meta.ajuda) || undefined
     });
   });
@@ -781,7 +803,7 @@ export const interpretarPacote = (
         if (item.acaoSistema === 'executarScript') {
           const script = item.script || ({} as IConfigScript);
           elemento.script = {
-            acaoNativa: script.acaoNativa === 'lancarBomCigam' ? script.acaoNativa : undefined,
+            acaoNativa: ehAcaoNativa(script.acaoNativa) ? script.acaoNativa : undefined,
             parametros: script.parametros && typeof script.parametros === 'object'
               ? Object.keys(script.parametros).reduce((saida: Record<string, string>, chave) => {
                 saida[chave] = texto((script.parametros as Record<string, unknown>)[chave]);
@@ -792,6 +814,7 @@ export const interpretarPacote = (
             camposSaida: Array.isArray(script.camposSaida) ? script.camposSaida.map(String) : [],
             fontes: script.fontes,
             hostsPermitidos: script.hostsPermitidos,
+            integracoes: Array.isArray(script.integracoes) ? script.integracoes.map(item => String(item).trim().toUpperCase()).filter(item => !!item) : undefined,
             tempoLimiteSegundos: script.tempoLimiteSegundos
           };
         }
@@ -1000,8 +1023,15 @@ export const interpretarPacote = (
         colunas: telas.colunas || base.colunas,
         etapas: etapas || base.etapas,
         registro: { ...base.registro, ...(telas.registro || {}) },
-        lista: { ...base.lista, ...(telas.lista || {}) }
+        lista: { ...base.lista, ...(telas.lista || {}) },
+        ...(telas.apresentacao === 'catalogo'
+          ? { apresentacao: 'catalogo' as const, catalogo: normalizarConfigCatalogo(telas.catalogo as IConfigCatalogo) }
+          : {}),
+        ...(telas.revisao && telas.revisao.ativa ? { revisao: { ativa: true } } : {})
       }, definicao);
+      if (layout.apresentacao === 'catalogo' && layout.catalogo) {
+        conferirConfigCatalogo(layout.catalogo, metadados).forEach(aviso => avisos.push(`ambiente.telas.catalogo: ${aviso}`));
+      }
     }
     ambiente = {
       nome,
@@ -1206,7 +1236,11 @@ export const exportarPacote = (
         colunas: dados.layout.colunas,
         etapas: dados.layout.etapas.map(e => ({ id: e.elementoId, rotulo: e.rotulo || undefined, visivel: e.visivel })),
         registro: dados.layout.registro,
-        lista: dados.layout.lista
+        lista: dados.layout.lista,
+        ...(dados.layout.apresentacao === 'catalogo'
+          ? { apresentacao: 'catalogo' as const, catalogo: dados.layout.catalogo }
+          : {}),
+        ...(dados.layout.revisao && dados.layout.revisao.ativa ? { revisao: { ativa: true } } : {})
       };
     }
   }

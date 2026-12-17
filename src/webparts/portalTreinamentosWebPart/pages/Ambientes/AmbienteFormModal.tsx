@@ -1,6 +1,10 @@
 import * as React from 'react';
 
 import {
+  controlaRevisao
+} from '../../services/ambientes/layoutAmbiente';
+
+import {
   IAmbiente,
   ICONES_AMBIENTE,
   IEdicaoAmbiente,
@@ -104,6 +108,8 @@ const AmbienteFormModal: React.FC<IAmbienteFormModalProps> = (props) => {
   const [permiteAnexos, setPermiteAnexos] = React.useState(!!(original && original.permiteAnexos));
   // Ambiente antigo (sem a configuração) = mostra, como antes.
   const [mostrarSequencia, setMostrarSequencia] = React.useState(!original || original.mostrarSequencia !== false);
+  // Revisão dos registros (Rev.00A → Rev.00 → Rev.01A...), no layout.
+  const [controlarRevisao, setControlarRevisao] = React.useState(!!(original && controlaRevisao(original.layoutJson)));
   const [bibliotecaAnexos, setBibliotecaAnexos] = React.useState(original && original.bibliotecaAnexos ? original.bibliotecaAnexos : '');
   const [erros, setErros] = React.useState<string[]>([]);
 
@@ -163,6 +169,7 @@ const AmbienteFormModal: React.FC<IAmbienteFormModalProps> = (props) => {
     permiteAnexos,
     bibliotecaAnexos: bibliotecaAnexos.trim(),
     mostrarSequencia,
+    controlarRevisao,
     ativo,
     processoId:
       novo
@@ -427,6 +434,23 @@ const AmbienteFormModal: React.FC<IAmbienteFormModalProps> = (props) => {
                 <span style={{ display: 'block', ...ajuda }}>
                   As etapas do fluxo aparecem no alto do registro (com “Ocultar sequência” na própria tela). Desmarcado, a
                   faixa não aparece; o desenho continua em “Ver fluxo”, no painel lateral.
+                </span>
+              </span>
+            </label>
+          </fieldset>
+
+          <fieldset style={{ border: `1px solid ${COR.borda}`, borderRadius: '8px', padding: '10px 14px', marginTop: '16px' }}>
+            <legend style={{ ...rotulo, padding: '0 6px', marginBottom: 0 }}>Revisão dos registros</legend>
+            <label style={{ display: 'flex', gap: '8px', alignItems: 'flex-start', fontSize: '13px' }}>
+              <input type="checkbox" checked={controlarRevisao} disabled={props.processando} onChange={() => setControlarRevisao(!controlarRevisao)} />
+              <span>
+                <strong>Registros com revisão (Rev.00A, Rev.00, Rev.01A…)</strong>
+                <span style={{ display: 'block', ...ajuda }}>
+                  O registro nasce na Rev.00A e os <strong>eventos de revisão</strong> do fluxo mudam o número, como nos
+                  documentos: <em>sub-revisão</em> (00A → 00B), <em>revisão</em> (fecha 00B → 00 ou abre 00 → 01A),
+                  <em> nova revisão</em> (→ 01A) e <em>fechar</em> (00B → 00). Para reiniciar com revisão, desenhe no fluxo
+                  um caminho que volte à primeira atividade passando por um evento “Nova revisão”. A revisão aparece no
+                  cabeçalho, nos cards, no histórico e pode virar coluna da lista. Desmarcado, os eventos de revisão são ignorados.
                 </span>
               </span>
             </label>

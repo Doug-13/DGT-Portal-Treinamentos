@@ -24,6 +24,7 @@ Tudo que grava passa pela Custom API `dgt_GerenciarIntegracao` (ações `criar`,
 |---|---|---|
 | **Entrada** | Um sistema de fora grava um pacote em *Recebimento de integração* (`dgt_integracaoentrada`); o portal cria o registro no ambiente indicado, com o fluxo iniciado e os campos preenchidos. | Navegador de quem tem o ambiente liberado (a cada 5 min com o portal aberto) + Custom API `dgt_ProcessarEntradaIntegracao` (SYSTEM) |
 | **Saída** | Quando um registro do ambiente indicado **começa**, **muda de etapa**, **conclui** ou é **cancelado**, o portal chama o sistema de fora. | Plugin `IntegracaoSaidaPlugin` (assíncrono) |
+| **Script do fluxo** | A tarefa *Executar script* de um ambiente libera integrações e chama `DGT.integracao('NOME', dados)`; o servidor envia com o endereço e o segredo da integração e devolve a resposta ao script (ver `docs/scripts.md`). | Custom API `dgt_ChamarIntegracao` (síncrona) |
 | **Link direto** | `<página do portal>?ambiente=<chave>&registro=<id>` abre o registro. | Portal |
 
 Nada é apagado: cada recebimento guarda o resultado (registro criado ou erro). As falhas de envio vão
@@ -98,9 +99,9 @@ de um registro que já existe — é como o sistema de fora "aperta o botão" de
 
 | Campo | Regra |
 |---|---|
-| `buscarPor` | Campo do registro que guarda o id de origem (o `dgt_idexterno` do recebimento). |
-| `etapa` | **Id** da etapa de espera no fluxo (Processos › editor). Registro em outra etapa → recebimento **ignorado**, com o motivo. |
-| `botao` | Chave do botão da etapa de espera (ex.: `liberadoCrm`). O histórico mostra *"… (integração CRM-DYNAMICS)"*. |
+| `buscarPor` | Campo do registro que guarda o id de origem (o `dgt_idexterno` do recebimento), **ou** `registroPortal` (id do registro no portal) / `codigoPortal` (código, ex.: `PT-2026-0001`), usados pelo fluxo genérico de retorno (`docs/retorno-integracoes.md`). |
+| `etapa` | **Nome** da etapa de espera, como aparece no editor do fluxo (ou o id interno). Registro em outra etapa → recebimento **ignorado**, com o motivo. |
+| `botao` | **Texto** do botão da etapa de espera, como aparece no editor (ou a chave, ex.: `liberadoCrm`). O histórico mostra *"… (integração CRM-DYNAMICS)"*. |
 | `campos` | Valores gravados no registro (mesmo de campos que não são da etapa). |
 
 Quem processa não precisa ser responsável pela etapa; no servidor, `ValidarAcaoAdministrativaRegistroPlugin` só aceita o avanço

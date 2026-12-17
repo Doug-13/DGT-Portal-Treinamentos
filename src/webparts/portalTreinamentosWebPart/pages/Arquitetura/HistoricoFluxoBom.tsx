@@ -54,7 +54,11 @@ const HistoricoFluxoBom: React.FC<IHistoricoFluxoBomProps> = ({ instancia }) => 
       etapa: passo.elementoNome,
       evento: passo.acaoRotulo,
       por: passo.sistema ? 'Sistema' : passo.executadoPorNome || '—',
-      comentario: passo.comentario,
+      // Fluxos até a v15 chamavam o valor dos itens de "Custo total do
+      // projeto": só a exibição é corrigida (o registro não é alterado).
+      comentario: passo.comentario
+        ? passo.comentario.replace(/Custo total do projeto \(R\$\)/g, 'Custo total dos itens (R$)')
+        : passo.comentario,
       tipo: passo.sistema ? 'sistema' : devolucao ? 'devolucao' : 'acao'
     });
   });

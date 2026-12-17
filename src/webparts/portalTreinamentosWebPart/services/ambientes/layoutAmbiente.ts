@@ -3,6 +3,11 @@ import {
 } from '../fluxo/valorAvaliacao';
 
 import {
+  IConfigCatalogo,
+  normalizarConfigCatalogo
+} from './catalogo';
+
+import {
   IFluxoDefinicao,
   IFluxoElemento,
   IFluxoInstancia,
@@ -79,6 +84,17 @@ export interface IAmbienteLayout {
     // registros que abriu e os que aguardam por ele (como antes).
     todosVeemTodos: boolean;
   };
+  // Forma de apresentar o ambiente: 'lista' (padrão, tabela) ou
+  // 'catalogo' (cards com valor, saldo, vigência e alertas, e o painel
+  // de itens e saldo no registro). O fluxo é o mesmo nos dois casos.
+  apresentacao?: 'lista' | 'catalogo';
+  // Campos usados pelo catálogo (ver services/ambientes/catalogo.ts).
+  catalogo?: IConfigCatalogo;
+  // REVISÃO dos registros (configurada no cadastro do ambiente): o
+  // registro nasce Rev.00A e os EVENTOS DE REVISÃO do fluxo mudam o
+  // número como nos documentos (sub-revisão, revisão, nova revisão,
+  // fechar). Ver utils/numeracaoRevisao.ts.
+  revisao?: { ativa: boolean };
 }
 
 export const PREFIXO_CAMPO_COLUNA = 'campo:';
@@ -86,6 +102,7 @@ export const PREFIXO_CAMPO_COLUNA = 'campo:';
 export const COLUNAS_BASE: Array<{ chave: string; rotulo: string }> = [
   { chave: 'codigo', rotulo: 'Código' },
   { chave: 'titulo', rotulo: 'Título' },
+  { chave: 'revisao', rotulo: 'Revisão' },
   { chave: 'etapa', rotulo: 'Etapa atual' },
   { chave: 'prazo', rotulo: 'Prazo da etapa' },
   { chave: 'situacao', rotulo: 'Situação' },
@@ -253,8 +270,48 @@ export const normalizarLayout = (
     colunas: colunas.length > 0 ? colunas : COLUNAS_PADRAO.slice(),
     etapas,
     registro: { ...{ mostrarDados: true, mostrarHistorico: true, mostrarDiagrama: false, disposicao: 'duasColunas' as const }, ...(salvo.registro || {}) },
-    lista: { ...{ todosVeemTodos: false }, ...(salvo.lista || {}) }
+    lista: { ...{ todosVeemTodos: false }, ...(salvo.lista || {}) },
+    ...(salvo.apresentacao === 'catalogo'
+      ? { apresentacao: 'catalogo' as const, catalogo: normalizarConfigCatalogo(salvo.catalogo) }
+      : {}),
+    ...(salvo.revisao && salvo.revisao.ativa ? { revisao: { ativa: true } } : {})
   };
+};
+
+// Revisão atual de um registro (vazio = ambiente sem revisão).
+export const revisaoDoRegistro = (
+  registro: { revisao?: string; valores?: Record<string, string> },
+  revisaoInstancia?: string
+): string => {
+  if (revisaoInstancia && /^Rev\./.test(revisaoInstancia)) {
+    return revisaoInstancia;
+  }
+  return registro.revisao || (registro.valores && registro.valores.__revisao) || '';
+};
+
+// Revisão inicial dos registros de ambientes com revisão.
+export const REVISAO_INICIAL_REGISTRO = 'Rev.00A';
+
+// O ambiente controla a revisão dos registros? (layout salvo)
+export const controlaRevisao = (
+  layoutJson: string | undefined
+): boolean => {
+  const layout = lerLayout(layoutJson);
+  return !!(layout && layout.revisao && layout.revisao.ativa);
+};
+
+// Liga/desliga a revisão no JSON do layout (mantém o resto).
+export const layoutComRevisao = (
+  layoutJson: string | undefined,
+  ativa: boolean
+): string => {
+  const atual: IAmbienteLayout = { ...(lerLayout(layoutJson) || layoutPadrao(undefined)) };
+  if (ativa) {
+    atual.revisao = { ativa: true };
+  } else {
+    delete atual.revisao;
+  }
+  return JSON.stringify(atual);
 };
 
 export const novaVisao = (): IVisaoAmbiente => ({

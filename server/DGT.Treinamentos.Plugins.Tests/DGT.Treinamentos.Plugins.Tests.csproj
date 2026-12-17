@@ -27,6 +27,7 @@
     <Compile Include="..\DGT.Treinamentos.Plugins\SugestaoDocumentoIa.cs" Link="Regras\SugestaoDocumentoIa.cs" />
     <Compile Include="..\DGT.Treinamentos.Plugins\IntegracaoConector.cs" Link="Regras\IntegracaoConector.cs" />
     <Compile Include="..\DGT.Treinamentos.Plugins\OportunidadeCigam.cs" Link="Regras\OportunidadeCigam.cs" />
+    <Compile Include="..\DGT.Treinamentos.Plugins\ChamarIntegracao.cs" Link="Regras\ChamarIntegracao.cs" />
   </ItemGroup>
 
   <ItemGroup>

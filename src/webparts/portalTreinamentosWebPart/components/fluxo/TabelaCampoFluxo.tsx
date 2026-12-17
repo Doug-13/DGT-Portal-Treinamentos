@@ -6,8 +6,12 @@ import {
 } from '../../models/Fluxo';
 
 import {
+  aplicarCalculos,
   colunasVisiveis,
+  descreverCalculo,
   formatarCelula,
+  formatarTotalColuna,
+  temLinhaTotal,
   gravarLinhasTabela,
   LinhaTabela,
   lerLinhasTabela,
@@ -87,6 +91,80 @@ const estiloCabecalho: React.CSSProperties = {
   whiteSpace: 'nowrap'
 };
 
+// Texto colado de planilha → linhas da tabela. Números aceitam
+// "1.234,56"; datas aceitam dd/mm/aaaa. Pula a 1ª linha se for o
+// cabeçalho (mesmos rótulos das colunas).
+export const linhasColadas = (
+  texto: string,
+  colunas: IColunaTabela[]
+): { linhas: LinhaTabela[]; erro?: string } => {
+  const brutas = (texto || '').replace(/\r/g, '').split('\n').filter(linha => linha.trim().length > 0);
+  if (brutas.length === 0) {
+    return { linhas: [], erro: 'Cole ao menos uma linha.' };
+  }
+  const separar = (linha: string): string[] => (linha.indexOf('\t') >= 0 ? linha.split('\t') : linha.split(';')).map(item => item.trim());
+  const normal = (valor: string): string => valor.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\*/g, '').trim();
+  const primeira = separar(brutas[0]);
+  const ehCabecalho = primeira.length > 0 && colunas.every((coluna, indice) => normal(primeira[indice] || '') === normal(coluna.rotulo));
+  const linhas: LinhaTabela[] = [];
+  const erros: string[] = [];
+  (ehCabecalho ? brutas.slice(1) : brutas).forEach((bruta, posicao) => {
+    const partes = separar(bruta);
+    const linha: LinhaTabela = {};
+    colunas.forEach((coluna, indice) => {
+      let valor = partes[indice] || '';
+      if (valor && coluna.tipo === 'numero') {
+        const numero = Number((valor.indexOf(',') >= 0 ? valor.replace(/\./g, '').replace(',', '.') : valor).replace(/\s|R\$/g, ''));
+        if (!isFinite(numero)) {
+          erros.push(`Linha ${posicao + 1}: "${valor}" não é um número (${coluna.rotulo}).`);
+        } else {
+          valor = String(numero);
+        }
+      }
+      if (valor && coluna.tipo === 'data') {
+        const br = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(valor);
+        valor = br ? `${br[3]}-${br[2]}-${br[1]}` : valor;
+      }
+      if (valor && coluna.tipo === 'simNao') {
+        valor = /^(s|sim|yes|true|1)$/i.test(valor) ? 'sim' : /^(n|nao|não|no|false|0)$/i.test(valor) ? 'nao' : valor;
+      }
+      if (valor) {
+        linha[coluna.chave] = valor;
+      }
+    });
+    if (Object.keys(linha).length > 0) {
+      linhas.push(linha);
+    }
+  });
+  return erros.length > 0 ? { linhas: [], erro: erros.slice(0, 5).join(' ') } : { linhas };
+};
+
+// Linha "Total" no fim da tabela (colunas com total marcado).
+const LinhaTotal: React.FC<{
+  colunas: IColunaTabela[];
+  linhas: LinhaTabela[];
+  colunaAcoes: boolean;
+}> = ({ colunas, linhas, colunaAcoes }) => (
+  <tfoot>
+    <tr style={{ background: '#F2F6FA' }}>
+      <td style={{ padding: '6px 8px', fontWeight: 700, color: COR_AZUL, borderTop: `2px solid ${COR_AZUL}` }}>Σ</td>
+      {colunas.map((coluna, indice) => {
+        const total = formatarTotalColuna(coluna, linhas);
+        return (
+          <td
+            key={coluna.chave}
+            aria-label={total ? `Total de ${coluna.rotulo}` : undefined}
+            style={{ padding: '6px 8px', fontWeight: 700, color: COR_AZUL, borderTop: `2px solid ${COR_AZUL}`, whiteSpace: 'nowrap' }}
+          >
+            {total || (indice === 0 ? 'Total' : '')}
+          </td>
+        );
+      })}
+      {colunaAcoes && <td style={{ borderTop: `2px solid ${COR_AZUL}` }} />}
+    </tr>
+  </tfoot>
+);
+
 const TabelaCampoFluxo: React.FC<ITabelaCampoFluxoProps> = ({
   id,
   rotulo,
@@ -112,15 +190,38 @@ const TabelaCampoFluxo: React.FC<ITabelaCampoFluxoProps> = ({
   ): boolean =>
     !!modoColunas && modoColunas[coluna.chave] === 'leitura';
 
+  // Colunas calculadas: refeitas a cada leitura e a cada alteração
+  // (o valor gravado já sai com o resultado).
   const linhas =
-    lerLinhasTabela(valor);
+    aplicarCalculos(lerLinhasTabela(valor), todasColunas);
 
   const alterarLinhas = (
     novas: LinhaTabela[]
   ): void => {
     if (onAlterar) {
-      onAlterar(gravarLinhasTabela(novas));
+      onAlterar(gravarLinhasTabela(aplicarCalculos(novas, todasColunas)));
     }
+  };
+
+  // Colar do Excel: linhas copiadas de uma planilha (colunas separadas
+  // por tabulação; também aceita ";"), na ordem das colunas simples.
+  const [colando, setColando] = React.useState(false);
+  const [textoColado, setTextoColado] = React.useState('');
+  const [erroColado, setErroColado] = React.useState('');
+
+  const colunasColaveis =
+    colunas.filter(coluna => !soLeitura(coluna) && ['texto', 'textoLongo', 'numero', 'data', 'lista', 'simNao'].indexOf(coluna.tipo) >= 0);
+
+  const incluirColadas = (): void => {
+    const resultado = linhasColadas(textoColado, colunasColaveis);
+    if (resultado.erro) {
+      setErroColado(resultado.erro);
+      return;
+    }
+    alterarLinhas(linhas.filter(linha => Object.keys(linha).some(chave => String(linha[chave] || '').trim())).concat(resultado.linhas));
+    setColando(false);
+    setTextoColado('');
+    setErroColado('');
   };
 
   // ----------------------------------------------------------
@@ -168,6 +269,7 @@ const TabelaCampoFluxo: React.FC<ITabelaCampoFluxoProps> = ({
               )
             }
           </tbody>
+          {temLinhaTotal(colunas) && <LinhaTotal colunas={colunas} linhas={preenchidas} colunaAcoes={false} />}
         </table>
       </div>
     );
@@ -199,8 +301,8 @@ const TabelaCampoFluxo: React.FC<ITabelaCampoFluxoProps> = ({
     const rotuloCelula =
       `${coluna.rotulo}, linha ${indice + 1}`;
 
-    // Coluna só de leitura nesta etapa: mostra o valor, sem campo.
-    if (soLeitura(coluna)) {
+    // Coluna só de leitura nesta etapa (ou calculada): mostra o valor, sem campo.
+    if (soLeitura(coluna) || coluna.tipo === 'calculado') {
       return (
         <div
           aria-label={rotuloCelula}
@@ -332,8 +434,8 @@ const TabelaCampoFluxo: React.FC<ITabelaCampoFluxoProps> = ({
               {
                 colunas.map(
                   coluna => (
-                    <th key={coluna.chave} style={estiloCabecalho}>
-                      {coluna.rotulo}{coluna.obrigatoria && !soLeitura(coluna) ? ' *' : ''}
+                    <th key={coluna.chave} style={estiloCabecalho} title={coluna.tipo === 'calculado' ? `Calculado: ${descreverCalculo(coluna, todasColunas)}` : undefined}>
+                      {coluna.rotulo}{coluna.obrigatoria && !soLeitura(coluna) && coluna.tipo !== 'calculado' ? ' *' : ''}
                     </th>
                   )
                 )
@@ -389,6 +491,7 @@ const TabelaCampoFluxo: React.FC<ITabelaCampoFluxoProps> = ({
               )
             }
           </tbody>
+          {temLinhaTotal(colunas) && linhas.length > 0 && <LinhaTotal colunas={colunas} linhas={linhas} colunaAcoes={true} />}
         </table>
       </div>
 
@@ -412,7 +515,54 @@ const TabelaCampoFluxo: React.FC<ITabelaCampoFluxoProps> = ({
         >
           + Linha
         </button>
+        {colunasColaveis.length > 0 && !colando && (
+          <button
+            type="button"
+            disabled={desabilitado}
+            onClick={() => { setColando(true); setErroColado(''); }}
+            style={{
+              minHeight: '34px',
+              marginLeft: '8px',
+              padding: '0 12px',
+              border: `1px solid ${COR_BORDA}`,
+              borderRadius: '6px',
+              background: '#FFFFFF',
+              color: COR_AZUL,
+              fontWeight: 700,
+              fontSize: '13px',
+              cursor: desabilitado ? 'not-allowed' : 'pointer',
+              opacity: desabilitado ? 0.45 : 1
+            }}
+          >
+            Colar do Excel
+          </button>
+        )}
       </div>
+
+      {colando && (
+        <div style={{ border: `1px solid ${COR_BORDA}`, borderRadius: '6px', padding: '10px' }}>
+          <div style={{ fontSize: '12.5px', color: COR_AZUL, marginBottom: '6px' }}>
+            Copie as linhas na planilha e cole aqui, uma por linha, com as colunas nesta ordem:{' '}
+            <strong>{colunasColaveis.map(coluna => coluna.rotulo).join(' · ')}</strong>. As linhas entram no fim da tabela.
+          </div>
+          <textarea
+            aria-label={`Linhas para ${rotulo}`}
+            value={textoColado}
+            onChange={evento => { setTextoColado(evento.target.value); setErroColado(''); }}
+            rows={6}
+            style={{ ...estiloCelula, fontFamily: 'Consolas, monospace', fontSize: '12px', resize: 'vertical' }}
+          />
+          {erroColado && <div role="alert" style={{ fontSize: '12px', color: '#B42318', marginTop: '4px' }}>{erroColado}</div>}
+          <div style={{ display: 'flex', gap: '8px', justifyContent: 'flex-end', marginTop: '8px' }}>
+            <button type="button" onClick={() => { setColando(false); setTextoColado(''); setErroColado(''); }} style={{ minHeight: '32px', padding: '0 12px', border: `1px solid ${COR_BORDA}`, borderRadius: '6px', background: '#FFFFFF', color: COR_AZUL, fontWeight: 700, cursor: 'pointer' }}>
+              Cancelar
+            </button>
+            <button type="button" disabled={!textoColado.trim()} onClick={incluirColadas} style={{ minHeight: '32px', padding: '0 12px', border: 0, borderRadius: '6px', background: COR_AZUL, color: '#FFFFFF', fontWeight: 700, cursor: textoColado.trim() ? 'pointer' : 'not-allowed', opacity: textoColado.trim() ? 1 : 0.5 }}>
+              Incluir linhas
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

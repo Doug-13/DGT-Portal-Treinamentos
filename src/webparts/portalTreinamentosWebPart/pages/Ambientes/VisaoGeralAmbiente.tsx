@@ -1,6 +1,11 @@
 import * as React from 'react';
 
 import {
+  revisaoDoRegistro
+} from '../../services/ambientes/layoutAmbiente';
+
+
+import {
   Icones
 } from '../../components/common/Icones';
 
@@ -26,6 +31,8 @@ import {
 import {
   formatarValorCampo
 } from '../../services/fluxo/FluxoEngine';
+
+import CardsCatalogo from './catalogo/CardsCatalogo';
 
 import {
   situacaoPrazo
@@ -142,6 +149,10 @@ const VisaoGeralAmbiente: React.FC<IVisaoGeralAmbienteProps> = (props) => {
             {registro.codigo}
           </span>
         );
+      case 'revisao':
+        return revisaoDoRegistro(registro)
+          ? <span style={{ whiteSpace: 'nowrap', padding: '3px 8px', borderRadius: '6px', background: '#FFF4E5', color: '#8A4B00', fontSize: '12px', fontWeight: 700 }}>{revisaoDoRegistro(registro)}</span>
+          : '—';
       case 'titulo':
         return <strong style={{ color: '#202A44', fontWeight: 600 }}>{registro.titulo}</strong>;
       case 'etapa':
@@ -259,6 +270,16 @@ const VisaoGeralAmbiente: React.FC<IVisaoGeralAmbienteProps> = (props) => {
             {lista.length} {lista.length === 1 ? 'registro' : 'registros'}
           </span>
         </div>
+        {layout.apresentacao === 'catalogo' && layout.catalogo && lista.length > 0 && (
+          <CardsCatalogo
+            registros={lista}
+            config={layout.catalogo}
+            metadados={metadados}
+            colunas={layout.colunas}
+            onAbrir={props.onAbrir}
+          />
+        )}
+        {layout.apresentacao !== 'catalogo' && (
         <div style={{ overflowX: 'auto' }}>
           <table style={{ width: '100%', borderCollapse: 'collapse', fontFamily: FONTE }}>
             <thead>
@@ -294,6 +315,7 @@ const VisaoGeralAmbiente: React.FC<IVisaoGeralAmbienteProps> = (props) => {
             </tbody>
           </table>
         </div>
+        )}
         {lista.length === 0 && (
           <div style={{ padding: '36px 18px', textAlign: 'center' }}>
             <div aria-hidden="true" style={{ fontSize: '28px', color: '#CBD5E1', marginBottom: '6px' }}>▤</div>

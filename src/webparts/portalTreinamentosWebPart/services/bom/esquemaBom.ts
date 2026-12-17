@@ -230,3 +230,8 @@ export const textoOpcao = (
   const achado = Object.keys(mapa).find(chave => mapa[chave] === numero);
   return achado || '';
 };
+
+// Revisão com que todo B.O.M. novo nasce (padrão dos documentos:
+// Rev.00A em trabalho → Rev.00 aprovada → Rev.01A na próxima revisão).
+// B.O.M.s antigos continuam com o rótulo gravado (ex.: RV00).
+export const REVISAO_INICIAL_BOM = 'Rev.00A';

@@ -81,8 +81,22 @@ import {
 } from '../../services/ambientes/AnexosAmbienteService';
 
 import ExcluirAmbienteModal from './ExcluirAmbienteModal';
+import {
+  conferirSaldoAoConcluir,
+  normalizarConfigCatalogo
+} from '../../services/ambientes/catalogo';
 
 import AmbienteLayoutEditor from './AmbienteLayoutEditor';
+
+import CamposIndexadosAmbiente from './CamposIndexadosAmbiente';
+
+import {
+  AmbienteValoresService
+} from '../../services/ambientes/AmbienteValoresService';
+
+import {
+  metadadosGravados
+} from '../../services/ambientes/valoresIndexados';
 
 import {
   PacoteProcessoService,
@@ -287,6 +301,7 @@ const AmbientePage: React.FC<IAmbientePageProps> = (props) => {
 
   // ---------- Assinatura digital ----------
   const [assinatura, setAssinatura] = React.useState<IResultadoConferencia & { processando: boolean }>({ liberado: false, erros: [], processando: false });
+  const servicoValores = React.useMemo(() => (dataverseService ? new AmbienteValoresService(dataverseService) : undefined), [dataverseService]);
   const servicoAssinatura = React.useMemo(() => (dataverseService ? new AssinaturaService(dataverseService) : undefined), [dataverseService]);
   const usuariosComEmail = React.useRef<Array<{ id: string; nome: string; email: string }> | undefined>(undefined);
   const guardarUsuariosComEmail = (lista: Array<{ id: string; nome: string; email: string }>): void => {
@@ -548,6 +563,15 @@ const AmbientePage: React.FC<IAmbientePageProps> = (props) => {
     if (regra.obrigatorio && quantidadeAnexos === 0 && !(acao && acao.dispensaCampos)) {
       return ['Esta etapa exige ao menos um anexo: use “+ Incluir arquivos” no quadro Anexos.'];
     }
+    // Apresentação catálogo: o consumo (ex.: adesões) não pode passar da
+    // quantidade nem citar item que não está na tabela de itens.
+    const layoutAtual = lerLayout(layoutJson);
+    if (layoutAtual && layoutAtual.apresentacao === 'catalogo' && !(acao && acao.dispensaCampos)) {
+      const errosSaldo = conferirSaldoAoConcluir(normalizarConfigCatalogo(layoutAtual.catalogo), { ...(registro.valores || {}), ...valores });
+      if (errosSaldo.length > 0) {
+        return errosSaldo;
+      }
+    }
     setProcessando(true);
     setSucesso('');
     try {
@@ -739,6 +763,17 @@ const AmbientePage: React.FC<IAmbientePageProps> = (props) => {
               Responsáveis: “Autor da revisão” = quem abriu o registro; “Gestor da área” = gestores da área informada no registro.
             </div>
           </>
+        )}
+
+        {passo(
+          AmbienteValoresService.disponivel && !!disponibilidade && !!disponibilidade.definicao && metadadosGravados(disponibilidade.definicao.metadados).length > 0,
+          'Valores dos campos para filtros e relatórios',
+          <CamposIndexadosAmbiente
+            metadados={disponibilidade && disponibilidade.definicao ? disponibilidade.definicao.metadados : undefined}
+            registros={registros}
+            servico={servicoValores}
+            podeReindexar={adminGlobal}
+          />
         )}
 
         {passo(

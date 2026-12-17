@@ -28,6 +28,11 @@ import {
 } from '../../services/ambientes/layoutAmbiente';
 
 import {
+  conferirConfigCatalogo,
+  normalizarConfigCatalogo
+} from '../../services/ambientes/catalogo';
+
+import {
   COR,
   CaixaMensagem,
   FONTE,
@@ -218,6 +223,81 @@ const AmbienteLayoutEditor: React.FC<IAmbienteLayoutEditorProps> = (props) => {
           {!definicao && (
             <CaixaMensagem tipo="alerta" texto="O fluxo do ambiente ainda não tem versão publicada: etapas e campos aparecem aqui depois da publicação." />
           )}
+
+          {/* APRESENTAÇÃO */}
+          <fieldset style={secao}>
+            <legend style={legenda}>Apresentação</legend>
+            <p style={ajuda}>A forma de mostrar o ambiente. O fluxo, os campos e as regras são os mesmos nos dois casos.</p>
+            <label style={{ display: 'flex', gap: '8px', alignItems: 'flex-start', fontSize: '13px', color: COR.azul, cursor: 'pointer' }}>
+              <input type="radio" name="apresentacao" checked={layout.apresentacao !== 'catalogo'} onChange={() => setLayout(atual => ({ ...atual, apresentacao: 'lista', catalogo: undefined }))} />
+              <span><strong>Lista</strong> — tabela com as colunas escolhidas abaixo.</span>
+            </label>
+            <label style={{ display: 'flex', gap: '8px', alignItems: 'flex-start', fontSize: '13px', color: COR.azul, cursor: 'pointer', marginTop: '6px' }}>
+              <input type="radio" name="apresentacao" checked={layout.apresentacao === 'catalogo'} onChange={() => setLayout(atual => ({ ...atual, apresentacao: 'catalogo', catalogo: normalizarConfigCatalogo(atual.catalogo) }))} />
+              <span>
+                <strong>Catálogo</strong> — um card por registro com valor, saldo, vigência e alertas; no registro, o painel de itens e saldo.
+                Os campos escolhidos nas colunas da lista aparecem no card.
+              </span>
+            </label>
+            {layout.apresentacao === 'catalogo' && layout.catalogo && (() => {
+              const cfg = layout.catalogo;
+              const metadados = (definicao && definicao.metadados) || [];
+              const tabelas = metadados.filter(item => item.tipo === 'tabela');
+              const datas = metadados.filter(item => item.tipo === 'data');
+              const colunasDe = (campo: string): Array<{ chave: string; rotulo: string }> =>
+                ((metadados.find(item => item.chave === campo) || { colunas: [] }).colunas || []).map(item => ({ chave: item.chave, rotulo: item.rotulo }));
+              const alterar = (novo: Partial<typeof cfg>): void =>
+                setLayout(atual => ({ ...atual, catalogo: normalizarConfigCatalogo({ ...(atual.catalogo || cfg), ...novo }) }));
+              const seletor = (rotulo: string, valor: string, opcoes: Array<{ chave: string; rotulo: string }>, aoMudar: (valor: string) => void, permiteVazio?: string): React.ReactNode => (
+                <label style={{ display: 'block', fontSize: '12px', color: COR.texto2, fontWeight: 700 }}>
+                  {rotulo}
+                  <select value={valor} onChange={evento => aoMudar(evento.target.value)} style={{ ...campo, marginTop: '3px' }}>
+                    {permiteVazio !== undefined && <option value="">{permiteVazio}</option>}
+                    {valor && !opcoes.some(item => item.chave === valor) && <option value={valor}>{valor} (não encontrado)</option>}
+                    {opcoes.map(item => <option key={item.chave} value={item.chave}>{item.rotulo} ({item.chave})</option>)}
+                  </select>
+                </label>
+              );
+              const avisos = definicao ? conferirConfigCatalogo(cfg, metadados) : [];
+              return (
+                <div style={{ marginTop: '10px', display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(210px, 1fr))', gap: '10px' }}>
+                  <div style={{ gridColumn: '1 / -1', fontSize: '12.5px', fontWeight: 700, color: COR.azul }}>Tabela de itens</div>
+                  {seletor('Campo (tabela)', cfg.itens.campo, tabelas, valor => alterar({ itens: { ...cfg.itens, campo: valor } }))}
+                  {seletor('Coluna do item', cfg.itens.colunaItem, colunasDe(cfg.itens.campo), valor => alterar({ itens: { ...cfg.itens, colunaItem: valor } }))}
+                  {seletor('Coluna da quantidade', cfg.itens.colunaQuantidade, colunasDe(cfg.itens.campo), valor => alterar({ itens: { ...cfg.itens, colunaQuantidade: valor } }))}
+                  {seletor('Coluna do valor unitário', cfg.itens.colunaValor, colunasDe(cfg.itens.campo), valor => alterar({ itens: { ...cfg.itens, colunaValor: valor } }))}
+
+                  <div style={{ gridColumn: '1 / -1', fontSize: '12.5px', fontWeight: 700, color: COR.azul, marginTop: '4px' }}>Consumo do saldo (ex.: adesões)</div>
+                  {seletor('Campo (tabela)', cfg.consumo.campo, tabelas, valor => alterar({ consumo: { ...cfg.consumo, campo: valor } }), '(sem consumo)')}
+                  {cfg.consumo.campo && seletor('Coluna do item', cfg.consumo.colunaItem, colunasDe(cfg.consumo.campo), valor => alterar({ consumo: { ...cfg.consumo, colunaItem: valor } }))}
+                  {cfg.consumo.campo && seletor('Coluna da quantidade', cfg.consumo.colunaQuantidade, colunasDe(cfg.consumo.campo), valor => alterar({ consumo: { ...cfg.consumo, colunaQuantidade: valor } }))}
+                  {cfg.consumo.campo && seletor('Coluna do valor (opcional)', cfg.consumo.colunaValor, colunasDe(cfg.consumo.campo), valor => alterar({ consumo: { ...cfg.consumo, colunaValor: valor } }), '(usar o valor do item)')}
+                  {cfg.consumo.campo && (
+                    <label style={{ display: 'block', fontSize: '12px', color: COR.texto2, fontWeight: 700 }}>
+                      Nome na tela
+                      <input value={cfg.consumo.rotulo} onChange={evento => alterar({ consumo: { ...cfg.consumo, rotulo: evento.target.value } })} style={{ ...campo, marginTop: '3px' }} />
+                    </label>
+                  )}
+
+                  <div style={{ gridColumn: '1 / -1', fontSize: '12.5px', fontWeight: 700, color: COR.azul, marginTop: '4px' }}>Alertas</div>
+                  {seletor('Fim da vigência (campo data)', cfg.vigencia.campo, datas, valor => alterar({ vigencia: { ...cfg.vigencia, campo: valor } }), '(sem controle de vigência)')}
+                  <label style={{ display: 'block', fontSize: '12px', color: COR.texto2, fontWeight: 700 }}>
+                    Avisar vigência (dias antes)
+                    <input type="number" min={0} value={cfg.vigencia.alertaDias} onChange={evento => alterar({ vigencia: { ...cfg.vigencia, alertaDias: Math.max(0, parseInt(evento.target.value, 10) || 0) } })} style={{ ...campo, marginTop: '3px' }} />
+                  </label>
+                  <label style={{ display: 'block', fontSize: '12px', color: COR.texto2, fontWeight: 700 }}>
+                    Saldo baixo (% da quantidade)
+                    <input type="number" min={0} max={100} value={cfg.saldoBaixoPercentual} onChange={evento => alterar({ saldoBaixoPercentual: Math.min(100, Math.max(0, Number(evento.target.value) || 0)) })} style={{ ...campo, marginTop: '3px' }} />
+                  </label>
+                  {avisos.length > 0 && (
+                    <div style={{ gridColumn: '1 / -1' }}>
+                      <CaixaMensagem tipo="alerta" texto={avisos.join('\n')} />
+                    </div>
+                  )}
+                </div>
+              );
+            })()}
+          </fieldset>
 
           {/* VISÕES */}
           <fieldset style={secao}>

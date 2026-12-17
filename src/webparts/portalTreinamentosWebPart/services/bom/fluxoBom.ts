@@ -40,6 +40,7 @@ import {
 import {
   pendenciasComplementos
 } from '../hh/complementosHH';
+import { resumoValoresBom } from '../hh/valoresProjeto';
 
 // ============================================================
 // ARQUITETURA DE SOLUÇÕES × MOTOR DE FLUXOS (regras puras)
@@ -337,6 +338,19 @@ export const envelopeCalculoHH = (selecao?: ISelecaoKit): string => {
   });
 };
 
+// Total do projeto exibido no fluxo/histórico. custoProjeto segue sendo
+// só o valor dos itens: é a base do Cálculo de HH.
+const totalDoProjeto = (entrada: IEntradaValoresBom): string => {
+  const selecao = entrada.selecao;
+  if (selecao && selecao.bomEnviado && selecao.bomEnviado.resumoValores) {
+    return String(selecao.bomEnviado.resumoValores.total);
+  }
+  if (entrada.custoProjeto === undefined) {
+    return '';
+  }
+  return String(resumoValoresBom(entrada.custoProjeto, selecao ? selecao.complementosHH : undefined).total);
+};
+
 export interface IEntradaValoresBom {
   bom: IBomRegistro;
   demanda: IDemandaBom;
@@ -403,6 +417,9 @@ export const valoresDoBom = (entrada: IEntradaValoresBom): Record<string, string
     parecer: analise ? analise.parecer : '',
     selecaoKit: envelopeSelecaoKit(selecao),
     custoProjeto: entrada.custoProjeto === undefined ? '' : String(Math.round(entrada.custoProjeto * 100) / 100),
+    // Total do projeto (itens + Implantação + Supply + integração +
+    // manutenção): o congelado no envio ou a prévia com as respostas.
+    totalProjeto: totalDoProjeto(entrada),
     calculoHH: envelopeCalculoHH(selecao),
     revisaoBom: bom.revisao,
     itensConferidos: entrada.itensConferidos ? 'sim' : ''

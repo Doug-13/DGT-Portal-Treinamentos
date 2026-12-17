@@ -12,7 +12,9 @@ import {
 // ============================================================
 
 export const avisosFluxoAmbiente = (
-  definicao: IFluxoDefinicao
+  definicao: IFluxoDefinicao,
+  // Ambiente com revisão dos registros: os eventos de revisão valem.
+  comRevisao?: boolean
 ): string[] => {
 
   const avisos: string[] = [];
@@ -32,8 +34,8 @@ export const avisosFluxoAmbiente = (
       avisos.push(`"${elemento.nome}": publicação de documento — no ambiente apenas segue adiante.`);
     }
 
-    if (elemento.tipo === 'eventoRevisao') {
-      avisos.push(`"${elemento.nome}": evento de revisão de documento — ignorado no ambiente.`);
+    if (elemento.tipo === 'eventoRevisao' && !comRevisao) {
+      avisos.push(`"${elemento.nome}": evento de revisão — ignorado (ligue "Registros com revisão" em Editar ambiente para numerar as revisões).`);
     }
 
     // (String: o tipo "subprocesso" só existe quando a funcionalidade

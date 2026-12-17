@@ -308,9 +308,15 @@ export const PACOTE_FLUXO_BOM = {
     },
     {
       "chave": "custoProjeto",
-      "rotulo": "Custo total do projeto (R$)",
+      "rotulo": "Custo total dos itens (R$)",
       "tipo": "numero",
-      "ajuda": "Usado na alocação de horas de Analista de Projetos e Suprimentos."
+      "ajuda": "Valor dos itens da Seleção de kit (CIGAM). Base da alocação de horas de Analista de Projetos e Suprimentos."
+    },
+    {
+      "chave": "totalProjeto",
+      "rotulo": "Total do projeto (R$)",
+      "tipo": "numero",
+      "ajuda": "Itens + Implantação + Supply + integração + manutenção."
     },
     {
       "chave": "calculoHH",
@@ -329,15 +335,8 @@ export const PACOTE_FLUXO_BOM = {
     {
       "chave": "revisaoBom",
       "rotulo": "Revisão do B.O.M.",
-      "tipo": "lista",
-      "opcoes": [
-        "RV00",
-        "RV01",
-        "RV02",
-        "RV03",
-        "RV04",
-        "RV05"
-      ]
+      "tipo": "texto",
+      "ajuda": "Controlada pelo fluxo (padrão dos documentos): nasce Rev.00A; os eventos de revisão mudam para 00B, 00, 01A..."
     },
     {
       "chave": "itensConferidos",
@@ -662,6 +661,10 @@ export const PACOTE_FLUXO_BOM = {
             "chave": "custoProjeto"
           },
           {
+            "chave": "totalProjeto",
+            "somenteLeitura": true
+          },
+          {
             "chave": "calculoHH",
             "obrigatorio": true
           }
@@ -711,7 +714,7 @@ export const PACOTE_FLUXO_BOM = {
           },
           {
             "chave": "revisaoBom",
-            "obrigatorio": true
+            "somenteLeitura": true
           },
           {
             "chave": "itensConferidos",

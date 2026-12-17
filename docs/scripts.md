@@ -38,17 +38,49 @@ return { valores: { logradouro: r.dados.logradouro, cepEncontrado: 'sim' }, mens
 
 | Regra | Detalhe |
 |---|---|
-| Campos que pode preencher | só os marcados na configuração; o resto é ignorado. Valores viram texto (Sim/Não: `"sim"`/`"nao"`; data: `"AAAA-MM-DD"`). Nenhum marcado = script só de verificação |
+| Campos que pode preencher | só os marcados na configuração; o resto é ignorado. **Tabela**: devolva a lista de linhas (`{ itens: [{ item: 'A', quantidadeAtual: '7' }] }`) — ela substitui a tabela inteira; leia a atual com `JSON.parse(entrada.valores.itens || '[]')`. Valores viram texto (Sim/Não: `"sim"`/`"nao"`; data: `"AAAA-MM-DD"`). Nenhum marcado = script só de verificação |
 | APIs | só **HTTPS** para os **endereços liberados** (e subdomínios), **sem enviar o login**. A API precisa aceitar chamadas do navegador (CORS) — ViaCEP e BrasilAPI aceitam |
 | Dataverse | só **leitura**, só as **fontes liberadas** (tabela + colunas), filtro de igualdade — igual ao componente HTML |
 | Isolamento | `iframe sandbox` sem `allow-same-origin`: sem acesso ao login, cookies ou portal |
+| Integrações | só as **integrações liberadas** na tarefa (`DGT.integracao`, ver abaixo). Quem chama é o **servidor**, com o endereço e o segredo cadastrados em Integrações |
 | Ligações | o script tem **uma** saída; para escolher caminhos, ponha uma **decisão** depois, por campo que o script preenche |
 
 **Testar script** (no editor) roda de verdade com valores de exemplo em JSON, mostra os campos que
 seriam preenchidos, o log e se bloquearia — sem gravar nada.
 
-> Como o componente HTML, o script depende de a política de scripts do SharePoint (CSP) permitir o
-> quadro isolado. Teste o exemplo de CEP com **Testar script** no seu ambiente.
+> **Política de scripts do SharePoint (CSP).** O SharePoint bloqueia script embutido sem o *nonce*
+> da página, e o quadro isolado herda essa política. O portal lê o nonce da página e o coloca nas tags
+> do quadro (`utils/nonceCsp.ts`). Sem isso, o console mostra *"Executing inline script violates ...
+> script-src"* e o teste só dá **tempo limite**.
+
+## Chamar uma integração (`DGT.integracao`)
+
+Para sistemas que exigem **token ou senha** (ex.: webhook da MAAX, API interna), o script **não**
+usa `DGT.http`: o segredo ficaria no navegador. Cadastre o sistema em **Integrações** (endereço +
+**Segredo**) e libere a integração na tarefa (**Integrações liberadas**). O script só monta os dados:
+
+```js
+const resposta = await DGT.integracao('CIGAM--OPORTUNIDADE-NEW', {
+  registro: entrada.registro.codigo,
+  cliente: entrada.valores.cliente,
+  oportunidade: entrada.valores.oportunidade
+}, { metodo: 'POST', caminho: '' });          // opcional: PUT/PATCH/GET e um caminho após o endereço
+// resposta = { ok, status, dados, texto, mensagem }
+if (!resposta.ok) { return { erro: resposta.mensagem }; }
+return { valores: { cigamOportunidade: String((resposta.dados || {}).oportunidade || '') } };
+```
+
+| Regra | Detalhe |
+|---|---|
+| Quem chama | a Custom API **`dgt_ChamarIntegracao`** (plugin `ChamarIntegracaoPlugin`), no servidor. O segredo nunca vai para o navegador, log, mensagem ou URL |
+| Liberação | o servidor confere que **a tarefa do fluxo deste registro** (versão gravada no registro ou a publicada) libera a integração, e lê o registro com o usuário que agiu |
+| Autenticação | a das **regras do conector** da integração (`cabecalho`, `entraId` ou `nenhuma`); sem regras, o segredo vai no cabeçalho **`x-webhook-token`** (padrão dos webhooks da MAAX) |
+| Repetição | **não** repete sozinho (repetir poderia duplicar no sistema de fora). Tempo máximo: 30 s |
+| Histórico | sucesso em *Recebimentos* da integração (rota `script`); falha em *Erro de Automação* (aparece em Integrações › Monitoramento) |
+| Onde funciona | **ambientes**. No **Testar script** do editor, nada é enviado: volta `{ ok: true, simulado: true }` e o log mostra os dados |
+
+Instalação (uma vez): `dotnet build -c Release` na pasta `server\DGT.Treinamentos.Plugins` e
+`scripts\dataverse\instalar-chamar-integracao.ps1`.
 
 ## No pacote JSON
 
@@ -57,3 +89,5 @@ seriam preenchidos, o log e se bloquearia — sem gravar nada.
   "script": { "codigo": "...", "camposSaida": ["logradouro", "cidade", "uf", "cepEncontrado"],
               "hostsPermitidos": ["viacep.com.br"], "tempoLimiteSegundos": 20 } }
 ```
+
+Com integração: `"integracoes": ["CIGAM--OPORTUNIDADE-NEW"]` dentro de `script`.

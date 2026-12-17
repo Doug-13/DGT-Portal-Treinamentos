@@ -246,11 +246,54 @@ export interface ISelecaoKit {
   // lista congelada sai de bomEnviado e fica guardada aqui, nunca é
   // apagada.
   enviosAnteriores?: Array<IBomEnviado & { devolvidoEm?: string; devolvidoPor?: string; motivo?: string }>;
+  // Revisões substituídas (padrão dos documentos): quando o fluxo muda a
+  // revisão (ex.: Rev.00A → Rev.00B), o retrato da anterior fica aqui,
+  // só para consulta, marcado como obsoleto. Nunca é apagado.
+  revisoesAnteriores?: IRevisaoBomArquivada[];
+}
+
+export interface IRevisaoBomArquivada {
+  revisao: string;
+  substituidaPor: string;
+  substituidaEm: string;
+  // Etapa do fluxo em que a revisão foi substituída.
+  etapa?: string;
+  demanda?: {
+    nome: string;
+    cliente: string;
+    codigoCigam: string;
+    municipio: string;
+    uf: string;
+    canal: string;
+    modalidade: string;
+    tipoProjeto: string;
+    tipoEntrega: string;
+    prazoEntrega: string;
+    numeroCrm: string;
+    escopo: string;
+    solucoes: string[];
+  };
+  goNoGo?: {
+    decisao: string;
+    pontuacao: number;
+    parecer: string;
+    avaliador: string;
+    data: string;
+  };
+  // Seleção de kit e HH como estavam (sem os históricos).
+  pontos: IPontoKit[];
+  complementosHH?: IComplementosHH;
+  // Lista congelada da revisão (itens, valores do CIGAM e totais), quando
+  // ela chegou a ser enviada para aprovação.
+  bomEnviado?: IBomEnviado;
 }
 
 export interface IBomEnviado {
   em: string;
   por: string;
+  // Revisão do B.O.M. no envio (ex.: Rev.00A): evidência de qual
+  // revisão foi aprovada ou devolvida.
+  revisao?: string;
   itens: IItemBom[];
   alertas: string[];
   totais: IResultadoBom['totais'];

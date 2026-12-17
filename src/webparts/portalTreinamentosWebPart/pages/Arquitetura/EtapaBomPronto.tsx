@@ -1,4 +1,5 @@
 import * as React from 'react';
+import RodapeAcoes from './RodapeAcoes';
 
 import { DataverseService } from '../../services/DataverseService';
 
@@ -395,9 +396,11 @@ const EtapaBomPronto: React.FC<IEtapaBomProntoProps> = ({
             </button>
           )}
           {!enviado && podeEnviar && (
-            <button type="button" style={botao('principal', salvando || !resultado || resultado.itens.length === 0)} disabled={salvando || !resultado || resultado.itens.length === 0} onClick={() => { enviar().catch(() => undefined); }}>
-              {salvando ? 'Enviando…' : 'Enviar para aprovação →'}
-            </button>
+            <RodapeAcoes>
+              <button type="button" style={botao('principal', salvando || !resultado || resultado.itens.length === 0)} disabled={salvando || !resultado || resultado.itens.length === 0} onClick={() => { enviar().catch(() => undefined); }}>
+                {salvando ? 'Enviando…' : 'Enviar para aprovação →'}
+              </button>
+            </RodapeAcoes>
           )}
         </div>
       </div>

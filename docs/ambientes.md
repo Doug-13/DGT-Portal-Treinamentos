@@ -286,3 +286,86 @@ do portal). Registro no **Plugin Registration Tool**:
 Depois de compilar o projeto (`dotnet build -c Release` em `server/DGT.Treinamentos.Plugins`), atualize
 o assembly no Plugin Registration Tool e registre o passo acima.
 
+---
+
+## Valores dos campos para consulta (`dgt_ambientevalor`)
+
+Os campos do formulário ficam em JSON no registro (`dgt_valoresjson`), que o Dataverse não
+indexa. Por isso o portal grava **também** os valores em `dgt_ambientevalor`, a cada ação do
+fluxo, sem precisar configurar nada:
+
+- **Campo simples** (texto, lista, Sim/Não, número, data, usuário, área, documento): uma linha
+  por registro × campo, com **Valor (texto)** e, conforme o tipo, **Valor (número)**,
+  **Valor (data)**, **Usuário** ou **Área** (lookups). Linha e Coluna ficam vazias.
+- **Campo de tabela** (checklist, itens, plano de ação): uma linha por **célula preenchida**,
+  com **Linha** (1, 2, 3…), **Coluna** (chave) e **Nome da coluna**.
+- Ficam só no registro: avaliação, componente, arquivo e título.
+- Cada registro é gravado num **lote único** (`$batch` com changeset): ou todas as linhas
+  mudam, ou nenhuma.
+
+Nesta fase o JSON continua sendo a **fonte** e a tabela é uma cópia para consulta: campo
+esvaziado ou linha de tabela removida saem da tabela; usuário ou área que não existam mais
+ficam só com o nome no texto. Se a gravação falhar, o fluxo não trava.
+
+- Na primeira vez (registros que já existiam) e depois de mudar os campos do processo, use
+  **Configuração do ambiente → Valores dos campos para filtros e relatórios → Reindexar
+  registros** (Administrador do Sistema).
+- **Dashboards do portal:** fonte `ambientes.valores` ("Ambientes — valores dos campos").
+- **Power BI:** relacione `dgt_ambientevalor[Registro]` a `dgt_ambienteregistro`, filtre pela
+  Chave do campo (e pela Coluna, nas tabelas) e some `Valor (número)` para totais.
+- Sem a tabela (script não rodado), nada é gravado nela e o restante funciona normalmente.
+
+Permissões: `dgt_ambientevalor` com Criar, Ler, Gravar, **Excluir**, Acrescentar e Acrescentar a
+para quem usa os ambientes (é a cópia para consulta; o registro continua sem Excluir).
+
+Próximos passos (plano em `claude/plano-criador-de-ambiente.md` no projeto): um plugin no
+servidor passa a manter a tabela a cada gravação, venha de onde vier; depois disso, o portal
+pode passar a ler da tabela e o JSON deixa de ser a fonte.
+
+## Registros com revisão
+
+Em **Novo/Editar ambiente › Revisão dos registros**, marque *Registros com
+revisão*. O registro nasce **Rev.00A** e os **eventos de revisão** do fluxo
+mudam o número como nos documentos:
+
+| Tipo do evento | Exemplo |
+|---|---|
+| Sub-revisão | Rev.00A → Rev.00B |
+| Revisão | Rev.00B → Rev.00 (fecha) ou Rev.00 → Rev.01A (abre) |
+| Nova revisão | Rev.00 → Rev.01A |
+| Fechar | Rev.00B → Rev.00 |
+
+Exemplo (atas): *Cadastrar* → evento **Fechar** (Rev.00) → *Vigente*;
+*Revisar ata* entra por **Nova revisão** (Rev.01A) e sai por **Fechar**
+(Rev.01). A revisão aparece no cabeçalho do registro, nos cards, em cada
+passo do histórico e na coluna **Revisão** da lista (Personalizar telas ›
+Colunas). Fica gravada no layout do ambiente (`dgt_layoutjson`): **não
+precisa de coluna nova no Dataverse**. Registros já existentes continuam
+com o código como revisão até passarem por um novo início de fluxo.
+
+## Apresentação catálogo
+
+Uma **forma de apresentar** o ambiente — o fluxo, os campos, os responsáveis, o histórico,
+os anexos e o menu ⋮ continuam iguais. Ligue em **Personalizar telas › Apresentação ›
+Catálogo** (ou `telas.apresentacao: "catalogo"` no pacote JSON).
+
+- **Lista**: um card por registro (ex.: uma ata) com código, situação, título, etapa atual e
+  prazo, os campos `campo:` das colunas da lista, saldo (R$ e barra), valor total e alertas.
+- **Registro**: painel no alto com valor total, usado, saldo, fim da vigência, alertas e a
+  tabela de itens com quantidade, usado, saldo e situação (só leitura).
+- **Saldo**: dois metadados tabela — itens (item, quantidade, valor unitário) e consumo (ex.:
+  adesões: item, quantidade e, opcional, valor). `saldo = quantidade − consumo` do item, pelo
+  nome (sem diferenciar acento e maiúsculas).
+- **Ao concluir uma etapa**, o portal recusa consumo acima da quantidade e item de consumo que
+  não existe na tabela de itens (botões com "dispensar campos" passam).
+- **Alertas**: vigência a vencer (dias configuráveis) ou vencida; saldo baixo (%), esgotado
+  ou acima da quantidade.
+- **Revisões** = o histórico do fluxo (quem, quando, etapa, comentário e campos).
+- **Colar do Excel**: toda tabela editável ganhou o botão *Colar do Excel* (linhas copiadas
+  da planilha, colunas na ordem da tabela; aceita `1.234,56` e `dd/mm/aaaa`).
+
+Exemplo: atas de registro de preço (`docs/exemplos/catalogo-atas.pacote.json`), com o fluxo
+Cadastrar ata → Ata vigente ⇄ Registrar adesão / Revisar ata → Ata encerrada, e os itens das
+atas de Novo Hamburgo e Estância Velha prontos para colar em `catalogo-atas-itens.txt`.
+Nenhuma tabela ou coluna nova no Dataverse: a configuração fica no layout (`dgt_layoutjson`).
+

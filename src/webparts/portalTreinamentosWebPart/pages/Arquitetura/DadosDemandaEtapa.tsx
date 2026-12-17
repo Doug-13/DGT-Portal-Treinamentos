@@ -1,4 +1,5 @@
 import * as React from 'react';
+import RodapeAcoes from './RodapeAcoes';
 
 import {
   IDemandaBom
@@ -347,14 +348,14 @@ const DadosDemandaEtapa: React.FC<IDadosDemandaEtapaProps> = ({
         </p>
       </Secao>
 
-      <div style={{ display: 'flex', gap: '10px', justifyContent: 'flex-end', flexWrap: 'wrap' }}>
+      <RodapeAcoes>
         <button type="button" style={botao('secundario', salvando)} disabled={salvando} onClick={() => salvar(false)}>
           Salvar rascunho
         </button>
         <button type="button" style={botao('principal', salvando)} disabled={salvando} onClick={() => salvar(true)}>
           {salvando ? 'Salvando…' : rotuloConcluir || (d.cadastroCompleto ? 'Salvar alterações' : 'Concluir e ir para o Go/No-Go →')}
         </button>
-      </div>
+      </RodapeAcoes>
     </div>
     </fieldset>
   );
