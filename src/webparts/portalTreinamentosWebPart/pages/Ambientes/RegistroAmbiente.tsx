@@ -637,9 +637,13 @@ const RegistroAmbiente: React.FC<IRegistroAmbienteProps> = (props) => {
         )}
       </div>
 
-      {/* Apresentação catálogo: itens, saldo e alertas (só leitura). */}
+      {/* Apresentação catálogo: cards (indicadores) e alertas (só leitura). */}
       {layout.apresentacao === 'catalogo' && layout.catalogo && (
-        <PainelCatalogo config={layout.catalogo} valores={registro.valores || {}} />
+        <PainelCatalogo
+          config={layout.catalogo}
+          valores={(instancia && instancia.valores) || registro.valores || {}}
+          metadados={definicao ? definicao.metadados : undefined}
+        />
       )}
 
       {props.carregando && <CaixaMensagem tipo="info" texto="Carregando o fluxo..." />}
