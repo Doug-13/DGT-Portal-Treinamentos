@@ -312,6 +312,10 @@ export interface IColunaTabela {
   calculo?: ICalculoColuna;
 
   obrigatoria?: boolean;
+
+  // Número ou Calculado: soma da coluna numa linha de total no fim
+  // da tabela.
+  total?: boolean;
 }
 
 // Metadado do PROCESSO: campo que pode aparecer nas etapas de

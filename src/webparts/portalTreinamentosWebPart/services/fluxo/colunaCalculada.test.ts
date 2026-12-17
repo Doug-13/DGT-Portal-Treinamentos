@@ -1,5 +1,5 @@
 import { IColunaTabela } from '../../models/Fluxo';
-import { aplicarCalculos, calcularCelula, conferirColunasCalculadas, descreverCalculo, formatarCelula, validarTabela } from './valoresTabela';
+import { aplicarCalculos, calcularCelula, conferirColunasCalculadas, descreverCalculo, formatarCelula, formatarTotalColuna, temLinhaTotal, validarTabela } from './valoresTabela';
 
 const colunas: IColunaTabela[] = [
   { chave: 'item', rotulo: 'Item', tipo: 'texto' },
@@ -52,5 +52,24 @@ describe('Coluna calculada (tabela)', () => {
     expect(erros).toContain('só pode usar colunas Número');
     expect(erros).toContain('circular');
     expect(erros).toContain('precisa das duas colunas');
+  });
+});
+
+describe('Linha de total da tabela', () => {
+  it('soma colunas Número e Calculado marcadas', () => {
+    
+    const cols: IColunaTabela[] = [
+      { chave: 'item', rotulo: 'Item', tipo: 'texto', total: true },
+      { chave: 'q', rotulo: 'Qtd', tipo: 'numero', total: true },
+      { chave: 'v', rotulo: 'Valor', tipo: 'numero' },
+      { chave: 't', rotulo: 'Total', tipo: 'calculado', total: true, calculo: { a: 'q', operacao: '*', b: 'v' } }
+    ];
+    const linhas = aplicarCalculos([{ item: 'A', q: '2', v: '1.000,50' }, { item: 'B', q: '3', v: '10' }, { item: 'C' }], cols);
+    expect(temLinhaTotal(cols)).toBe(true);
+    expect(formatarTotalColuna(cols[1], linhas)).toBe('5');
+    expect(formatarTotalColuna(cols[3], linhas)).toBe('2.031');
+    expect(formatarTotalColuna(cols[0], linhas)).toBe('');
+    expect(formatarTotalColuna(cols[2], linhas)).toBe('');
+    expect(temLinhaTotal([cols[0], cols[2]])).toBe(false);
   });
 });

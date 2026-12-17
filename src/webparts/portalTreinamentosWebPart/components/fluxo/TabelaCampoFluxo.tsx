@@ -10,6 +10,8 @@ import {
   colunasVisiveis,
   descreverCalculo,
   formatarCelula,
+  formatarTotalColuna,
+  temLinhaTotal,
   gravarLinhasTabela,
   LinhaTabela,
   lerLinhasTabela,
@@ -137,6 +139,32 @@ export const linhasColadas = (
   return erros.length > 0 ? { linhas: [], erro: erros.slice(0, 5).join(' ') } : { linhas };
 };
 
+// Linha "Total" no fim da tabela (colunas com total marcado).
+const LinhaTotal: React.FC<{
+  colunas: IColunaTabela[];
+  linhas: LinhaTabela[];
+  colunaAcoes: boolean;
+}> = ({ colunas, linhas, colunaAcoes }) => (
+  <tfoot>
+    <tr style={{ background: '#F2F6FA' }}>
+      <td style={{ padding: '6px 8px', fontWeight: 700, color: COR_AZUL, borderTop: `2px solid ${COR_AZUL}` }}>Σ</td>
+      {colunas.map((coluna, indice) => {
+        const total = formatarTotalColuna(coluna, linhas);
+        return (
+          <td
+            key={coluna.chave}
+            aria-label={total ? `Total de ${coluna.rotulo}` : undefined}
+            style={{ padding: '6px 8px', fontWeight: 700, color: COR_AZUL, borderTop: `2px solid ${COR_AZUL}`, whiteSpace: 'nowrap' }}
+          >
+            {total || (indice === 0 ? 'Total' : '')}
+          </td>
+        );
+      })}
+      {colunaAcoes && <td style={{ borderTop: `2px solid ${COR_AZUL}` }} />}
+    </tr>
+  </tfoot>
+);
+
 const TabelaCampoFluxo: React.FC<ITabelaCampoFluxoProps> = ({
   id,
   rotulo,
@@ -241,6 +269,7 @@ const TabelaCampoFluxo: React.FC<ITabelaCampoFluxoProps> = ({
               )
             }
           </tbody>
+          {temLinhaTotal(colunas) && <LinhaTotal colunas={colunas} linhas={preenchidas} colunaAcoes={false} />}
         </table>
       </div>
     );
@@ -462,6 +491,7 @@ const TabelaCampoFluxo: React.FC<ITabelaCampoFluxoProps> = ({
               )
             }
           </tbody>
+          {temLinhaTotal(colunas) && linhas.length > 0 && <LinhaTotal colunas={colunas} linhas={linhas} colunaAcoes={true} />}
         </table>
       </div>
 

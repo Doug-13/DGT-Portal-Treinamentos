@@ -102,6 +102,17 @@ partir de duas colunas da mesma linha: **A (operação) B**.
   (com ponto decimal) e aparece formatado (1.234,5); não é digitado nem
   obrigatório.
 
+### Linha de total (tabela)
+
+Em colunas `numero` ou `calculado`, `"total": true` soma a coluna numa
+linha **Σ Total** no fim da tabela (no preenchimento e na leitura).
+Linhas vazias não contam.
+
+```json
+{ "chave": "valorAderido", "rotulo": "Valor aderido", "tipo": "calculado", "total": true,
+  "calculo": { "a": "quantidadeAderida", "operacao": "*", "b": "valorUnitario" } }
+```
+
 ### Avaliação (`tipo: "avaliacao"`)
 
 Critérios com nota (escala com cores vermelho → verde), peso, pontuação e **faixas** (sinaleira).

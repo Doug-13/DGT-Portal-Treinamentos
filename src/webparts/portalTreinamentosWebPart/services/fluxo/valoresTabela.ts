@@ -182,6 +182,45 @@ export const conferirColunasCalculadas = (
   return erros;
 };
 
+// ------------------------------------------------------------
+// Linha de total (IColunaTabela.total)
+// ------------------------------------------------------------
+
+export const colunaAceitaTotal = (
+  coluna: IColunaTabela
+): boolean =>
+  coluna.tipo === 'numero' || coluna.tipo === 'calculado';
+
+// Alguma coluna mostra total?
+export const temLinhaTotal = (
+  colunas: IColunaTabela[]
+): boolean =>
+  colunas.some(coluna => !!coluna.total && colunaAceitaTotal(coluna));
+
+// Soma da coluna nas linhas (vazias e inválidas não contam).
+export const totalColuna = (
+  coluna: IColunaTabela,
+  linhas: LinhaTabela[]
+): number => {
+  const soma = linhas.reduce((acumulado, linha) => {
+    const numero = lerNumeroCelula(linha[coluna.chave] || '');
+    return acumulado + (numero === undefined ? 0 : numero);
+  }, 0);
+  return Number(soma.toFixed(6));
+};
+
+// Total formatado (1.234,56), ou '' se a coluna não totaliza.
+export const formatarTotalColuna = (
+  coluna: IColunaTabela,
+  linhas: LinhaTabela[]
+): string => {
+  if (!coluna.total || !colunaAceitaTotal(coluna)) {
+    return '';
+  }
+  const casas = coluna.tipo === 'calculado' && coluna.calculo && typeof coluna.calculo.casas === 'number' ? coluna.calculo.casas : 2;
+  return totalColuna(coluna, linhas).toLocaleString('pt-BR', { maximumFractionDigits: casas });
+};
+
 // Fórmula legível: "Quantidade − Consumido".
 export const descreverCalculo = (
   coluna: IColunaTabela,

@@ -2,6 +2,7 @@ import * as React from 'react';
 
 import {
   OPERACOES_CALCULO,
+  colunaAceitaTotal,
   conferirColunasCalculadas
 } from '../../services/fluxo/valoresTabela';
 
@@ -294,7 +295,7 @@ const EditorColunas: React.FC<{
           (coluna, indice) => (
             <div
               key={`coluna-${indice}`}
-              style={{ display: 'grid', gridTemplateColumns: '64px 1.4fr 1fr 1.4fr 110px 32px', gap: '6px', alignItems: 'center' }}
+              style={{ display: 'grid', gridTemplateColumns: '64px 1.4fr 1fr 1.4fr 110px 70px 32px', gap: '6px', alignItems: 'center' }}
             >
               <div style={{ display: 'flex', gap: '4px' }}>
                 {botaoSeta('↑', `Subir a coluna ${coluna.rotulo}`, !editavel || indice === 0, () => onAlterar(mover(colunas, indice, indice - 1)))}
@@ -423,6 +424,20 @@ const EditorColunas: React.FC<{
                   onChange={evento => alterar(indice, { obrigatoria: evento.target.checked || undefined })}
                 />
                 Obrigatória
+              </label>
+
+              <label
+                title={colunaAceitaTotal(coluna) ? 'Mostra a soma desta coluna numa linha de total no fim da tabela' : 'Só colunas Número ou Calculado têm total'}
+                style={{ display: 'flex', gap: '6px', alignItems: 'center', fontSize: '12.5px', opacity: colunaAceitaTotal(coluna) ? 1 : 0.45 }}
+              >
+                <input
+                  type="checkbox"
+                  aria-label={`Mostrar total da coluna ${coluna.rotulo}`}
+                  checked={!!coluna.total && colunaAceitaTotal(coluna)}
+                  disabled={!editavel || !colunaAceitaTotal(coluna)}
+                  onChange={evento => alterar(indice, { total: evento.target.checked || undefined })}
+                />
+                Total
               </label>
 
               {
