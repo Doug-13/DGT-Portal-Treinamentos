@@ -259,7 +259,7 @@
         "id": "revisar",
         "tipo": "tarefaHumana",
         "nome": "Revisar ata",
-        "instrucoes": "Altere preços, quantidades ou vigência e descreva o motivo no comentário (fica no histórico).",
+        "instrucoes": "Altere preços, quantidades ou vigência e descreva o motivo no comentário (fica no histórico). A ata está em trabalho (ex.: Rev.01A) até concluir.",
         "responsaveis": [
           {
             "tipo": "autorRevisao"
@@ -302,14 +302,26 @@
             "resultado": "concluido",
             "principal": true,
             "exigeComentario": true
-          },
-          {
-            "chave": "voltarRevisao",
-            "rotulo": "Voltar sem alterar",
-            "resultado": "devolvido",
-            "dispensaCampos": true
           }
         ]
+      },
+      {
+        "id": "fecharCadastro",
+        "tipo": "eventoRevisao",
+        "nome": "Fechar Rev.00",
+        "tipoRevisao": "fechar"
+      },
+      {
+        "id": "abrirRevisao",
+        "tipo": "eventoRevisao",
+        "nome": "Abrir nova revisão",
+        "tipoRevisao": "novaRevisao"
+      },
+      {
+        "id": "fecharRevisao",
+        "tipo": "eventoRevisao",
+        "nome": "Fechar revisão",
+        "tipoRevisao": "fechar"
       },
       {
         "id": "fim",
@@ -324,6 +336,10 @@
       },
       {
         "de": "cadastrar",
+        "para": "fecharCadastro"
+      },
+      {
+        "de": "fecharCadastro",
         "para": "vigente"
       },
       {
@@ -336,11 +352,15 @@
       },
       {
         "de": "vigente",
-        "para": "revisar",
+        "para": "abrirRevisao",
         "quando": {
           "resultado": "revisao"
         },
         "rotulo": "Revisão"
+      },
+      {
+        "de": "abrirRevisao",
+        "para": "revisar"
       },
       {
         "de": "vigente",
@@ -357,8 +377,11 @@
       },
       {
         "de": "revisar",
-        "para": "vigente",
-        "excecao": true
+        "para": "fecharRevisao"
+      },
+      {
+        "de": "fecharRevisao",
+        "para": "vigente"
       }
     ]
   },
@@ -374,6 +397,9 @@
     "perfisPadrao": [],
     "telas": {
       "apresentacao": "catalogo",
+      "revisao": {
+        "ativa": true
+      },
       "catalogo": {
         "itens": {
           "campo": "itens",
@@ -433,6 +459,7 @@
       ],
       "colunas": [
         "codigo",
+        "revisao",
         "titulo",
         "campo:municipio",
         "campo:numeroAta",

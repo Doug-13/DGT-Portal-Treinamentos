@@ -1,6 +1,11 @@
 import * as React from 'react';
 
 import {
+  revisaoDoRegistro
+} from '../../services/ambientes/layoutAmbiente';
+
+
+import {
   Icones
 } from '../../components/common/Icones';
 
@@ -144,6 +149,10 @@ const VisaoGeralAmbiente: React.FC<IVisaoGeralAmbienteProps> = (props) => {
             {registro.codigo}
           </span>
         );
+      case 'revisao':
+        return revisaoDoRegistro(registro)
+          ? <span style={{ whiteSpace: 'nowrap', padding: '3px 8px', borderRadius: '6px', background: '#FFF4E5', color: '#8A4B00', fontSize: '12px', fontWeight: 700 }}>{revisaoDoRegistro(registro)}</span>
+          : '—';
       case 'titulo':
         return <strong style={{ color: '#202A44', fontWeight: 600 }}>{registro.titulo}</strong>;
       case 'etapa':

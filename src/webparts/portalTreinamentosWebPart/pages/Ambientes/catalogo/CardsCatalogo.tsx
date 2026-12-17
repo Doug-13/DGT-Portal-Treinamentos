@@ -1,6 +1,11 @@
 import * as React from 'react';
 
 import {
+  revisaoDoRegistro
+} from '../../../services/ambientes/layoutAmbiente';
+
+
+import {
   IAmbienteRegistro,
   SituacaoRegistroAmbiente
 } from '../../../models/Ambiente';
@@ -96,6 +101,9 @@ const CardsCatalogo: React.FC<ICardsCatalogoProps> = (props) => {
           >
             <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
               <span style={{ padding: '2px 8px', borderRadius: '6px', background: '#EEF4FA', color: COR.azul, fontSize: '11.5px', fontWeight: 700 }}>{registro.codigo}</span>
+              {revisaoDoRegistro(registro) && (
+                <span style={{ padding: '2px 8px', borderRadius: '6px', background: '#FFF4E5', color: '#8A4B00', fontSize: '11.5px', fontWeight: 700 }}>{revisaoDoRegistro(registro)}</span>
+              )}
               <span style={{ marginLeft: 'auto', padding: '2px 8px', borderRadius: '999px', background: situacao.fundo, color: situacao.cor, fontSize: '11.5px', fontWeight: 700 }}>{situacao.texto}</span>
             </div>
             <div style={{ fontSize: '14.5px', fontWeight: 700, color: COR.azul, lineHeight: 1.3 }}>{registro.titulo}</div>

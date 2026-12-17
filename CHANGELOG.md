@@ -8,6 +8,7 @@ começando por "- Novo:", "- Melhoria:" ou "- Correção:". No próximo
 
 ## [Não publicado]
 
+- Novo: "Registros com revisão" no cadastro do ambiente (Novo/Editar ambiente): o registro nasce Rev.00A e os eventos de revisão do fluxo numeram como nos documentos (sub-revisão, revisão, nova revisão, fechar); a revisão aparece no cabeçalho, nos cards, no histórico e na coluna "Revisão" da lista. No pacote JSON: ambiente.telas.revisao.ativa. O exemplo das atas abre Rev.01A ao revisar e fecha Rev.01 ao concluir.
 - Novo: apresentação Catálogo para ambientes (Personalizar telas › Apresentação): mesmo fluxo e mesmas regras, com a lista em cards (valor, saldo, vigência, alertas, etapa) e o painel de itens e saldo no registro; o saldo vem de duas tabelas (itens e consumo, ex.: adesões) e o portal recusa consumo acima da quantidade ao concluir a etapa. Exemplo: atas de registro de preço (docs/exemplos/catalogo-atas.pacote.json).
 - Novo: "Colar do Excel" nas tabelas dos formulários: cola linhas copiadas de planilha nas colunas da tabela (aceita 1.234,56 e dd/mm/aaaa).
 
