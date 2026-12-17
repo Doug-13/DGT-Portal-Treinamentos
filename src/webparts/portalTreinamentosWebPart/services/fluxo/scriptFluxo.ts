@@ -112,7 +112,19 @@ export interface IResultadoScript {
   erros: string[];
   mensagem?: string;
   log: string[];
+  // Campos que o script devolveu mas não estão marcados em "Campos que
+  // o script pode preencher" (não são gravados).
+  ignorados?: string[];
 }
+
+// Chaves devolvidas pelo script que não serão gravadas.
+export const camposIgnoradosScript = (
+  config: IConfigScript,
+  valores: unknown
+): string[] =>
+  valores && typeof valores === 'object' && !Array.isArray(valores)
+    ? Object.keys(valores as Record<string, unknown>).filter(chave => (config.camposSaida || []).indexOf(chave) < 0)
+    : [];
 
 export const TEMPO_LIMITE_PADRAO = 20;
 

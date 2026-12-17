@@ -16,6 +16,7 @@ import {
   IEntradaScript,
   IResultadoScript,
   TEMPO_LIMITE_PADRAO,
+  camposIgnoradosScript,
   filtrarSaidaScript,
   integracaoLiberada,
   normalizarNomeIntegracao,
@@ -286,6 +287,7 @@ export const executarScriptIsolado = (
         }
         terminar({
           valores: filtrarSaidaScript(config, r.valores),
+          ignorados: camposIgnoradosScript(config, r.valores),
           erros: [],
           mensagem: r.mensagem ? String(r.mensagem).substring(0, 300) : undefined,
           log

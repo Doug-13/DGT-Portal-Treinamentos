@@ -433,6 +433,11 @@ const EditorScript: React.FC<IEditorScriptProps> = ({ config, editavel, nomeTare
           {resultado.erros.length === 0 && (
             <pre style={{ margin: '4px 0 0', whiteSpace: 'pre-wrap', fontSize: '12px' }}>{JSON.stringify(resultado.valores, undefined, 2)}</pre>
           )}
+          {resultado.erros.length === 0 && resultado.ignorados && resultado.ignorados.length > 0 && (
+            <div style={{ marginTop: '4px', color: '#B54708' }}>
+              ⚠ Devolvidos pelo script, mas <strong>não serão gravados</strong> (marque em “Campos que o script pode preencher”): {resultado.ignorados.join(', ')}.
+            </div>
+          )}
           {resultado.log.length > 0 && (
             <>
               <div style={{ marginTop: '6px', fontWeight: 700 }}>Log</div>

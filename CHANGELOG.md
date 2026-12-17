@@ -8,6 +8,7 @@ começando por "- Novo:", "- Melhoria:" ou "- Correção:". No próximo
 
 ## [Não publicado]
 
+- Melhoria: Testar script avisa quando o script devolve campos que não estão marcados em "Campos que o script pode preencher" (esses não são gravados).
 - Melhoria: a tarefa Script pode preencher campos do tipo Tabela (devolva a lista de linhas em valores). Exemplo: docs/exemplos/script-atualizar-saldo-itens.js desconta a Quantidade Aderida da Quantidade Atual de cada item da ata.
 - Melhoria: coluna calculada com soma ou subtração trata coluna vazia como 0 (Quantidade − Aderida sem adesão = Quantidade). Exemplo de script que soma as adesões por item e atualiza a tabela de itens: docs/exemplos/script-atualizar-saldo-itens.js.
 - Novo: opção "Total" nas colunas Número e Calculado das tabelas (Processos › Metadados › Colunas da tabela): mostra a linha Σ Total com a soma da coluna no fim da tabela, no preenchimento e na leitura. No pacote JSON: "total": true na coluna.
