@@ -321,3 +321,30 @@ para quem usa os ambientes (é a cópia para consulta; o registro continua sem E
 Próximos passos (plano em `claude/plano-criador-de-ambiente.md` no projeto): um plugin no
 servidor passa a manter a tabela a cada gravação, venha de onde vier; depois disso, o portal
 pode passar a ler da tabela e o JSON deixa de ser a fonte.
+
+## Apresentação catálogo
+
+Uma **forma de apresentar** o ambiente — o fluxo, os campos, os responsáveis, o histórico,
+os anexos e o menu ⋮ continuam iguais. Ligue em **Personalizar telas › Apresentação ›
+Catálogo** (ou `telas.apresentacao: "catalogo"` no pacote JSON).
+
+- **Lista**: um card por registro (ex.: uma ata) com código, situação, título, etapa atual e
+  prazo, os campos `campo:` das colunas da lista, saldo (R$ e barra), valor total e alertas.
+- **Registro**: painel no alto com valor total, usado, saldo, fim da vigência, alertas e a
+  tabela de itens com quantidade, usado, saldo e situação (só leitura).
+- **Saldo**: dois metadados tabela — itens (item, quantidade, valor unitário) e consumo (ex.:
+  adesões: item, quantidade e, opcional, valor). `saldo = quantidade − consumo` do item, pelo
+  nome (sem diferenciar acento e maiúsculas).
+- **Ao concluir uma etapa**, o portal recusa consumo acima da quantidade e item de consumo que
+  não existe na tabela de itens (botões com "dispensar campos" passam).
+- **Alertas**: vigência a vencer (dias configuráveis) ou vencida; saldo baixo (%), esgotado
+  ou acima da quantidade.
+- **Revisões** = o histórico do fluxo (quem, quando, etapa, comentário e campos).
+- **Colar do Excel**: toda tabela editável ganhou o botão *Colar do Excel* (linhas copiadas
+  da planilha, colunas na ordem da tabela; aceita `1.234,56` e `dd/mm/aaaa`).
+
+Exemplo: atas de registro de preço (`docs/exemplos/catalogo-atas.pacote.json`), com o fluxo
+Cadastrar ata → Ata vigente ⇄ Registrar adesão / Revisar ata → Ata encerrada, e os itens das
+atas de Novo Hamburgo e Estância Velha prontos para colar em `catalogo-atas-itens.txt`.
+Nenhuma tabela ou coluna nova no Dataverse: a configuração fica no layout (`dgt_layoutjson`).
+

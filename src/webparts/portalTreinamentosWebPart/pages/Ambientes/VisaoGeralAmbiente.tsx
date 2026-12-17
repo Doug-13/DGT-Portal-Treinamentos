@@ -27,6 +27,8 @@ import {
   formatarValorCampo
 } from '../../services/fluxo/FluxoEngine';
 
+import CardsCatalogo from './catalogo/CardsCatalogo';
+
 import {
   situacaoPrazo
 } from '../../services/orcamento/diasUteis';
@@ -259,6 +261,16 @@ const VisaoGeralAmbiente: React.FC<IVisaoGeralAmbienteProps> = (props) => {
             {lista.length} {lista.length === 1 ? 'registro' : 'registros'}
           </span>
         </div>
+        {layout.apresentacao === 'catalogo' && layout.catalogo && lista.length > 0 && (
+          <CardsCatalogo
+            registros={lista}
+            config={layout.catalogo}
+            metadados={metadados}
+            colunas={layout.colunas}
+            onAbrir={props.onAbrir}
+          />
+        )}
+        {layout.apresentacao !== 'catalogo' && (
         <div style={{ overflowX: 'auto' }}>
           <table style={{ width: '100%', borderCollapse: 'collapse', fontFamily: FONTE }}>
             <thead>
@@ -294,6 +306,7 @@ const VisaoGeralAmbiente: React.FC<IVisaoGeralAmbienteProps> = (props) => {
             </tbody>
           </table>
         </div>
+        )}
         {lista.length === 0 && (
           <div style={{ padding: '36px 18px', textAlign: 'center' }}>
             <div aria-hidden="true" style={{ fontSize: '28px', color: '#CBD5E1', marginBottom: '6px' }}>▤</div>

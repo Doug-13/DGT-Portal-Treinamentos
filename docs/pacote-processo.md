@@ -333,6 +333,33 @@ Cria um item no menu, ligado a este fluxo, com telas configuradas.
 Sem `telas`, as telas são geradas do fluxo. O ambiente ainda precisa ser **liberado
 em Usuários e acessos** (ou use `liberadoParaTodos` / `perfisPadrao`).
 
+### Apresentação catálogo (`telas.apresentacao: "catalogo"`)
+
+Mesmo ambiente, mesmo fluxo e mesmas regras — muda só a forma de mostrar: a lista vira
+**cards** (valor, saldo, vigência, alertas e etapa atual) e o registro ganha o **painel de
+itens e saldo**. Dois metadados **tabela** alimentam o saldo: os itens e o consumo (ex.:
+adesões); `saldo = quantidade − consumo do item` (pelo nome do item).
+
+```json
+"telas": {
+  "apresentacao": "catalogo",
+  "catalogo": {
+    "itens":   { "campo": "itens", "colunaItem": "item", "colunaQuantidade": "quantidade", "colunaValor": "valorUnitario" },
+    "consumo": { "campo": "adesoes", "colunaItem": "item", "colunaQuantidade": "quantidade", "colunaValor": "valorUnitario", "rotulo": "Adesões" },
+    "vigencia": { "campo": "vigenciaFim", "alertaDias": 60 },
+    "saldoBaixoPercentual": 10
+  },
+  "colunas": ["codigo", "titulo", "campo:municipio", "campo:numeroAta", "etapa", "situacao"]
+}
+```
+
+- Os `campo:` de `colunas` aparecem no card. `consumo.campo` vazio = sem consumo;
+  `consumo.colunaValor` vazio = usa o valor do item.
+- Ao concluir uma etapa, o portal recusa consumo acima da quantidade e item de consumo que
+  não está na tabela de itens.
+- Exemplo completo (cadastro → vigente ⇄ adesão/revisão → encerrada):
+  `docs/exemplos/catalogo-atas.pacote.json`.
+
 ## Ordem de importação com subprocesso
 
 O fluxo chamado pelo subprocesso precisa existir antes: importe primeiro o

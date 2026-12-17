@@ -8,6 +8,9 @@ começando por "- Novo:", "- Melhoria:" ou "- Correção:". No próximo
 
 ## [Não publicado]
 
+- Novo: apresentação Catálogo para ambientes (Personalizar telas › Apresentação): mesmo fluxo e mesmas regras, com a lista em cards (valor, saldo, vigência, alertas, etapa) e o painel de itens e saldo no registro; o saldo vem de duas tabelas (itens e consumo, ex.: adesões) e o portal recusa consumo acima da quantidade ao concluir a etapa. Exemplo: atas de registro de preço (docs/exemplos/catalogo-atas.pacote.json).
+- Novo: "Colar do Excel" nas tabelas dos formulários: cola linhas copiadas de planilha nas colunas da tabela (aceita 1.234,56 e dd/mm/aaaa).
+
 - Novo: fluxo genérico "Retorno de integrações" (Power Automate, gatilho HTTP) para sistemas de fora devolverem resultados ao portal (ex.: o número da oportunidade criada pela automação da MAAX); grava em Recebimentos de integração e a regra de entrada "avancar" de cada integração decide o que fazer. Criador do fluxo: integracao-crm/power-automate/criar-fluxo-retorno-integracoes.ps1.
 - Melhoria: entrada "avancar" acha o registro também pelo id (`registroPortal`) ou pelo código (`codigoPortal`) do registro no portal; a etapa e o botão podem ser informados pelo nome e pelo texto que aparecem no editor do fluxo.
 - Melhoria: o script do fluxo recebe o id do registro (`entrada.registro.id`), para enviar a sistemas de fora e receber o retorno.

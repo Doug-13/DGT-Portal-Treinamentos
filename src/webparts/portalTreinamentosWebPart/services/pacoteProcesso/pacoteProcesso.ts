@@ -3,6 +3,12 @@ import {
 } from '../fluxo/notificacaoFluxo';
 
 import {
+  IConfigCatalogo,
+  conferirConfigCatalogo,
+  normalizarConfigCatalogo
+} from '../ambientes/catalogo';
+
+import {
   AcaoSistemaFluxo,
   AnexoArquivoEtapa,
   IColunaTabela,
@@ -197,6 +203,10 @@ export interface IPacoteAmbiente {
     etapas?: Array<{ id: string; rotulo?: string; visivel?: boolean }>;
     registro?: Partial<IAmbienteLayout['registro']>;
     lista?: Partial<IAmbienteLayout['lista']>;
+    // 'catalogo' = cards com valor, saldo e alertas + painel de itens no
+    // registro (o fluxo é o mesmo). Ver services/ambientes/catalogo.ts.
+    apresentacao?: 'lista' | 'catalogo';
+    catalogo?: Partial<IConfigCatalogo>;
   };
 }
 
@@ -1008,8 +1018,14 @@ export const interpretarPacote = (
         colunas: telas.colunas || base.colunas,
         etapas: etapas || base.etapas,
         registro: { ...base.registro, ...(telas.registro || {}) },
-        lista: { ...base.lista, ...(telas.lista || {}) }
+        lista: { ...base.lista, ...(telas.lista || {}) },
+        ...(telas.apresentacao === 'catalogo'
+          ? { apresentacao: 'catalogo' as const, catalogo: normalizarConfigCatalogo(telas.catalogo as IConfigCatalogo) }
+          : {})
       }, definicao);
+      if (layout.apresentacao === 'catalogo' && layout.catalogo) {
+        conferirConfigCatalogo(layout.catalogo, metadados).forEach(aviso => avisos.push(`ambiente.telas.catalogo: ${aviso}`));
+      }
     }
     ambiente = {
       nome,
@@ -1214,7 +1230,10 @@ export const exportarPacote = (
         colunas: dados.layout.colunas,
         etapas: dados.layout.etapas.map(e => ({ id: e.elementoId, rotulo: e.rotulo || undefined, visivel: e.visivel })),
         registro: dados.layout.registro,
-        lista: dados.layout.lista
+        lista: dados.layout.lista,
+        ...(dados.layout.apresentacao === 'catalogo'
+          ? { apresentacao: 'catalogo' as const, catalogo: dados.layout.catalogo }
+          : {})
       };
     }
   }

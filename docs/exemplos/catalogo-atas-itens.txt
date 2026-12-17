@@ -1,0 +1,47 @@
+Itens para colar em "Itens da ata" (botão Colar do Excel), colunas: Nº, Item, Quantidade para carona, Valor unitário (R$).
+Copie só as linhas de UMA ata (sem o título) e cole.
+
+=== Ata RP 469/2024 — Novo Hamburgo (23 itens) ===
+	Locação Câmera Bullet 4MP	240	162.3
+	Locação Câmera OCR	20	802
+	Locação Câmera PTZ 360	40	870
+	Locação Software VMS	300	138
+	Locação de plataforma de Gestão de Alertas e ocorrencias	1	32800
+	Locação de Servidor	3	11500
+	Painel de Videowall	12	1300
+	Decoder	2	1300
+	Switch de Borda 8 portas	40	113.04
+	Nobreak Central	2	851.61
+	Nobreak de Borda	40	64.4
+	Caixa Porta Equipamento	40	150.07
+	Rack Tipo 1 de parede	40	117.91
+	Poste de concreto	40	250
+	Kit de infraestrutura	40	480
+	Link de comunicação	40	600
+	Software análise forense	12	3747.31
+	Firewall	1	1500
+	Integração sistema escolar	1	1486.97
+	Estação de monitoramento	8	850.97
+	Analise forense	1	28065
+	Analise de Risco	100	204.89
+	Reconhecimento facial	40	1000
+
+=== Ata — Estância Velha (18 itens) ===
+1	Substituição de dispositivos de captura em pontos existentes	100	124.45
+2	Software de análise comportamental	150	129.63
+3	Software de análise de malha viária	50	1445.002
+4	Software de gerenciamento de vídeo	250	142.64
+5	Videowall	10	1845.03
+6	Controladora de acesso	5	354.14
+7	Infraestrutura de ponto externo	100	687.93
+8	Padrão de entrada de energia	50	188.28
+9	Dipositivo de captura de imagens	200	83.65
+10	Dispositivo de administração de rede	100	44.44
+11	Dispositivo de administração de energia	100	49.19
+12	Operação assistida	5	7455.88
+13	Manutenção de ponto externo	50	520
+14	Manutenção de sistema escolar	30	710
+15	Conectividade - ponto urbano	50	360
+16	Conectividade - sistema escolar	30	420
+17	Conectividade - link concentrador	1	4500
+18	Conectividade - espelhamento	3	2000

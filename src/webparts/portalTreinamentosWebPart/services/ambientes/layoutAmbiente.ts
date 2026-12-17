@@ -3,6 +3,11 @@ import {
 } from '../fluxo/valorAvaliacao';
 
 import {
+  IConfigCatalogo,
+  normalizarConfigCatalogo
+} from './catalogo';
+
+import {
   IFluxoDefinicao,
   IFluxoElemento,
   IFluxoInstancia,
@@ -79,6 +84,12 @@ export interface IAmbienteLayout {
     // registros que abriu e os que aguardam por ele (como antes).
     todosVeemTodos: boolean;
   };
+  // Forma de apresentar o ambiente: 'lista' (padrão, tabela) ou
+  // 'catalogo' (cards com valor, saldo, vigência e alertas, e o painel
+  // de itens e saldo no registro). O fluxo é o mesmo nos dois casos.
+  apresentacao?: 'lista' | 'catalogo';
+  // Campos usados pelo catálogo (ver services/ambientes/catalogo.ts).
+  catalogo?: IConfigCatalogo;
 }
 
 export const PREFIXO_CAMPO_COLUNA = 'campo:';
@@ -253,7 +264,10 @@ export const normalizarLayout = (
     colunas: colunas.length > 0 ? colunas : COLUNAS_PADRAO.slice(),
     etapas,
     registro: { ...{ mostrarDados: true, mostrarHistorico: true, mostrarDiagrama: false, disposicao: 'duasColunas' as const }, ...(salvo.registro || {}) },
-    lista: { ...{ todosVeemTodos: false }, ...(salvo.lista || {}) }
+    lista: { ...{ todosVeemTodos: false }, ...(salvo.lista || {}) },
+    ...(salvo.apresentacao === 'catalogo'
+      ? { apresentacao: 'catalogo' as const, catalogo: normalizarConfigCatalogo(salvo.catalogo) }
+      : {})
   };
 };
 

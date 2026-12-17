@@ -81,6 +81,10 @@ import {
 } from '../../services/ambientes/AnexosAmbienteService';
 
 import ExcluirAmbienteModal from './ExcluirAmbienteModal';
+import {
+  conferirSaldoAoConcluir,
+  normalizarConfigCatalogo
+} from '../../services/ambientes/catalogo';
 
 import AmbienteLayoutEditor from './AmbienteLayoutEditor';
 
@@ -558,6 +562,15 @@ const AmbientePage: React.FC<IAmbientePageProps> = (props) => {
     const acao = elementoAtual ? elementoAtual.acoes.find(item => item.chave === acaoChave) : undefined;
     if (regra.obrigatorio && quantidadeAnexos === 0 && !(acao && acao.dispensaCampos)) {
       return ['Esta etapa exige ao menos um anexo: use “+ Incluir arquivos” no quadro Anexos.'];
+    }
+    // Apresentação catálogo: o consumo (ex.: adesões) não pode passar da
+    // quantidade nem citar item que não está na tabela de itens.
+    const layoutAtual = lerLayout(layoutJson);
+    if (layoutAtual && layoutAtual.apresentacao === 'catalogo' && !(acao && acao.dispensaCampos)) {
+      const errosSaldo = conferirSaldoAoConcluir(normalizarConfigCatalogo(layoutAtual.catalogo), { ...(registro.valores || {}), ...valores });
+      if (errosSaldo.length > 0) {
+        return errosSaldo;
+      }
     }
     setProcessando(true);
     setSucesso('');

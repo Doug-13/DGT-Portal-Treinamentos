@@ -87,6 +87,54 @@ const estiloCabecalho: React.CSSProperties = {
   whiteSpace: 'nowrap'
 };
 
+// Texto colado de planilha → linhas da tabela. Números aceitam
+// "1.234,56"; datas aceitam dd/mm/aaaa. Pula a 1ª linha se for o
+// cabeçalho (mesmos rótulos das colunas).
+export const linhasColadas = (
+  texto: string,
+  colunas: IColunaTabela[]
+): { linhas: LinhaTabela[]; erro?: string } => {
+  const brutas = (texto || '').replace(/\r/g, '').split('\n').filter(linha => linha.trim().length > 0);
+  if (brutas.length === 0) {
+    return { linhas: [], erro: 'Cole ao menos uma linha.' };
+  }
+  const separar = (linha: string): string[] => (linha.indexOf('\t') >= 0 ? linha.split('\t') : linha.split(';')).map(item => item.trim());
+  const normal = (valor: string): string => valor.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\*/g, '').trim();
+  const primeira = separar(brutas[0]);
+  const ehCabecalho = primeira.length > 0 && colunas.every((coluna, indice) => normal(primeira[indice] || '') === normal(coluna.rotulo));
+  const linhas: LinhaTabela[] = [];
+  const erros: string[] = [];
+  (ehCabecalho ? brutas.slice(1) : brutas).forEach((bruta, posicao) => {
+    const partes = separar(bruta);
+    const linha: LinhaTabela = {};
+    colunas.forEach((coluna, indice) => {
+      let valor = partes[indice] || '';
+      if (valor && coluna.tipo === 'numero') {
+        const numero = Number((valor.indexOf(',') >= 0 ? valor.replace(/\./g, '').replace(',', '.') : valor).replace(/\s|R\$/g, ''));
+        if (!isFinite(numero)) {
+          erros.push(`Linha ${posicao + 1}: "${valor}" não é um número (${coluna.rotulo}).`);
+        } else {
+          valor = String(numero);
+        }
+      }
+      if (valor && coluna.tipo === 'data') {
+        const br = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(valor);
+        valor = br ? `${br[3]}-${br[2]}-${br[1]}` : valor;
+      }
+      if (valor && coluna.tipo === 'simNao') {
+        valor = /^(s|sim|yes|true|1)$/i.test(valor) ? 'sim' : /^(n|nao|não|no|false|0)$/i.test(valor) ? 'nao' : valor;
+      }
+      if (valor) {
+        linha[coluna.chave] = valor;
+      }
+    });
+    if (Object.keys(linha).length > 0) {
+      linhas.push(linha);
+    }
+  });
+  return erros.length > 0 ? { linhas: [], erro: erros.slice(0, 5).join(' ') } : { linhas };
+};
+
 const TabelaCampoFluxo: React.FC<ITabelaCampoFluxoProps> = ({
   id,
   rotulo,
@@ -121,6 +169,27 @@ const TabelaCampoFluxo: React.FC<ITabelaCampoFluxoProps> = ({
     if (onAlterar) {
       onAlterar(gravarLinhasTabela(novas));
     }
+  };
+
+  // Colar do Excel: linhas copiadas de uma planilha (colunas separadas
+  // por tabulação; também aceita ";"), na ordem das colunas simples.
+  const [colando, setColando] = React.useState(false);
+  const [textoColado, setTextoColado] = React.useState('');
+  const [erroColado, setErroColado] = React.useState('');
+
+  const colunasColaveis =
+    colunas.filter(coluna => !soLeitura(coluna) && ['texto', 'textoLongo', 'numero', 'data', 'lista', 'simNao'].indexOf(coluna.tipo) >= 0);
+
+  const incluirColadas = (): void => {
+    const resultado = linhasColadas(textoColado, colunasColaveis);
+    if (resultado.erro) {
+      setErroColado(resultado.erro);
+      return;
+    }
+    alterarLinhas(linhas.filter(linha => Object.keys(linha).some(chave => String(linha[chave] || '').trim())).concat(resultado.linhas));
+    setColando(false);
+    setTextoColado('');
+    setErroColado('');
   };
 
   // ----------------------------------------------------------
@@ -412,7 +481,54 @@ const TabelaCampoFluxo: React.FC<ITabelaCampoFluxoProps> = ({
         >
           + Linha
         </button>
+        {colunasColaveis.length > 0 && !colando && (
+          <button
+            type="button"
+            disabled={desabilitado}
+            onClick={() => { setColando(true); setErroColado(''); }}
+            style={{
+              minHeight: '34px',
+              marginLeft: '8px',
+              padding: '0 12px',
+              border: `1px solid ${COR_BORDA}`,
+              borderRadius: '6px',
+              background: '#FFFFFF',
+              color: COR_AZUL,
+              fontWeight: 700,
+              fontSize: '13px',
+              cursor: desabilitado ? 'not-allowed' : 'pointer',
+              opacity: desabilitado ? 0.45 : 1
+            }}
+          >
+            Colar do Excel
+          </button>
+        )}
       </div>
+
+      {colando && (
+        <div style={{ border: `1px solid ${COR_BORDA}`, borderRadius: '6px', padding: '10px' }}>
+          <div style={{ fontSize: '12.5px', color: COR_AZUL, marginBottom: '6px' }}>
+            Copie as linhas na planilha e cole aqui, uma por linha, com as colunas nesta ordem:{' '}
+            <strong>{colunasColaveis.map(coluna => coluna.rotulo).join(' · ')}</strong>. As linhas entram no fim da tabela.
+          </div>
+          <textarea
+            aria-label={`Linhas para ${rotulo}`}
+            value={textoColado}
+            onChange={evento => { setTextoColado(evento.target.value); setErroColado(''); }}
+            rows={6}
+            style={{ ...estiloCelula, fontFamily: 'Consolas, monospace', fontSize: '12px', resize: 'vertical' }}
+          />
+          {erroColado && <div role="alert" style={{ fontSize: '12px', color: '#B42318', marginTop: '4px' }}>{erroColado}</div>}
+          <div style={{ display: 'flex', gap: '8px', justifyContent: 'flex-end', marginTop: '8px' }}>
+            <button type="button" onClick={() => { setColando(false); setTextoColado(''); setErroColado(''); }} style={{ minHeight: '32px', padding: '0 12px', border: `1px solid ${COR_BORDA}`, borderRadius: '6px', background: '#FFFFFF', color: COR_AZUL, fontWeight: 700, cursor: 'pointer' }}>
+              Cancelar
+            </button>
+            <button type="button" disabled={!textoColado.trim()} onClick={incluirColadas} style={{ minHeight: '32px', padding: '0 12px', border: 0, borderRadius: '6px', background: COR_AZUL, color: '#FFFFFF', fontWeight: 700, cursor: textoColado.trim() ? 'pointer' : 'not-allowed', opacity: textoColado.trim() ? 1 : 0.5 }}>
+              Incluir linhas
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

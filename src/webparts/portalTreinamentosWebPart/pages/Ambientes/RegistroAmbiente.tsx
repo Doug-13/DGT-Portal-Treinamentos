@@ -44,6 +44,7 @@ import PainelAssinatura, {
 } from '../../components/fluxo/PainelAssinatura';
 
 import AnexosRegistro from './AnexosRegistro';
+import PainelCatalogo from './catalogo/PainelCatalogo';
 
 import HistoricoRegistroAmbiente from './HistoricoRegistroAmbiente';
 import DocumentosRelacionados, {
@@ -626,6 +627,11 @@ const RegistroAmbiente: React.FC<IRegistroAmbienteProps> = (props) => {
           </div>
         )}
       </div>
+
+      {/* Apresentação catálogo: itens, saldo e alertas (só leitura). */}
+      {layout.apresentacao === 'catalogo' && layout.catalogo && (
+        <PainelCatalogo config={layout.catalogo} valores={registro.valores || {}} />
+      )}
 
       {props.carregando && <CaixaMensagem tipo="info" texto="Carregando o fluxo..." />}
 
