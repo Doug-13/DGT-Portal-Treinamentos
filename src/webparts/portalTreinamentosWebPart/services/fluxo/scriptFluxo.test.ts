@@ -184,6 +184,14 @@ describe('Script: regras de segurança', () => {
     expect(filtrarSaidaScript(script, { logradouro: 'Rua A', cepEncontrado: true, senha: 'x', extra: 1 })).toEqual({ logradouro: 'Rua A', cepEncontrado: 'true' });
   });
 
+  it('preenche tabela: lista de linhas vira JSON com células em texto', () => {
+    const comTabela = { codigo: 'x', camposSaida: ['itens'] };
+    expect(filtrarSaidaScript(comTabela, { itens: [{ item: 'A', quantidadeAtual: 7 }, { item: 'B', vazio: null }] }))
+      .toEqual({ itens: '[{"item":"A","quantidadeAtual":"7"},{"item":"B"}]' });
+    const metadados = [{ chave: 'itens', rotulo: 'Itens', tipo: 'tabela', colunas: [{ chave: 'item', rotulo: 'Item', tipo: 'texto' }] }] as unknown as Parameters<typeof validarConfigScript>[2];
+    expect(validarConfigScript('S', comTabela, metadados)).toEqual([]);
+  });
+
   it('configuração: campos existentes e endereços válidos; script só de verificação é válido', () => {
     const metadados = definicao.metadados || [];
     expect(validarConfigScript('S', { codigo: 'return {}', camposSaida: [] }, metadados)).toEqual([]);

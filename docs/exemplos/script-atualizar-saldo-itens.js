@@ -1,61 +1,62 @@
-// Script: Atualizar saldo dos itens da ata
-// Roda depois de "Registrar adesão". Soma as adesões de cada item
-// (tabela Adesões) e grava, na tabela Itens da ata:
-//   Quantidade Aderida = soma das adesões do item
-//   Quantidade Atual   = Quantidade para carona − Quantidade Aderida
-// A "Quantidade para carona" (quantidade original da ata) NUNCA é alterada.
-// Também bloqueia se uma adesão citar item que não existe ou passar do saldo.
+// Script: Atualizar Quantidade Atual dos itens da ata
+// Atividade de serviço depois de "Registrar adesão".
+// Para cada item da tabela "Itens da ata" com Quantidade Aderida:
+//   Quantidade Atual = Quantidade Atual − Quantidade Aderida
+// (na primeira adesão, Quantidade Atual vazia = Quantidade para carona).
+// A Quantidade para carona (original da ata) nunca é alterada.
+// Bloqueia a adesão se algum item ficar com saldo negativo.
 
 // ---- Chaves (confira em Processos › Metadados, "chave: ...") ----
-const ITENS = 'itens';                  // tabela Itens da ata
-const ADESOES = 'adesoes';              // tabela Adesões
-const ITEM = 'item';                    // coluna Item (nas duas tabelas)
-const QTD_ORIGINAL = 'quantidade';      // Itens: Quantidade para carona
-const QTD_ADERIDA = 'quantidadeAderida';// Itens: Quantidade Aderida
-const QTD_ATUAL = 'quantidadeAtual';    // Itens: Quantidade Atual
-const QTD_ADESAO = 'quantidade';        // Adesões: Quantidade
+const ITENS = 'itens';                   // tabela Itens da ata
+const ITEM = 'item';                     // coluna Item
+const QTD_ORIGINAL = 'quantidade';       // Quantidade para carona
+const QTD_ADERIDA = 'quantidadeAderida'; // Quantidade Aderida (desta adesão)
+const QTD_ATUAL = 'quantidadeAtual';     // Quantidade Atual (saldo)
+// Depois de descontar, limpa a Quantidade Aderida para a próxima
+// adesão não descontar de novo. (false = mantém o número.)
+const LIMPAR_ADERIDA = true;
 // -----------------------------------------------------------------
 
 const ler = (texto) => { try { const v = JSON.parse(texto || '[]'); return Array.isArray(v) ? v : []; } catch (e) { return []; } };
+const vazio = (v) => String(v == null ? '' : v).trim() === '';
 const numero = (v) => {
   const t = String(v == null ? '' : v).trim().replace(/\s|R\$/g, '');
   if (!t) { return 0; }
   const n = Number(t.indexOf(',') >= 0 ? t.replace(/\./g, '').replace(',', '.') : t);
   return isNaN(n) ? 0 : n;
 };
-const nome = (v) => String(v || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ').trim();
 
 const itens = ler(entrada.valores[ITENS]);
-const adesoes = ler(entrada.valores[ADESOES]).filter(l => nome(l[ITEM]));
+const negativos = [];
+let alterados = 0;
 
-// Soma das adesões por item.
-const aderido = {};
-adesoes.forEach(l => { aderido[nome(l[ITEM])] = (aderido[nome(l[ITEM])] || 0) + numero(l[QTD_ADESAO]); });
-
-// Adesão com item que não está na ata.
-const nomesItens = itens.map(l => nome(l[ITEM]));
-const orfaos = Object.keys(aderido).filter(n => nomesItens.indexOf(n) < 0);
-if (orfaos.length > 0) {
-  const exemplos = adesoes.filter(l => orfaos.indexOf(nome(l[ITEM])) >= 0).map(l => l[ITEM]);
-  return { erro: `Item da adesão não existe na ata: ${exemplos.join(', ')}. Use o nome exatamente como em Itens da ata.` };
-}
-
-const excedidos = [];
-const novos = itens.map(l => {
-  if (!nome(l[ITEM])) { return l; }
-  const original = numero(l[QTD_ORIGINAL]);
-  const usado = aderido[nome(l[ITEM])] || 0;
-  const atual = Number((original - usado).toFixed(6));
-  if (atual < 0) { excedidos.push(`${l[ITEM]} (saldo ${original}, aderido ${usado})`); }
-  return { ...l, [QTD_ADERIDA]: String(usado), [QTD_ATUAL]: String(atual) };
+const novos = itens.map(linha => {
+  const nova = { ...linha };
+  // Saldo de partida: a Quantidade Atual, ou a original se ainda vazia.
+  const saldo = vazio(linha[QTD_ATUAL]) ? numero(linha[QTD_ORIGINAL]) : numero(linha[QTD_ATUAL]);
+  if (vazio(linha[QTD_ADERIDA]) || numero(linha[QTD_ADERIDA]) === 0) {
+    if (vazio(linha[QTD_ATUAL]) && !vazio(linha[QTD_ORIGINAL])) { nova[QTD_ATUAL] = String(saldo); }
+    return nova;
+  }
+  const aderida = numero(linha[QTD_ADERIDA]);
+  const atual = Number((saldo - aderida).toFixed(6));
+  if (atual < 0) {
+    negativos.push(`${linha[ITEM]} (saldo ${saldo}, aderido ${aderida})`);
+  }
+  nova[QTD_ATUAL] = String(atual);
+  if (LIMPAR_ADERIDA) { delete nova[QTD_ADERIDA]; }
+  alterados++;
+  return nova;
 });
 
-if (excedidos.length > 0) {
-  return { erro: `Adesão acima do saldo: ${excedidos.join('; ')}.` };
+if (negativos.length > 0) {
+  return { erro: `Adesão acima do saldo: ${negativos.join('; ')}.` };
+}
+if (alterados === 0) {
+  return { erro: 'Nenhum item com Quantidade Aderida. Informe a quantidade aderida em pelo menos um item.' };
 }
 
-const total = Object.keys(aderido).reduce((s, n) => s + aderido[n], 0);
 return {
-  valores: { [ITENS]: JSON.stringify(novos) },
-  mensagem: `Saldo atualizado: ${adesoes.length} linha(s) de adesão, ${total} unidade(s) aderida(s).`
+  valores: { [ITENS]: novos },
+  mensagem: `Quantidade Atual atualizada em ${alterados} item(ns).`
 };

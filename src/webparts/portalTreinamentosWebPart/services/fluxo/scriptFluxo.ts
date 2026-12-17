@@ -248,7 +248,7 @@ export const validarConfigScript = (
     const campo = metadados.find(item => item.chave === chave);
     if (!campo) {
       erros.push(`O script "${nome}" preenche o campo "${chave}", que não existe nos metadados.`);
-    } else if (['tabela', 'componente', 'avaliacao'].indexOf(campo.tipo) >= 0) {
+    } else if (['componente', 'avaliacao'].indexOf(campo.tipo) >= 0) {
       erros.push(`O script "${nome}" não pode preencher o campo "${chave}" (tipo ${campo.tipo}).`);
     }
   });
@@ -284,6 +284,22 @@ export const filtrarSaidaScript = (
       return;
     }
     const valor = objeto[chave];
+    // Tabela devolvida como lista de linhas: cada célula vira texto.
+    if (Array.isArray(valor)) {
+      saida[chave] = JSON.stringify(valor.map(linha => {
+        const texto: Record<string, string> = {};
+        if (linha && typeof linha === 'object') {
+          Object.keys(linha as Record<string, unknown>).forEach(coluna => {
+            const celula = (linha as Record<string, unknown>)[coluna];
+            if (celula !== undefined && celula !== null) {
+              texto[coluna] = typeof celula === 'string' ? celula : String(celula);
+            }
+          });
+        }
+        return texto;
+      }));
+      return;
+    }
     saida[chave] = typeof valor === 'string' ? valor : typeof valor === 'object' ? JSON.stringify(valor) : String(valor);
   });
   return saida;

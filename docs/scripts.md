@@ -38,7 +38,7 @@ return { valores: { logradouro: r.dados.logradouro, cepEncontrado: 'sim' }, mens
 
 | Regra | Detalhe |
 |---|---|
-| Campos que pode preencher | só os marcados na configuração; o resto é ignorado. Valores viram texto (Sim/Não: `"sim"`/`"nao"`; data: `"AAAA-MM-DD"`). Nenhum marcado = script só de verificação |
+| Campos que pode preencher | só os marcados na configuração; o resto é ignorado. **Tabela**: devolva a lista de linhas (`{ itens: [{ item: 'A', quantidadeAtual: '7' }] }`) — ela substitui a tabela inteira; leia a atual com `JSON.parse(entrada.valores.itens || '[]')`. Valores viram texto (Sim/Não: `"sim"`/`"nao"`; data: `"AAAA-MM-DD"`). Nenhum marcado = script só de verificação |
 | APIs | só **HTTPS** para os **endereços liberados** (e subdomínios), **sem enviar o login**. A API precisa aceitar chamadas do navegador (CORS) — ViaCEP e BrasilAPI aceitam |
 | Dataverse | só **leitura**, só as **fontes liberadas** (tabela + colunas), filtro de igualdade — igual ao componente HTML |
 | Isolamento | `iframe sandbox` sem `allow-same-origin`: sem acesso ao login, cookies ou portal |

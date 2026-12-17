@@ -8,6 +8,7 @@ começando por "- Novo:", "- Melhoria:" ou "- Correção:". No próximo
 
 ## [Não publicado]
 
+- Melhoria: a tarefa Script pode preencher campos do tipo Tabela (devolva a lista de linhas em valores). Exemplo: docs/exemplos/script-atualizar-saldo-itens.js desconta a Quantidade Aderida da Quantidade Atual de cada item da ata.
 - Melhoria: coluna calculada com soma ou subtração trata coluna vazia como 0 (Quantidade − Aderida sem adesão = Quantidade). Exemplo de script que soma as adesões por item e atualiza a tabela de itens: docs/exemplos/script-atualizar-saldo-itens.js.
 - Novo: opção "Total" nas colunas Número e Calculado das tabelas (Processos › Metadados › Colunas da tabela): mostra a linha Σ Total com a soma da coluna no fim da tabela, no preenchimento e na leitura. No pacote JSON: "total": true na coluna.
 - Novo: coluna "Calculado" nas tabelas dos metadados (Processos › Metadados › Colunas da tabela): coluna A − B (também +, × e ÷) da mesma linha, recalculada ao digitar e gravada no registro; aceita colunas Número, Data (Data − Data = dias) e outras calculadas. O portal avisa configuração inválida (coluna inexistente, tipo errado, cálculo circular). No pacote JSON: tipo "calculado" com "calculo": {a, operacao, b, casas}.
