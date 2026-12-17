@@ -9,8 +9,7 @@ import {
 } from '../../services/AutorizacaoService';
 
 import {
-  ContratosService,
-  sincronizacaoEmCurso
+  ContratosService
 } from '../../services/contratos/ContratosService';
 
 import {
@@ -19,9 +18,11 @@ import {
 } from '../../services/contratos/modeloContratos';
 
 import {
+  HORARIO_SINCRONIZACAO,
   ehPendenteDeEsfera,
   entraNaLista,
-  ordenarPorTermino
+  ordenarPorTermino,
+  sincronizacaoAtrasada
 } from '../../services/contratos/regrasContratos';
 
 import {
@@ -62,12 +63,14 @@ import DetalheContratoView from './DetalheContratoView';
 // Abas: Vencendo · Pendências (sem esfera) · Todos os contratos.
 //
 // Quem vê: módulo "contratos" liberado (Usuários e acessos). Classificar
-// a esfera, "Sincronizar agora" e criar oportunidade: Administrador do
+// a esfera e criar oportunidade: Administrador do
 // portal ou administrador do módulo ("admin:contratos") — conferido na
 // tela (no Dataverse todos são administradores da solução).
 //
-// Dados: tabela dgt_contrato, preenchida pelo plugin
-// SincronizarContratosCigamPlugin (fase 2). Ver docs/contratos.md.
+// Dados: tabela dgt_contrato, preenchida todo dia (~06h) pelo fluxo
+// "DGT - Contratos - Receber do MaaxBot" (MaaxBot lê o CIGAM e envia),
+// que também grava os avisos D-70 na fila. Não há sincronização sob
+// demanda pelo portal. Ver docs/contratos.md.
 // ============================================================
 
 export interface IContratosPageProps {
@@ -81,39 +84,41 @@ const ABAS: Array<{ id: AbaContratos; rotulo: string }> = [
   { id: 'todos', rotulo: 'Todos os contratos' }
 ];
 
-// Cabeçalho: última sincronização Concluída e aviso se a mais recente
-// falhou (CT-13) ou ainda está pendente.
-const Sincronizacao: React.FC<{
-  dados: IDadosContratos;
-  administra: boolean;
-  pedindo: boolean;
-  pedir: () => void;
-}> = ({ dados, administra, pedindo, pedir }) => {
+// Cabeçalho: a sincronização é automática (MaaxBot, todo dia por volta
+// das 06h). Mostra a última concluída, avisa se a mais recente falhou
+// (CT-13) e se não houve sincronização nas últimas 30 horas.
+const Sincronizacao: React.FC<{ dados: IDadosContratos }> = ({ dados }) => {
   const ultima = dados.ultimaSincronizacao;
   const concluida = dados.ultimaConcluida;
-  const emCurso = sincronizacaoEmCurso(ultima);
   const falhou = !!ultima && ultima.situacao === 'Erro';
+  const atrasada = dados.sincronizacaoDisponivel && sincronizacaoAtrasada(concluida);
+  const contagens = concluida
+    ? [
+      concluida.lidos !== undefined ? `${concluida.lidos} contrato(s) lido(s)` : '',
+      concluida.desativados ? `${concluida.desativados} desativado(s)` : ''
+    ].filter(Boolean).join(' · ')
+    : '';
   return (
     <div style={{ marginBottom: '14px' }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap', fontSize: '13.5px' }}>
-        <span>
-          <strong>Última sincronização:</strong>{' '}
-          {concluida
-            ? `${dataHoraBr(concluida.fim || concluida.solicitadoEm)} · Concluída${concluida.lidos !== undefined ? ` · ${concluida.lidos} lido(s)` : ''}`
-            : 'nenhuma concluída ainda'}
+        <span title="O MaaxBot lê os contratos ativos do CIGAM e o Power Automate grava no portal e gera os avisos D-70">
+          <strong>Sincronização diária às {HORARIO_SINCRONIZACAO} (MaaxBot)</strong>
+          {' · última: '}
+          {concluida ? dataHoraBr(concluida.fim || concluida.solicitadoEm) : 'nenhuma concluída ainda'}
+          {contagens ? ` · ${contagens}` : ''}
         </span>
-        {emCurso && <Selo tom="cinza">sincronização pendente</Selo>}
-        {administra && dados.sincronizacaoDisponivel && (
-          <button type="button" style={botao('secundario', pedindo || emCurso)} disabled={pedindo || emCurso} onClick={pedir}
-            title={emCurso ? 'Já existe uma sincronização pendente' : 'Pede ao servidor a leitura dos contratos no CIGAM'}>
-            {pedindo ? 'Pedindo…' : 'Sincronizar agora'}
-          </button>
-        )}
       </div>
       {falhou && ultima && (
         <div style={{ marginTop: '10px' }}>
           <Aviso tipo="alerta">
             A sincronização de {dataHoraBr(ultima.fim || ultima.solicitadoEm)} falhou{ultima.erro ? `: ${ultima.erro.substring(0, 300)}` : '.'} A lista mostra os dados da última sincronização concluída.
+          </Aviso>
+        </div>
+      )}
+      {!falhou && atrasada && concluida && (
+        <div style={{ marginTop: '10px' }}>
+          <Aviso tipo="alerta">
+            Nenhuma sincronização concluída desde {dataHoraBr(concluida.fim || concluida.solicitadoEm)}. A lista e os avisos D-70 podem estar desatualizados: confira a automação do MaaxBot e o fluxo &quot;DGT - Contratos - Receber do MaaxBot&quot;.
           </Aviso>
         </div>
       )}
@@ -138,7 +143,6 @@ const ContratosPage: React.FC<IContratosPageProps> = ({ dataverseService, contex
   const [mensagem, setMensagem] = React.useState('');
   const [aba, setAba] = React.useState<AbaContratos>('vencendo');
   const [aberto, setAberto] = React.useState<IContrato | undefined>(undefined);
-  const [pedindo, setPedindo] = React.useState(false);
   const [pedidoAbertura, setPedidoAbertura] = React.useState<IPedidoAberturaContratos | undefined>(() => consumirAberturaContratos());
 
   const usuarioNome = contexto ? contexto.nome : 'Usuário';
@@ -228,18 +232,6 @@ const ContratosPage: React.FC<IContratosPageProps> = ({ dataverseService, contex
     avisar(aviso);
   };
 
-  const pedirSincronizacao = (): void => {
-    if (!servico) {
-      return;
-    }
-    setPedindo(true);
-    setErro('');
-    servico.pedirSincronizacao(usuarioNome)
-      .then(async () => { await carregar(); avisar('Sincronização pedida. O servidor lê os contratos do CIGAM em alguns minutos; recarregue depois.'); })
-      .catch(e => setErro(String((e as Error)?.message || e)))
-      .then(() => setPedindo(false), () => setPedindo(false));
-  };
-
   const contratos = dados ? dados.contratos : [];
   const naLista = React.useMemo(() => ordenarPorTermino(contratos.filter(c => entraNaLista(c, hoje))), [contratos, hoje]);
   const pendentes = React.useMemo(() => naLista.filter(c => ehPendenteDeEsfera(c, hoje)), [naLista, hoje]);
@@ -294,12 +286,11 @@ const ContratosPage: React.FC<IContratosPageProps> = ({ dataverseService, contex
       {dados && dados.disponivel && servico && (
         <div style={{ opacity: carregando ? 0.6 : 1, transition: 'opacity .2s' }}>
 
-          <Sincronizacao dados={dados} administra={administra} pedindo={pedindo} pedir={pedirSincronizacao} />
+          <Sincronizacao dados={dados} />
 
           {contratos.length === 0 && !aberto && (
             <Aviso tipo="info">
-              Aguardando a primeira sincronização: nenhum contrato veio do CIGAM ainda.
-              {administra && dados.sincronizacaoDisponivel ? ' Use "Sincronizar agora" depois que o plugin estiver registrado (docs/contratos.md).' : ''}
+              Aguardando a primeira sincronização: nenhum contrato veio do CIGAM ainda. Ela roda todo dia às {HORARIO_SINCRONIZACAO} (MaaxBot).
             </Aviso>
           )}
 

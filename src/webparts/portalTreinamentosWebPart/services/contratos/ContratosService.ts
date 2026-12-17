@@ -10,7 +10,6 @@ import {
   ESFERA,
   Esfera,
   EsferaManual,
-  MINUTOS_SEM_RESPOSTA_SINCRONIZACAO,
   PREFIXO_MOTIVO_VENCIMENTO,
   SITUACAO_OPORTUNIDADE,
   SITUACAO_SINCRONIZACAO,
@@ -155,15 +154,6 @@ const lerSincronizacao = (r: IDataverseRecord): IContratoSincronizacao => ({
   desativados: numero(r, COL_SINCRONIZACAO_CONTRATOS.desativados),
   erro: texto(r, COL_SINCRONIZACAO_CONTRATOS.erro)
 });
-
-// Pedido Pendente/Em andamento recente (ainda pode ser processado).
-export const sincronizacaoEmCurso = (s: IContratoSincronizacao | undefined, agora: number = Date.now()): boolean => {
-  if (!s || (s.situacao !== SITUACAO_SINCRONIZACAO.pendente && s.situacao !== SITUACAO_SINCRONIZACAO.emAndamento)) {
-    return false;
-  }
-  const inicio = s.solicitadoEm ? new Date(s.solicitadoEm).getTime() : NaN;
-  return isNaN(inicio) || agora - inicio < MINUTOS_SEM_RESPOSTA_SINCRONIZACAO * 60000;
-};
 
 export class ContratosService {
 
@@ -364,20 +354,6 @@ export class ContratosService {
       [COL_OPORTUNIDADE.justificativa]: motivo.substring(0, 2000),
       [COL_OPORTUNIDADE.reenvio]: reenvio,
       [COL_OPORTUNIDADE.solicitadoPor]: String(usuarioNome || '').substring(0, 200)
-    });
-  }
-
-  // "Sincronizar agora" (administrador do módulo): cria a linha
-  // Pendente. Quem processa é o plugin da fase 2 (Create assíncrono).
-  public async pedirSincronizacao(usuarioNome: string): Promise<void> {
-    const { ultima } = await this.ultimasSincronizacoes();
-    if (sincronizacaoEmCurso(ultima)) {
-      throw new Error('Já existe uma sincronização pendente ou em andamento. Aguarde terminar.');
-    }
-    await this.dataverse.criarRegistro(TABELAS_CONTRATOS.sincronizacao, {
-      [COL_SINCRONIZACAO_CONTRATOS.nome]: `Contratos — ${new Date().toLocaleString('pt-BR')}`.substring(0, 200),
-      [COL_SINCRONIZACAO_CONTRATOS.situacao]: SITUACAO_SINCRONIZACAO.pendente,
-      [COL_SINCRONIZACAO_CONTRATOS.solicitadoPor]: String(usuarioNome || '').substring(0, 200)
     });
   }
 }

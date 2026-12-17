@@ -97,6 +97,7 @@ import {
 import {
   metadadosGravados
 } from '../../services/ambientes/valoresIndexados';
+import MenuAcoesAmbiente from './MenuAcoesAmbiente';
 
 import {
   PacoteProcessoService,
@@ -1223,41 +1224,34 @@ const AmbientePage: React.FC<IAmbientePageProps> = (props) => {
                   Concluídos e cancelados
                 </button>
               )}
-              <span aria-hidden="true" style={{ width: '1px', alignSelf: 'stretch', background: COR.borda, margin: '2px 2px' }} />
-              <button
-                type="button"
-                disabled={carregando}
-                onClick={() => { carregar().catch(() => undefined); }}
-                title="Atualizar a lista"
-                style={botao('secundario', carregando)}
-              >
-                ⟳ Atualizar
-              </button>
-              {administra && (
-                <>
-                  <button type="button" onClick={() => setEditorTelas(true)} style={botao('secundario')} title="Visões, colunas, etapas e tela do registro">
-                    ▦ Personalizar telas
-                  </button>
-                  <button type="button" onClick={() => setModo('config')} style={botao('secundario')} title="Fluxo, liberação e dados do ambiente">
-                    ⚙ Configuração
-                  </button>
-                </>
-              )}
-              <button
-                type="button"
-                disabled={!podeCriar}
-                title={podeCriar ? undefined : (disponibilidade ? disponibilidade.motivo : '')}
-                onClick={() => { setSucesso(''); setVisao({ tipo: 'novo' }); }}
-                style={{ ...botao('principal', !podeCriar), marginLeft: 'auto' }}
-              >
-                + Novo(a) {ambiente.rotuloRegistro.toLowerCase()}
-              </button>
+              <span style={{ marginLeft: 'auto', display: 'inline-flex', alignItems: 'center', gap: '8px' }}>
+                <button
+                  type="button"
+                  disabled={!podeCriar}
+                  title={podeCriar ? undefined : (disponibilidade ? disponibilidade.motivo : '')}
+                  onClick={() => { setSucesso(''); setVisao({ tipo: 'novo' }); }}
+                  style={botao('principal', !podeCriar)}
+                >
+                  + Novo(a) {ambiente.rotuloRegistro.toLowerCase()}
+                </button>
+                <MenuAcoesAmbiente
+                  itens={[
+                    { rotulo: '⟳ Atualizar', titulo: 'Atualizar a lista', desabilitado: carregando, aoEscolher: () => { carregar().catch(() => undefined); } },
+                    ...(administra
+                      ? [
+                        { rotulo: '▦ Personalizar telas', titulo: 'Visões, colunas, etapas e tela do registro', aoEscolher: () => setEditorTelas(true) },
+                        { rotulo: '⚙ Configuração', titulo: 'Fluxo, liberação e dados do ambiente', aoEscolher: () => setModo('config') }
+                      ]
+                      : [])
+                  ]}
+                />
+              </span>
             </div>
 
             {!carregando && disponibilidade && !disponibilidade.ativo && (
               <CaixaMensagem
                 tipo="alerta"
-                texto={administra ? `${disponibilidade.motivo}\nUse o botão Configuração.` : 'Este ambiente ainda está sendo configurado. Novos registros serão liberados quando o fluxo for publicado.'}
+                texto={administra ? `${disponibilidade.motivo}\nUse ⋮ › Configuração.` : 'Este ambiente ainda está sendo configurado. Novos registros serão liberados quando o fluxo for publicado.'}
               />
             )}
 

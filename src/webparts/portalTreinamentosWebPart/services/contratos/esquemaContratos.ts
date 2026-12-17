@@ -155,9 +155,6 @@ export const JANELA_LISTA_DIAS = 180;
 // Aviso por e-mail: 70 dias antes do término.
 export const DIAS_AVISO = 70;
 
-// Pedido de sincronização Pendente/Em andamento sem resposta há mais
-// que isto é tratado como travado: o portal libera um novo pedido.
-export const MINUTOS_SEM_RESPOSTA_SINCRONIZACAO = 30;
 
 // Valor para $filter: aspas simples dobradas e codificado para a URL
 // (o código do contrato pode ter "/", "&", "#", "+" e espaço).

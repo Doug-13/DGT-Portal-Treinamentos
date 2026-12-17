@@ -1,4 +1,4 @@
-# Contratos — contratos de cobrança do CIGAM vencendo (fase 1)
+# Contratos — contratos de cobrança do CIGAM vencendo (fases 1 a 3)
 
 O módulo **Contratos** substitui o relatório *"Contratos de Cobrança próximos da data
 de término"*:
@@ -11,16 +11,17 @@ de término"*:
   fica atrás de uma flag.
 
 ```
-CIGAM (produção) → MAAX → plugin SincronizarContratosCigamPlugin (fase 2)
-        └─ dgt_contrato ─┬─ tela Contratos (portal)
-                         └─ fluxo "DGT - Contratos - Aviso D-70" (fase 3)
-                              └─ fila dgt_implemail → fluxo central de e-mail
+CIGAM (produção) → MaaxBot, automação "Contratos — enviar ao Portal DGT" (06h)
+        └─ POST HTTP → fluxo "DGT - Contratos - Receber do MaaxBot" (Power Automate)
+              ├─ escopo Processar  → dgt_contrato + dgt_contratosincronizacao ─ tela Contratos (portal)
+              └─ escopo Aviso_D70  → fila dgt_implemail → fluxo central de e-mail
 Botão "Criar oportunidade" → Custom API dgt_CriarOportunidadeContrato (fase 4)
         └─ Dynamics (público) | RD Station (privado) → dgt_contratooportunidade
 ```
 
-O portal **nunca** fala com o CIGAM nem com os CRMs pelo navegador. Plugins e fluxos
-fazem as chamadas, com as credenciais na configuração segura do passo. Nenhuma
+O portal **nunca** fala com o CIGAM nem com os CRMs pelo navegador. A leitura do CIGAM é
+do MaaxBot (conector "Produção", somente leitura); nenhuma credencial do CIGAM passa pelo
+portal ou pelo Power Automate. Não há sincronização sob demanda pelo portal. Nenhuma
 credencial, e-mail de pessoa, CPF ou CNPJ fica no código ou neste documento.
 
 **Fora do escopo:** oportunidade no CIGAM, oportunidade automática sem confirmação
@@ -32,9 +33,9 @@ humana, alteração do contrato no CIGAM (o portal só lê) e contratos de pagam
 
 | Fase | Entrega | Depende de |
 |---|---|---|
-| **1 — Base (esta)** | Tabelas, regra testada em `services/contratos`, tela, módulo no menu, link direto, aviso no canto, botão "Sincronizar agora" (cria a linha) | — |
-| 2 — Sincronização | Plugin `SincronizarContratosCigamPlugin` + fluxo "DGT - Contratos - Sincronizar" | Endpoint da MAAX |
-| 3 — Aviso D-70 | Fluxo "DGT - Contratos - Aviso D-70" (seção 8) | E-mails das destinatárias |
+| **1 — Base** ✓ | Tabelas, regra testada em `services/contratos`, tela, módulo no menu, link direto, aviso no canto | — |
+| **2 — Sincronização** ✓ | Automação do MaaxBot + fluxo "DGT - Contratos - Receber do MaaxBot", escopo `Processar` (seção 8). Primeira carga: 09/12/2026, 397 contratos | — |
+| **3 — Aviso D-70** ✓ | Mesmo fluxo, escopo `Aviso_D70` (seção 8) | — |
 | 4 — Oportunidades | Custom API `dgt_CriarOportunidadeContrato` (Dynamics primeiro, depois RD Station); flag `CONTRATOS_OPORTUNIDADE = true` | Vínculo de clientes e acesso aos CRMs |
 
 ## 2. Tabelas (Dataverse)
@@ -74,8 +75,8 @@ CIGAM ativo fica com `dgt_ativocigam = false`.
 **Código do contrato com `/`, `.` e espaço** (ex.: `039/2020`, `01.2021`, `LOC FRT`):
 - a tela **nunca** monta URL com a chave (`dgt_contratos(dgt_name='…')`): lê por
   `$filter` com o valor escapado (`valorOData`);
-- o plugin da fase 2 faz upsert **pelo SDK**, com `KeyAttributeCollection { dgt_name }`
-  (`UpsertRequest`), nunca pela URL;
+- o fluxo procura o contrato por `dgt_name` com filtro (`Buscar_contrato`) e decide entre
+  atualizar e criar; nunca monta a URL com a chave;
 - no fluxo, o link do e-mail usa `encodeUriComponent(dgt_name)`.
 
 ### `dgt_contratooportunidade` — uma linha por tentativa
@@ -97,7 +98,9 @@ CIGAM ativo fica com `dgt_ativocigam = false`.
 
 Segue o padrão de `dgt_cigamsincronizacao`. Colunas:
 - `dgt_name`;
-- `dgt_situacao` (Texto 20): `Pendente`, `Em andamento` (opcional, marcada pelo plugin ao começar), `Concluída` ou `Erro`;
+- `dgt_situacao` (Texto 20): o fluxo grava `Concluída` ao fim do escopo `Processar`
+  (`Pendente`, `Em andamento` e `Erro` ficam reservados; linhas `Pendente` antigas vêm do
+  botão "Sincronizar agora", que saiu da tela);
 - `dgt_solicitadopor`;
 - `dgt_inicio` e `dgt_fim` (Data e hora);
 - `dgt_lidos`, `dgt_criados`, `dgt_atualizados` e `dgt_desativados` (Inteiro);
@@ -113,7 +116,7 @@ A fila de e-mails `dgt_implemail` **não muda**: `dgt_motivo` tem 200 caracteres
 
 - Pode ser executado mais de uma vez: só cria o que falta e publica as 3 tabelas.
 - O índice da chave alternativa é criado **em segundo plano**. Confira em *Tabelas ›
-  Contrato › Chaves* que o status é **Ativo** antes de registrar o plugin da fase 2.
+  Contrato › Chaves* que o status é **Ativo**: ela impede dois contratos com o mesmo código.
 
 ## 4. Permissões
 
@@ -123,7 +126,6 @@ solução):
   liberado por padrão; o Administrador do portal sempre vê.
 - **Administrador do módulo** (`admin:contratos`) ou Administrador do portal:
   - classificar a esfera (Pendências e detalhe);
-  - "Sincronizar agora";
   - "Criar oportunidade", quando a flag estiver ligada;
   - receber o aviso no canto da tela das pendências.
 
@@ -133,7 +135,7 @@ solução):
 |---|---|---|---|
 | `dgt_contrato` | Ler | Ler, Gravar | Tudo, sem Excluir |
 | `dgt_contratooportunidade` | Ler | Criar, Ler | Tudo, sem Excluir |
-| `dgt_contratosincronizacao` | Ler | Criar, Ler | Tudo, sem Excluir |
+| `dgt_contratosincronizacao` | Ler | Ler | Tudo, sem Excluir |
 | `dgt_implemail` (histórico de avisos no detalhe) | Ler (opcional) | Ler | Criar, Ler |
 
 A tela grava em `dgt_contrato` só `dgt_esferamanual`, `dgt_esfera`,
@@ -169,10 +171,14 @@ Datas sempre em **data local, sem fuso**, como o `diasAte` de Fornecedores.
 Menu **Contratos**, logo depois de Fornecedores. Página `pages/Contratos/ContratosPage.tsx`.
 
 **Cabeçalho**
-- Data e situação da última sincronização **Concluída**.
+- "**Sincronização diária às 06h (MaaxBot)** · última: dd/mm/aaaa hh:mm · N contrato(s)
+  lido(s) · M desativado(s)" (última sincronização **Concluída**). Não há botão: a
+  sincronização é só a automática.
 - Se a mais recente terminou com **Erro**, um aviso mostra o resumo, e a lista continua
   com os dados da última concluída (CT-13).
-- Botão **Sincronizar agora** (administrador do módulo): cria a linha `Pendente`.
+- Sem sincronização concluída há mais de **30 horas**, um alerta avisa que a lista e os
+  avisos D-70 podem estar desatualizados (o MaaxBot só confirma que enviou, não que o
+  portal gravou).
 
 **Abas**
 - **Vencendo:** contratos da regra (180 dias + vencidos).
@@ -225,86 +231,105 @@ Menu **Contratos**, logo depois de Fornecedores. Página `pages/Contratos/Contra
   - **Abrir:** leva à aba **Pendências**.
   - **Quando repete:** volta a aparecer quando a lista de pendentes muda.
 
-## 8. Fluxos agendados (Power Automate)
+## 8. Sincronização e aviso D-70 (MaaxBot + Power Automate)
 
-Os dois fluxos ficam no ambiente do Dataverse do portal, na solução do portal. Eles
-**não enviam e-mail**: gravam na fila `dgt_implemail`, e o **fluxo central de e-mail**
-que já existe envia (`docs/notificacoes-fluxo.md`).
+Tudo acontece numa execução diária, por volta das **06h** (horário de Brasília):
 
-**Padrão de falha** (igual ao D3 de `docs/fornecedores.md`): em toda ação do
-Dataverse, em paralelo, *Configurar executar após* = **falhou** / **atingiu o tempo
-limite** → *Adicionar uma nova linha* em **E-mails de implantações**:
-- `dgt_para` = `@{variables('varEmailAdminModulo')}`;
-- `dgt_name` = `Falha no fluxo @{workflow()?['tags']?['flowDisplayName']}`;
-- `dgt_corpo` = o link da execução:
-  `concat('https://make.powerautomate.com/environments/', workflow()?['tags']?['environmentName'], '/flows/', workflow()?['name'], '/runs/', workflow()?['run']?['name'])`;
-- `dgt_tipo` = `contratoFalha`;
-- `dgt_motivo` = `contrato-falha:@{workflow()?['run']?['name']}`;
-- `dgt_status` = `Pendente`.
+```
+MaaxBot (06h) → POST → "DGT - Contratos - Receber do MaaxBot"
+   → Processar: grava/atualiza dgt_contrato e registra dgt_contratosincronizacao
+   → Aviso_D70: grava os avisos na fila dgt_implemail
+   → o fluxo central de e-mail do portal ("Implantações - Envio de e-mails") envia
+```
 
-### 8.1 "DGT - Contratos - Sincronizar" (fase 2) — diário, 06h
+### 8.1 MaaxBot (empresa DGT)
 
-1. *Recorrência*: 1 dia, às **06:00**, fuso *(UTC-03:00) Brasília*.
-2. *Adicionar uma nova linha* em **Sincronizações de contratos**:
-   - `dgt_name` = `Contratos — agendada @{formatDateTime(convertFromUtc(utcNow(),'E. South America Standard Time'),'dd/MM/yyyy HH:mm')}`;
-   - `dgt_situacao` = `Pendente`;
-   - `dgt_solicitadopor` = `Power Automate (agendado)`.
-3. Padrão de falha no passo 2.
+- **Leitura do CIGAM:** ferramenta `contratos-cobranca-ativos`, sobre
+  `cigam.custom.executar-comando`, no conector "Produção" (SQL Server), **somente
+  leitura**. `SELECT` em CTCONTRA + GEEMPRES com `Situacao = 'A'` e `Natureza = 'C'`,
+  ordenado pelo término. Colunas: unidade, contrato, descricao, contratante_codigo,
+  contratante_nome, municipio, uf, tipo_empresa, objeto, data_inicio, data_termino,
+  limite_renovacao, renovacao_automatica (0/1), valor_parcela (decimal 18,2) e observacao
+  (quebras de linha trocadas por " | ").
+- **Envio:** ferramenta HTTP `portal-contratos-receber` (POST), corpo
+  `{ contratos: [...], total, gerado_em }`. A URL é a do gatilho HTTP do fluxo e contém a
+  chave `sig`: **é um segredo**. Não vai para documentos, e-mails nem código.
+- **Automação** "Contratos — enviar ao Portal DGT": cron `0 6 * * *`
+  (America/Sao_Paulo), inclusive fins de semana e feriados. Nós: Início → Buscar
+  contratos ativos → Enviar ao portal (`contratos = steps.<nó>.result.data.result`,
+  `total = result.data.rows`).
 
-O fluxo **só cria a linha**. Quem lê o CIGAM é o plugin (seção 9).
+### 8.2 Fluxo "DGT - Contratos - Receber do MaaxBot"
 
-### 8.2 "DGT - Contratos - Aviso D-70" (fase 3) — diário, 07h
+Fluxo no ambiente do portal; as ações do Dataverse usam o ambiente do portal.
 
-1. *Recorrência*: 1 dia, às **07:00**, Brasília, depois da sincronização.
-2. *Inicializar variável* (texto):
-   - `varEmailPublico1`, `varEmailPublico2`: as 2 responsáveis pelos contratos públicos;
-   - `varEmailPrivado`: a responsável pelos privados;
+1. **Gatilho** *When an HTTP request is received* (quem pode disparar: qualquer um com a
+   URL assinada). A ação `Responder_202` responde na hora: o MaaxBot só confirma que os
+   dados **chegaram** ao fluxo, não que foram gravados. Por isso a tela alerta quando
+   passa 30 horas sem sincronização concluída.
+2. **Variáveis:**
+   - `varEmailPublico1`, `varEmailPublico2`: responsáveis pelos contratos públicos;
+   - `varEmailPrivado`: responsável pelos privados;
    - `varEmailAdminModulo`: quem recebe as falhas;
-   - `varLinkPortal`: `<página do portal>`, a página do SharePoint onde o portal está.
+   - `varLinkPortal`: a página do portal no SharePoint;
+   - `varHoje` e `varLimite` (hoje + 70 dias), no horário de Brasília.
 
-   Os e-mails são **pendência** e ficam **só aqui**, nunca no código do portal.
-3. *Inicializar variável* `varHoje` = `formatDateTime(convertFromUtc(utcNow(),'E. South America Standard Time'),'yyyy-MM-dd')`
-   e `varLimite` = `formatDateTime(addDays(convertFromUtc(utcNow(),'E. South America Standard Time'),70),'yyyy-MM-dd')`.
-4. *Listar linhas* em **Contratos**:
-   - **Filtrar linhas:**
-     ```
-     dgt_ativocigam eq true and dgt_prazoindeterminado eq false and dgt_renovacaoautomatica eq false and dgt_esfera ne 'Sem esfera' and dgt_datatermino le @{variables('varLimite')}
-     ```
-   - **Selecionar colunas:**
-     `dgt_contratoid,dgt_name,dgt_contratantenome,dgt_solucao,dgt_projeto,dgt_datatermino,dgt_observacao,dgt_esfera,dgt_avisotermino`.
-   - Inclui os vencidos (não há limite inferior): quem entrou na lista já com menos de
-     70 dias é avisado na primeira execução.
-5. *Aplicar a cada* contrato (Simultaneidade 1):
-   - **Sem aviso para o término atual.** A comparação entre colunas pode não ser aceita
-     no filtro. Por isso, use uma *Condição* com
-     `or(empty(items('Aplicar_a_cada')?['dgt_avisotermino']), not(equals(items('Aplicar_a_cada')?['dgt_avisotermino'], items('Aplicar_a_cada')?['dgt_datatermino'])))`.
-     Se for falso, vá para o próximo contrato.
-   - **Destinatárias:** *Compor*
-     `if(equals(items('Aplicar_a_cada')?['dgt_esfera'],'Público'), createArray(variables('varEmailPublico1'), variables('varEmailPublico2')), createArray(variables('varEmailPrivado')))`.
-   - `motivo` (*Compor*) =
-     `concat('contrato-venc:', items('Aplicar_a_cada')?['dgt_name'], ':', items('Aplicar_a_cada')?['dgt_datatermino'])`.
-   - *Aplicar a cada* destinatária:
-     - **Não duplicar** (CT-06): *Listar linhas* em **E-mails de implantações**, filtro
-       `dgt_motivo eq '@{replace(outputs('motivo'),'''','''''')}' and dgt_para eq '@{items('Aplicar_a_cada_2')}'`,
-       contagem de linhas 1.
-     - Sem linha → *Adicionar uma nova linha*:
-       - `dgt_para` = a destinatária;
-       - `dgt_name` = assunto (seção 8.3);
-       - `dgt_corpo` = HTML (seção 8.3);
-       - `dgt_tipo` = `contratoVencimento`;
-       - `dgt_motivo` = `@{outputs('motivo')}`;
-       - `dgt_status` = `Pendente`.
-   - Depois das destinatárias: *Atualizar uma linha* em **Contratos**:
-     - `dgt_avisoem` = `utcNow()`;
-     - `dgt_avisotermino` = `items('Aplicar_a_cada')?['dgt_datatermino']`.
-
-     Novo término (aditivo) = novo aviso quando chegar a 70 dias (CT-07).
-6. Padrão de falha nas ações do Dataverse.
+   Os e-mails ficam **só no fluxo**, nunca no código do portal nem neste documento.
+3. **Escopo `Processar`** (sincronização):
+   - `Recebeu_contratos`: lista vazia → encerra com falha e não altera nada.
+   - `Por_contrato` (simultaneidade 10): `Campos_contrato` monta as colunas e calcula a
+     esfera do CIGAM (tipo de empresa 10 = Público, 15 = Privado, outro ou vazio = Sem
+     esfera); `Buscar_contrato` procura por `dgt_name`; `Existe` decide entre
+     `Atualizar_contrato` e `Criar_contrato`.
+   - Na atualização, a **esfera manual** (`dgt_esferamanual`, aba Pendências) tem
+     prioridade. `dgt_esferamanual*`, `dgt_avisoem` e `dgt_avisotermino` **nunca** são
+     alterados pela sincronização.
+   - `Nomes_recebidos` → `Buscar_ativos_portal` → `Ausentes` → `Desativar_ausentes`:
+     contrato ativo no portal que não veio do CIGAM fica com `dgt_ativocigam = false`
+     (CT-12). Nada é excluído.
+   - `Registrar_sincronizacao`: uma linha em `dgt_contratosincronizacao` com `Concluída`,
+     `dgt_lidos`, `dgt_desativados`, `dgt_inicio` e `dgt_fim`.
+4. **Escopo `Aviso_D70`**: só roda se `Processar` der certo. Mesma regra de
+   `services/contratos/avisoVencimento.ts`:
+   - `Listar_para_aviso`: `dgt_ativocigam = true`, sem prazo indeterminado, sem
+     renovação automática, esfera ≠ "Sem esfera" e término ≤ hoje + 70 dias (inclui os
+     vencidos: quem entrou na lista já com menos de 70 dias é avisado na primeira
+     execução).
+   - `Por_contrato_aviso` (simultaneidade 1) só segue se `dgt_avisotermino` estiver vazio
+     ou diferente do término atual: um aviso por contrato e término; aditivo (novo
+     término) gera novo aviso (CT-07).
+   - Destinatárias: Público → `varEmailPublico1` e `varEmailPublico2`; Privado →
+     `varEmailPrivado`. Sem esfera → ninguém (fica nas Pendências).
+   - Para cada destinatária, `Buscar_envio` procura na fila a mesma `dgt_motivo` e
+     `dgt_para` (CT-06). Se não houver, `Gravar_aviso` cria a linha: `dgt_name` = assunto,
+     `dgt_para`, `dgt_corpo` (HTML), `dgt_tipo = contratoVencimento`,
+     `dgt_motivo = contrato-venc:<código>:<término>`, `dgt_status = Pendente`.
+   - `Marcar_aviso`: grava no contrato `dgt_avisoem` (agora) e `dgt_avisotermino` (o
+     término avisado). A tela usa essas colunas ("Saiu em dd/mm/aaaa" e o histórico no
+     detalhe).
+5. **Falhas:** `Tratar_falha` (sincronização) e `Tratar_falha_aviso` (aviso) gravam na
+   fila um aviso para `varEmailAdminModulo` com o link da execução
+   (`dgt_tipo = contratoSincronizacaoFalha` ou `contratoFalha`,
+   `dgt_motivo = contrato-falha:<id da execução>`) e encerram com falha. Uma falha no
+   aviso não desfaz a sincronização.
 
 **Classificação depois do D-70** (CT-09): o contrato classificado hoje tem `dgt_esfera`
-atualizado na hora. Por isso, entra no filtro na execução do dia seguinte.
+atualizado na hora e entra no aviso na execução do dia seguinte.
 
-### 8.3 Modelo do e-mail
+### 8.3 Operação
+
+- **"Não recebi o aviso":** veja primeiro as linhas da fila `dgt_implemail` com
+  `dgt_tipo = contratoVencimento` e o histórico do fluxo central de e-mail.
+- **Testar sem avisar as responsáveis:** aponte as variáveis de e-mail para você, rode, e
+  depois limpe `dgt_avisoem` e `dgt_avisotermino` dos contratos avisados (senão eles não
+  são avisados de novo).
+- **Reenviar avisos cancelados:** se linhas da fila foram canceladas, o contrato continua
+  com `dgt_avisotermino` preenchido; limpe `dgt_avisoem` e `dgt_avisotermino` para a
+  próxima execução gravar o aviso de novo.
+- **Desligar só os e-mails:** desative o escopo `Aviso_D70` (ou o fluxo central de
+  e-mail). Desligar o fluxo inteiro também para a sincronização.
+
+### 8.4 Modelo do e-mail
 
 - **Assunto:** `Contrato <contrato> — <contratante> vence em <dd/mm/aaaa>`
   ```
@@ -318,31 +343,20 @@ atualizado na hora. Por isso, entra no filtro na execução do dia seguinte.
   - Observação do contrato.
   - Link **Abrir no portal**:
     `@{variables('varLinkPortal')}?pagina=contratos&contrato=@{encodeUriComponent(items('Aplicar_a_cada')?['dgt_name'])}`.
-  - **Sem CPF ou CNPJ**. Não selecione colunas além das listadas no passo 4.
+  - **Sem CPF ou CNPJ**. Não selecione colunas além das usadas no `Listar_para_aviso`.
 
-## 9. O que fica para as fases 2–4
+## 9. O que fica para depois
 
-**Fase 2: plugin `SincronizarContratosCigamPlugin`.** Padrão de `AtualizarValoresCigamPlugin`.
-
-- **Passo:**
-  - Message `Create`, entidade `dgt_contratosincronizacao`, **PostOperation**,
-    **assíncrono**, só para `dgt_situacao = Pendente`.
-  - **Unsecure Configuration:** o endereço da MAAX.
-  - **Secure Configuration:** o token (como em `EnviarBomCigamPlugin`).
-- **Fonte:** CIGAM de **produção**, pela consulta de referência.
-  - Inclui `Cd_objeto` e, se a MAAX entregar, Solução e Projeto.
-  - Filtro: `Situacao = 'A' AND Natureza = 'C'`.
-- **Upsert pelo SDK:** `UpsertRequest` com `new Entity("dgt_contrato", new KeyAttributeCollection { { "dgt_name", Cd_contrato } })`.
-  - Grava os campos do CIGAM, `dgt_prazoindeterminado`, `dgt_observacao` (quebras →
-    " | "), `dgt_ativocigam = true` e `dgt_sincronizadoem`.
-  - Recalcula `dgt_esfera` com a **esfera manual já gravada**: leia os contratos
-    existentes (`dgt_name`, `dgt_esferamanual`) antes. Mesma regra de `calcularEsfera`.
-  - **Nunca** sobrescreve `dgt_esferamanual*`, `dgt_avisoem` nem `dgt_avisotermino`.
-- Quem não veio e está ativo → `dgt_ativocigam = false` (CT-12). Nada é excluído.
-- **Fechamento:** `Em andamento` ao começar, depois `Concluída` com as contagens ou
-  `Erro` com o resumo (sem token).
-
-**Fase 3:** fluxo da seção 8.2, quando os e-mails das destinatárias forem definidos.
+**Sincronização (melhorias):**
+- `dgt_criados` e `dgt_atualizados` não são preenchidos pelo fluxo: `Registrar_sincronizacao`
+  grava só lidos e desativados. Para o cabeçalho mostrar "N novos · M atualizados", o fluxo
+  precisa contar, no `Por_contrato`, quantas vezes passou por `Criar_contrato` e por
+  `Atualizar_contrato` (duas variáveis inteiras incrementadas em cada ramo; com
+  simultaneidade 10, use *Incrementar variável*, que é segura em paralelo) e gravar os
+  totais no `Registrar_sincronizacao`.
+- Origem de **Solução** e **Projeto** ainda não mapeada na consulta do MaaxBot.
+- Falha antes do `Registrar_sincronizacao` não gera linha `Erro` na tabela: só o e-mail de
+  falha. A tela cobre isso com o alerta de 30 horas.
 
 **Fase 4:** Custom API `dgt_CriarOportunidadeContrato` → plugin
 `CriarOportunidadeContratoPlugin` (síncrono).
@@ -361,10 +375,13 @@ atualizado na hora. Por isso, entra no filtro na execução do dia seguinte.
 
 ## 10. Pendências
 
-- [ ] MAAX: endpoint (ou envio) da consulta de contratos em produção, com Solução e
-      Projeto, e autenticação.
-- [ ] E-mails das responsáveis (2 pelos públicos, 1 pelos privados) e de quem recebe as
-      falhas: variáveis do fluxo D-70.
+- [x] Leitura dos contratos em produção (MaaxBot) e envio ao portal.
+- [x] E-mails das responsáveis (2 pelos públicos, 1 pelos privados): variáveis do fluxo.
+- [ ] Destinatário definitivo das falhas (`varEmailAdminModulo`).
+- [ ] Solução e Projeto na consulta do MaaxBot.
+- [ ] Contagens de criados e atualizados no `Registrar_sincronizacao` (seção 9).
+- [ ] Contratos de evento e feira: pela reorganização das áreas vão para o Marketing, mas
+      só existem as esferas Público e Privado.
 - [ ] Dynamics: aplicativo no Entra ID com permissão de criar oportunidade; como achar a
       conta do cliente a partir do código do CIGAM.
 - [ ] RD Station: versão da API, token ou OAuth, funil, etapa, fonte e dono da negociação.
@@ -379,9 +396,9 @@ atualizado na hora. Por isso, entra no filtro na execução do dia seguinte.
   parcela em **Decimal** (18,2); nova coluna `dgt_objeto` só para sugestão.
 - Colunas extras `dgt_esferamanualpor`/`dgt_esferamanualem` (quem classificou) e
   `dgt_reenvio`/`dgt_solicitadopor` na oportunidade (a spec pede registrar o reenvio).
-- `dgt_contratosincronizacao.dgt_situacao` aceita também `Em andamento`, como
-  `dgt_cigamsincronizacao`. Pedido Pendente/Em andamento há mais de 30 minutos é tratado
-  como travado e libera um novo "Sincronizar agora".
+- A sincronização ficou no **Power Automate** (MaaxBot → fluxo), e não no plugin
+  `SincronizarContratosCigamPlugin` previsto na spec. O botão "Sincronizar agora" saiu da
+  tela: criava uma linha `Pendente` que ninguém processava.
 - Flag com o nome no padrão do arquivo: `FEATURE_FLAGS.CONTRATOS_OPORTUNIDADE`.
 - Visual do módulo igual ao de Fornecedores (`pages/Kits/kitsComum`: `Aviso`, `Selo`,
   `botao`). A exceção é a cor dos dias (vermelho/amarelo/azul), pedida na spec, com o

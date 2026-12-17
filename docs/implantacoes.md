@@ -275,6 +275,28 @@ cada projeto; o Físico x financeiro, de um projeto.
   entra no Histórico de atividades ("config/previsto").
 - O realizado é sempre o faturado dos boletins (liberados e em liberação).
 
+## 12b. Excluir um projeto (ex.: projeto de teste)
+
+O painel não tem botão de excluir projeto ("Projeto encerrado" só move para Encerrados, e
+o projeto continua na Controladoria e no Fluxo de caixa). Para tirar um projeto de vez,
+use `scripts/dataverse/excluir-projeto-implantacao.ps1`:
+
+```powershell
+cd scripts\dataverse
+.\excluir-projeto-implantacao.ps1 -UrlAmbiente https://<org>.crm2.dynamics.com -Projeto "PROJETO TESTE"            # simula
+.\excluir-projeto-implantacao.ps1 -UrlAmbiente https://<org>.crm2.dynamics.com -Projeto "PROJETO TESTE" -Executar  # exclui
+```
+
+- **Exclusão lógica**, a mesma do painel: marca `dgt_excluido = true` na entrada do
+  projeto (`_root/projetos/<id>`) e em todas as linhas dele (`dgt_balde = <id>`). Nada é
+  apagado; quem está com o painel aberto vê a mudança em até 30 s.
+- Pede para digitar o nome do projeto antes de excluir. Nome inexistente ou repetido: para
+  e lista os parecidos (use `-ProjetoId`).
+- Grava `excluir-projeto-<id>-<data>.txt` com os IDs das linhas (sem dados). Para desfazer:
+  `-Restaurar <arquivo> -Executar`.
+- Não mexe em e-mails já enviados, no histórico de atividades nem em referências ao projeto
+  em outras configurações.
+
 ## 13. Implantação dos pontos e importação da vistoria
 
 **Botão sempre visível.** Na G3, os botões **Implantação dos pontos** e **Número de

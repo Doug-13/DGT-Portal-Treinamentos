@@ -44,3 +44,5 @@ scripts/dataverse/Dataverse_Tabelas*.csv
 
 
 .env
+# Registros de restauração gerados por scripts/dataverse/excluir-projeto-implantacao.ps1
+scripts/dataverse/excluir-projeto-*.txt
