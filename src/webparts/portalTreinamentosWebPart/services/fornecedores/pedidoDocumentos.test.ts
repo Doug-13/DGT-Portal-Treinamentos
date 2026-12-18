@@ -12,6 +12,7 @@ import {
   corpoPedidoDocumentos,
   destinatarioPedido,
   emailValido,
+  sugestoesEmailPedidos,
   validarPedidoDocumentos
 } from './pedidoDocumentos';
 
@@ -90,6 +91,21 @@ describe('Pedido de documentos (regras)', () => {
     expect(validarPedidoDocumentos(fornecedor({ emailPedidos: 'f' }), ['X']).ok).toBe(false);
     expect(validarPedidoDocumentos(fornecedor(), []).ok).toBe(false);
     expect(validarPedidoDocumentos(fornecedor(), ['X']).ok).toBe(true);
+  });
+
+  it('alterar e-mail: sugere e-mails válidos dos contatos, financeiro primeiro, sem repetir nem o atual', () => {
+    const f = fornecedor({
+      emailPedidos: 'www.exemplo.com.br',
+      contatoComercial: contato('Comercial@Exemplo.com.br'),
+      contatoFiscal: contato('site.exemplo.com.br'),
+      contatoFinanceiro: contato('financeiro@exemplo.com.br'),
+      contatoIntegridade: contato('comercial@exemplo.com.br')
+    });
+    expect(sugestoesEmailPedidos(f)).toEqual([
+      { papel: 'Financeiro / faturamento', email: 'financeiro@exemplo.com.br' },
+      { papel: 'Comercial', email: 'Comercial@Exemplo.com.br' }
+    ]);
+    expect(sugestoesEmailPedidos(fornecedor({ emailPedidos: 'COMERCIAL@exemplo.com.br' }))).toEqual([]);
   });
 });
 

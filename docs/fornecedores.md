@@ -943,6 +943,28 @@ documentação da API v3 não o mostra. Se o Clicksign responder 415 nessa etapa
 por `application/vnd.api+json` (constante `ContentTypeAtomico` em
 `FichaClicksignEnvio.cs`).
 
+## 9d. Alterar o e-mail para pedidos / NF (ex.: fornecedor informou o site)
+
+Quando o fornecedor responde a ficha com um site (ou um texto qualquer) no campo
+"E-mail para pedidos / NF", a solicitação de documentos não sai e a ficha mostra:
+- o selo **"! não é um e-mail válido"** ao lado do e-mail (item 1);
+- um aviso no topo da aba Ficha (administrador do módulo).
+
+**No portal (administrador do módulo):** aba **Ficha › item 1 › E-mail para pedidos / NF**.
+Ao lado do e-mail ficam três botões:
+- **Alterar e-mail** — diálogo só com o e-mail: novo e-mail (validado), atalhos com os
+  e-mails válidos dos contatos da ficha (financeiro, fiscal, comercial, integridade) e
+  motivo (vai para o histórico com o antes e o depois, como em "Editar dados da ficha").
+  Depois de salvar, o diálogo oferece na hora **Enviar solicitação de documentos** e
+  **Enviar documento para assinatura**.
+- **Enviar solicitação de documentos** — o mesmo diálogo do botão "Solicitar documentos"
+  (seção 10). Fica desativado enquanto o e-mail for inválido.
+- **Enviar documento para assinatura** — o mesmo diálogo da seção 9c. Aberto logo depois
+  de alterar o e-mail, o motivo já vem como "E-mail para pedidos / NF corrigido".
+
+Fornecedor Suspenso ou inativo: os dois envios ficam desativados; alterar o e-mail
+continua liberado.
+
 ## 10. E-mails do módulo — fila padrão do portal
 
 O módulo **não envia e-mail**. Ele usa a **fila padrão do portal**, a mesma das
@@ -1000,7 +1022,7 @@ quando a ficha chega). Para pedir de novo, o administrador do módulo usa o bot�
 marcados) e o portal grava o e-mail na fila (`fornecedorPedidoDocumentos`, remetente
 `fornecedores`), com o protocolo no assunto e linha no histórico (sem o endereço).
 **Para: sempre o "E-mail para pedidos / NF" da ficha** (nunca os contatos principais;
-vazio ou inválido → corrigir em "Editar dados da ficha"). **De: sempre
+vazio ou inválido → corrigir em "Alterar e-mail", seção 9d). **De: sempre
 fornecedores@** — sem a coluna `dgt_remetente`, o portal não grava o pedido.
 Desligue o fluxo D2 no Power Automate para o fornecedor não receber dois pedidos.
 

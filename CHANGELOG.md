@@ -8,6 +8,7 @@ começando por "- Novo:", "- Melhoria:" ou "- Correção:". No próximo
 
 ## [Não publicado]
 
+- Melhoria: Fornecedores › Ficha — ao lado do "E-mail para pedidos / NF" (item 1), o administrador do módulo tem "Alterar e-mail", "Enviar solicitação de documentos" e "Enviar documento para assinatura". Para quando o fornecedor informa o site no lugar do e-mail: a ficha mostra "! não é um e-mail válido", o diálogo sugere os e-mails dos contatos da ficha, grava o antes e o depois no histórico e, ao salvar, oferece os dois envios na hora. Ver docs/fornecedores.md, seção 9d.
 - Melhoria: Colunas da tabela mostram a chave de cada coluna (usada em scripts e integrações). Em tabelas já usadas nas etapas, a chave de uma coluna nova não muda ao renomear (ex.: "coluna2").
 - Melhoria: Testar script avisa quando o script devolve campos que não estão marcados em "Campos que o script pode preencher" (esses não são gravados).
 - Melhoria: a tarefa Script pode preencher campos do tipo Tabela (devolva a lista de linhas em valores). Exemplo: docs/exemplos/script-atualizar-saldo-itens.js desconta a Quantidade Aderida da Quantidade Atual de cada item da ata.
