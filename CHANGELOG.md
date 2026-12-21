@@ -8,6 +8,7 @@ começando por "- Novo:", "- Melhoria:" ou "- Correção:". No próximo
 
 ## [Não publicado]
 
+- Correção: no editor do Script, um campo marcado em "Campos que o script pode preencher" que deixou de existir (ex.: a chave mudou ao renomear o campo) aparece em vermelho para desmarcar — antes o aviso "não existe nos metadados" não tinha como ser resolvido.
 - Correção: a importação do pacote JSON aceita campos do tipo "titulo" (seção do formulário) — o pacote exportado pelo portal era recusado com 'tipo "titulo" inválido'. Exemplo: docs/exemplos/pacote-auditoria-checklist.json (auditoria com tarefa Script que preenche o checklist com as 18 perguntas padrão).
 - Melhoria: Colunas da tabela mostram a chave de cada coluna (usada em scripts e integrações). Em tabelas já usadas nas etapas, a chave de uma coluna nova não muda ao renomear (ex.: "coluna2").
 - Melhoria: Testar script avisa quando o script devolve campos que não estão marcados em "Campos que o script pode preencher" (esses não são gravados).
