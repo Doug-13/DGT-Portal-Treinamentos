@@ -8,12 +8,27 @@ começando por "- Novo:", "- Melhoria:" ou "- Correção:". No próximo
 
 ## [Não publicado]
 
+## [1.4.45] - 2026-12-22
+
+- Melhoria: ajustes e correções internas.
+
+## [1.4.44] - 2026-12-22
+
+<<<<<<< HEAD
+
 ## [1.4.43] - 2026-12-22
 
 - Melhoria: ajustes e correções internas.
 
 ## [1.4.42] - 2026-12-17
 
+=======
+- Melhoria: colunas da tabela por etapa (Metadados da atividade › Colunas nesta etapa) passam a ter Obrigatória, Editável, Somente leitura e Não exibir — a obrigatoriedade vale só para a etapa (ex.: Resultado obrigatório na auditoria e opcional na revisão). Quando o campo inteiro está como Somente leitura, a tela explica que é preciso deixá-lo Opcional ou Obrigatório para ter colunas editáveis. No pacote JSON: modoColunas aceita "obrigatoria" e "opcional".
+- Novo: cards configuráveis no catálogo (Personalizar telas › Apresentação › Cards): cada card tem nome, cálculo (valor de campo, soma de coluna, soma de coluna × coluna, quantidade de linhas ou conta entre dois cards), formato (R$, número, %, data, texto), "comparar com" (barra e "de X") e "No card da lista". Nas somas, "Se vazia, usar" troca a coluna na linha vazia (ex.: Quantidade Atual → Quantidade). No pacote JSON: telas.catalogo.cards.
+- Melhoria: o registro do catálogo não mostra mais a tabela de itens no alto (os itens continuam na tabela do formulário); ficam só os cards e os alertas.
+- Correção: no editor do Script, um campo marcado em "Campos que o script pode preencher" que deixou de existir (ex.: a chave mudou ao renomear o campo) aparece em vermelho para desmarcar — antes o aviso "não existe nos metadados" não tinha como ser resolvido.
+- Correção: a importação do pacote JSON aceita campos do tipo "titulo" (seção do formulário) — o pacote exportado pelo portal era recusado com 'tipo "titulo" inválido'. Exemplo: docs/exemplos/pacote-auditoria-checklist.json (auditoria com tarefa Script que preenche o checklist com as 18 perguntas padrão).
+>>>>>>> origin/integracao/20261222
 - Melhoria: Colunas da tabela mostram a chave de cada coluna (usada em scripts e integrações). Em tabelas já usadas nas etapas, a chave de uma coluna nova não muda ao renomear (ex.: "coluna2").
 - Melhoria: Testar script avisa quando o script devolve campos que não estão marcados em "Campos que o script pode preencher" (esses não são gravados).
 - Melhoria: a tarefa Script pode preencher campos do tipo Tabela (devolva a lista de linhas em valores). Exemplo: docs/exemplos/script-atualizar-saldo-itens.js desconta a Quantidade Aderida da Quantidade Atual de cada item da ata.

@@ -52,6 +52,12 @@ const referencias: IReferenciasPacote = {
 
 describe('Pacote de processo (JSON)', () => {
 
+  it('aceita campo "titulo" (seção) e tarefa Script que preenche a tabela do checklist', () => {
+    const resultado = interpretarPacote(exemplo('pacote-auditoria-checklist.json'), { ...referencias, areas: referencias.areas.concat({ id: 'a-pro', sigla: 'PRO', nome: 'Processos' }) });
+    expect(resultado.erros).toEqual([]);
+    expect(resultado.errosPublicacao).toEqual([]);
+  });
+
   it('Plano de ação: importa sem erros e pronto para publicar', () => {
     const resultado = interpretarPacote(exemplo('pacote-plano-de-acao.json'), referencias);
     expect(resultado.erros).toEqual([]);

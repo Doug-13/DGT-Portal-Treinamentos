@@ -8,6 +8,7 @@ import {
 import {
   AcaoSistemaFluxo,
   AnexoArquivoEtapa,
+  IColunaTabela,
   IFluxoAcao,
   IFluxoCampo,
   IFluxoMetadado,
@@ -944,14 +945,32 @@ const PainelPropriedadesFluxo: React.FC<IPainelPropriedadesFluxoProps> = ({
     }
     const modos = campo.modoColunas || {};
     const campoSoLeitura = !!campo.somenteLeitura;
-    const ocultas = colunas.filter(coluna => modos[coluna.chave] === 'oculta').length;
-    const leitura = colunas.filter(coluna => modos[coluna.chave] === 'leitura').length;
+    // Modo efetivo de cada coluna nesta etapa.
+    const efetivo = (coluna: IColunaTabela): 'editavel' | 'obrigatoria' | 'leitura' | 'oculta' => {
+      const modo = modos[coluna.chave];
+      if (modo === 'oculta') { return 'oculta'; }
+      if (modo === 'leitura' || campoSoLeitura) { return 'leitura'; }
+      if (modo === 'obrigatoria') { return 'obrigatoria'; }
+      if (modo === 'opcional') { return 'editavel'; }
+      return coluna.obrigatoria ? 'obrigatoria' : 'editavel';
+    };
+    const contar = (tipo: string): number => colunas.filter(coluna => efetivo(coluna) === tipo).length;
+    const ocultas = contar('oculta');
+    const leitura = contar('leitura');
+    const obrigatorias = contar('obrigatoria');
     const aberto = colunasAbertas === metadado.chave;
     const obrigatoriasFora =
-      colunas.filter(coluna => coluna.obrigatoria && !!modos[coluna.chave]).map(coluna => coluna.rotulo);
+      colunas.filter(coluna => coluna.obrigatoria && (efetivo(coluna) === 'leitura' || efetivo(coluna) === 'oculta')).map(coluna => coluna.rotulo);
     const resumo =
       `${colunas.length - ocultas} de ${colunas.length} visíveis` +
+      (!campoSoLeitura && obrigatorias > 0 ? ` · ${obrigatorias} obrigatória(s)` : '') +
       (leitura > 0 && !campoSoLeitura ? ` · ${leitura} só leitura` : '');
+    // Escolha na tela → modo gravado (vazio = como nos metadados).
+    const gravar = (coluna: IColunaTabela, escolha: string): '' | ModoColunaEtapa => {
+      if (escolha === 'oculta' || escolha === 'leitura') { return escolha; }
+      if (escolha === 'obrigatoria') { return coluna.obrigatoria ? '' : 'obrigatoria'; }
+      return coluna.obrigatoria ? 'opcional' : '';
+    };
 
     return (
       <div style={{ background: '#F7F9FB', border: '1px solid #E5E7EB', borderRadius: '6px', padding: '6px 8px', fontSize: '12px' }}>
@@ -972,24 +991,42 @@ const PainelPropriedadesFluxo: React.FC<IPainelPropriedadesFluxoProps> = ({
 
         {aberto && (
           <div style={{ marginTop: '6px', display: 'flex', flexDirection: 'column', gap: '4px' }}>
+            {campoSoLeitura && (
+              <div style={{ color: '#0F3D6E', background: '#EAF3FB', borderRadius: '4px', padding: '4px 6px' }}>
+                O campo está como <strong>Somente leitura</strong> nesta etapa, então a tabela inteira é só leitura e aqui só dá para exibir ou ocultar colunas.
+                Para ter colunas <strong>editáveis</strong> ou <strong>obrigatórias</strong>, mude o campo acima para <strong>Opcional</strong> ou <strong>Obrigatório</strong>.
+              </div>
+            )}
             {colunas.map(coluna => {
-              const modo = modos[coluna.chave] || '';
+              const modo = efetivo(coluna);
               return (
                 <div key={coluna.chave} style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) 150px', gap: '8px', alignItems: 'center' }}>
                   <span style={{ opacity: modo === 'oculta' ? 0.55 : 1 }}>
                     {coluna.rotulo}
-                    {coluna.obrigatoria && <span style={{ color: '#B42318' }} title="Coluna obrigatória"> *</span>}
+                    {modo === 'obrigatoria' && <span style={{ color: '#B42318' }} title="Obrigatória nesta etapa"> *</span>}
                   </span>
                   <select
                     aria-label={`Coluna ${coluna.rotulo} nesta etapa`}
-                    value={campoSoLeitura && modo === 'leitura' ? '' : modo}
+                    value={campoSoLeitura ? (modo === 'oculta' ? 'oculta' : 'leitura') : modo}
                     disabled={!editavel}
-                    onChange={evento => alterarModoColuna(metadado.chave, coluna.chave, evento.target.value as '' | ModoColunaEtapa)}
+                    onChange={evento => alterarModoColuna(metadado.chave, coluna.chave, campoSoLeitura
+                      ? (evento.target.value === 'oculta' ? 'oculta' : (modos[coluna.chave] === 'oculta' ? '' : (modos[coluna.chave] || '')))
+                      : gravar(coluna, evento.target.value))}
                     style={{ ...estiloEntradaPainel, minHeight: '28px', fontSize: '12px' }}
                   >
-                    <option value="">{campoSoLeitura ? 'Exibir' : 'Editável'}</option>
-                    {!campoSoLeitura && <option value="leitura">Somente leitura</option>}
-                    <option value="oculta">Não exibir</option>
+                    {campoSoLeitura ? (
+                      <>
+                        <option value="leitura">Exibir (só leitura)</option>
+                        <option value="oculta">Não exibir</option>
+                      </>
+                    ) : (
+                      <>
+                        <option value="obrigatoria">Obrigatória</option>
+                        <option value="editavel">Editável</option>
+                        <option value="leitura">Somente leitura</option>
+                        <option value="oculta">Não exibir</option>
+                      </>
+                    )}
                   </select>
                 </div>
               );

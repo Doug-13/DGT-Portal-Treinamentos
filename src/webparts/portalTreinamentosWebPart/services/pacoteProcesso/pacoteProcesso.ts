@@ -284,7 +284,7 @@ export interface IResultadoInterpretacao {
 // Listas aceitas
 // ------------------------------------------------------------
 
-const TIPOS_CAMPO: TipoCampoFluxo[] = ['avaliacao', 'componente', 'simNao', 'texto', 'textoLongo', 'numero', 'data', 'lista', 'tabela', 'usuario', 'documento', 'documentos', 'area', 'arquivo'];
+const TIPOS_CAMPO: TipoCampoFluxo[] = ['avaliacao', 'componente', 'titulo', 'simNao', 'texto', 'textoLongo', 'numero', 'data', 'lista', 'tabela', 'usuario', 'documento', 'documentos', 'area', 'arquivo'];
 const TIPOS_COLUNA: TipoColunaTabela[] = ['texto', 'textoLongo', 'numero', 'data', 'simNao', 'lista', 'usuario', 'documento', 'documentos', 'area', 'calculado'];
 const TIPOS_ELEMENTO: TipoElementoFluxo[] = ['inicio', 'fim', 'tarefaHumana', 'tarefaSistema', 'gateway', 'eventoRevisao', 'eventoNotificacao', 'subprocesso'];
 const TIPOS_RESPONSAVEL = ['autorRevisao', 'gestorArea', 'area', 'cargoArea', 'nivelHierarquico', 'usuario', 'campoUsuario'];
@@ -727,14 +727,14 @@ export const interpretarPacote = (
         const colunasCampo = campo.colunas || meta.colunas || [];
         if (campo.modoColunas !== undefined) {
           if (tipoCampo !== 'tabela' || !campo.modoColunas || typeof campo.modoColunas !== 'object' || Array.isArray(campo.modoColunas)) {
-            erros.push(`${onde} (${idOriginal}).campos[${c}].modoColunas: só para campo tabela, no formato { "chaveDaColuna": "oculta" | "leitura" }.`);
+            erros.push(`${onde} (${idOriginal}).campos[${c}].modoColunas: só para campo tabela, no formato { "chaveDaColuna": "oculta" | "leitura" | "obrigatoria" | "opcional" }.`);
           } else {
             Object.keys(campo.modoColunas).forEach(chaveColuna => {
               const modoColuna = (campo.modoColunas as Record<string, string>)[chaveColuna];
               if (!colunasCampo.some(coluna => coluna.chave === chaveColuna)) {
                 erros.push(`${onde} (${idOriginal}).campos[${c}].modoColunas: a coluna "${chaveColuna}" não existe na tabela "${chave}".`);
-              } else if (modoColuna !== 'oculta' && modoColuna !== 'leitura') {
-                erros.push(`${onde} (${idOriginal}).campos[${c}].modoColunas.${chaveColuna}: use "oculta" ou "leitura" (coluna editável: omita).`);
+              } else if (['oculta', 'leitura', 'obrigatoria', 'opcional'].indexOf(modoColuna) < 0) {
+                erros.push(`${onde} (${idOriginal}).campos[${c}].modoColunas.${chaveColuna}: use "oculta", "leitura", "obrigatoria" ou "opcional" (como nos metadados: omita).`);
               }
             });
           }

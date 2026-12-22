@@ -227,8 +227,9 @@ Todo fluxo tem **um** `inicio` e ao menos um `fim`.
   Opcionais: `obrigatorio`, `somenteLeitura`, `ajuda`, `mostrarQuando`, `obrigatorioQuando`
   (`{ campo, valor }`) e `validarNosResultados` (ex.: `["aprovado"]`: só exige ao aprovar).
 - **`modoColunas`** (campo `tabela`): como cada coluna aparece **nesta etapa** — `"oculta"` (não aparece;
-  o valor é mantido) ou `"leitura"` (aparece sem poder alterar). Coluna omitida = editável. Colunas ocultas ou
-  só de leitura não são exigidas na etapa. Ex.: o auditor preenche Resultado e Evidência; a coordenação vê tudo
+  o valor é mantido), `"leitura"` (aparece sem poder alterar), `"obrigatoria"` (exigida nesta etapa, mesmo
+  que não seja obrigatória nos metadados) ou `"opcional"` (editável sem exigir, mesmo que seja obrigatória nos
+  metadados). Coluna omitida = como nos metadados. Colunas ocultas ou só de leitura não são exigidas na etapa. Ex.: o auditor preenche Resultado e Evidência; a coordenação vê tudo
   e só preenche o Grau:
   `{ "chave": "checklist", "modoColunas": { "grau": "oculta", "natureza": "oculta" } }` na etapa do auditor e
   `{ "chave": "checklist", "modoColunas": { "numero": "leitura", "item": "leitura", "resultado": "leitura" } }` na da coordenação.
@@ -407,6 +408,34 @@ adesões); `saldo = quantidade − consumo do item` (pelo nome do item).
   não está na tabela de itens.
 - Exemplo completo (cadastro → vigente ⇄ adesão/revisão → encerrada):
   `docs/exemplos/catalogo-atas.pacote.json`.
+
+
+#### Cards do catálogo (`telas.catalogo.cards`)
+
+```json
+"cards": [
+  { "id": "total", "rotulo": "Valor total", "calculo": "somaProduto", "campo": "itens",
+    "colunaA": "quantidade", "colunaB": "valorUnitario", "formato": "moeda" },
+  { "id": "saldo", "rotulo": "Saldo", "calculo": "somaProduto", "campo": "itens",
+    "colunaA": "quantidadeAtual", "colunaASeVazia": "quantidade", "colunaB": "valorUnitario",
+    "formato": "moeda", "compararCom": "total", "lista": true },
+  { "id": "usado", "rotulo": "Usado", "calculo": "cards", "cardA": "total", "operacao": "-", "cardB": "saldo", "formato": "moeda" },
+  { "id": "pct", "rotulo": "% disponível", "calculo": "cards", "cardA": "saldo", "operacao": "/", "cardB": "total", "formato": "percentual" },
+  { "id": "fim", "rotulo": "Fim da vigência", "calculo": "campo", "campo": "vigenciaFim", "formato": "data" }
+]
+```
+
+| `calculo` | Usa | Resultado |
+|---|---|---|
+| `campo` | `campo` | valor do campo |
+| `somaColuna` | `campo` (tabela), `colunaA` [, `colunaASeVazia`] | Σ coluna A |
+| `somaProduto` | `campo` (tabela), `colunaA`, `colunaB` [, `colunaASeVazia`] | Σ (A × B) por linha |
+| `contagem` | `campo` (tabela) | nº de linhas preenchidas |
+| `cards` | `cardA`, `operacao` (`-` `+` `*` `/`), `cardB` | conta entre cards (`/` em `percentual` = ×100) |
+
+`formato`: `moeda`, `numero`, `percentual`, `data`, `texto` (`casas` opcional).
+`compararCom`: id de outro card (barra e "de X"). `lista: true`: aparece no card da visão geral.
+Colunas calculadas entram nas somas. Sem `cards`, o catálogo mostra os totais padrão.
 
 ## Ordem de importação com subprocesso
 

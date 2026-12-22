@@ -309,6 +309,19 @@ const EditorScript: React.FC<IEditorScriptProps> = ({ config, editavel, nomeTare
           </label>
         ))}
         {metadados.length === 0 && <span style={{ color: COR_TEXTO2 }}>Crie os campos em Metadados.</span>}
+        {/* Campo marcado que não existe mais (ex.: chave mudou ao renomear): dá para desmarcar. */}
+        {atual.camposSaida.filter(chave => !metadados.some(item => item.chave === chave)).map(chave => (
+          <label key={`orfao-${chave}`} style={{ display: 'flex', gap: '6px', alignItems: 'center', color: '#B42318' }}>
+            <input
+              type="checkbox"
+              checked={true}
+              disabled={!editavel}
+              aria-label={`Desmarcar ${chave}, que não existe mais`}
+              onChange={() => alterar({ camposSaida: atual.camposSaida.filter(item => item !== chave) })}
+            />
+            {chave} <span style={{ fontSize: '11.5px' }}>(não existe mais — desmarque)</span>
+          </label>
+        ))}
       </div>
       <div style={{ fontSize: '11.5px', color: COR_TEXTO2, marginTop: '2px' }}>Nenhum marcado = script só de verificação (bloqueia com {'{ erro }'} ou deixa seguir).</div>
 

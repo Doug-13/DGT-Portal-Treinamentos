@@ -296,7 +296,10 @@ export interface ICalculoColuna {
 
 // Coluna de um metadado do tipo tabela.
 // Coluna de tabela numa etapa (ver IFluxoCampo.modoColunas).
-export type ModoColunaEtapa = 'oculta' | 'leitura';
+// oculta = não exibir · leitura = somente leitura · obrigatoria =
+// exigida nesta etapa · opcional = editável sem exigir (coluna que é
+// obrigatória nos metadados). Sem modo = como nos metadados.
+export type ModoColunaEtapa = 'oculta' | 'leitura' | 'obrigatoria' | 'opcional';
 
 export interface IColunaTabela {
   chave: string;
