@@ -227,8 +227,9 @@ Todo fluxo tem **um** `inicio` e ao menos um `fim`.
   Opcionais: `obrigatorio`, `somenteLeitura`, `ajuda`, `mostrarQuando`, `obrigatorioQuando`
   (`{ campo, valor }`) e `validarNosResultados` (ex.: `["aprovado"]`: só exige ao aprovar).
 - **`modoColunas`** (campo `tabela`): como cada coluna aparece **nesta etapa** — `"oculta"` (não aparece;
-  o valor é mantido) ou `"leitura"` (aparece sem poder alterar). Coluna omitida = editável. Colunas ocultas ou
-  só de leitura não são exigidas na etapa. Ex.: o auditor preenche Resultado e Evidência; a coordenação vê tudo
+  o valor é mantido), `"leitura"` (aparece sem poder alterar), `"obrigatoria"` (exigida nesta etapa, mesmo
+  que não seja obrigatória nos metadados) ou `"opcional"` (editável sem exigir, mesmo que seja obrigatória nos
+  metadados). Coluna omitida = como nos metadados. Colunas ocultas ou só de leitura não são exigidas na etapa. Ex.: o auditor preenche Resultado e Evidência; a coordenação vê tudo
   e só preenche o Grau:
   `{ "chave": "checklist", "modoColunas": { "grau": "oculta", "natureza": "oculta" } }` na etapa do auditor e
   `{ "chave": "checklist", "modoColunas": { "numero": "leitura", "item": "leitura", "resultado": "leitura" } }` na da coordenação.

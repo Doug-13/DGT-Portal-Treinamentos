@@ -727,14 +727,14 @@ export const interpretarPacote = (
         const colunasCampo = campo.colunas || meta.colunas || [];
         if (campo.modoColunas !== undefined) {
           if (tipoCampo !== 'tabela' || !campo.modoColunas || typeof campo.modoColunas !== 'object' || Array.isArray(campo.modoColunas)) {
-            erros.push(`${onde} (${idOriginal}).campos[${c}].modoColunas: só para campo tabela, no formato { "chaveDaColuna": "oculta" | "leitura" }.`);
+            erros.push(`${onde} (${idOriginal}).campos[${c}].modoColunas: só para campo tabela, no formato { "chaveDaColuna": "oculta" | "leitura" | "obrigatoria" | "opcional" }.`);
           } else {
             Object.keys(campo.modoColunas).forEach(chaveColuna => {
               const modoColuna = (campo.modoColunas as Record<string, string>)[chaveColuna];
               if (!colunasCampo.some(coluna => coluna.chave === chaveColuna)) {
                 erros.push(`${onde} (${idOriginal}).campos[${c}].modoColunas: a coluna "${chaveColuna}" não existe na tabela "${chave}".`);
-              } else if (modoColuna !== 'oculta' && modoColuna !== 'leitura') {
-                erros.push(`${onde} (${idOriginal}).campos[${c}].modoColunas.${chaveColuna}: use "oculta" ou "leitura" (coluna editável: omita).`);
+              } else if (['oculta', 'leitura', 'obrigatoria', 'opcional'].indexOf(modoColuna) < 0) {
+                erros.push(`${onde} (${idOriginal}).campos[${c}].modoColunas.${chaveColuna}: use "oculta", "leitura", "obrigatoria" ou "opcional" (como nos metadados: omita).`);
               }
             });
           }

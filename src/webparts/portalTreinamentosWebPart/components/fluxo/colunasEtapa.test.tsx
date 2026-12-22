@@ -49,19 +49,24 @@ describe('Colunas da tabela por etapa', () => {
     expect(colunasVisiveis(COLUNAS).length).toBe(3);
     expect(limparModoColunas(COLUNAS, { grau: 'oculta', inexistente: 'oculta', item: 'qualquer' })).toEqual({ grau: 'oculta' });
     expect(limparModoColunas(COLUNAS, {})).toBeUndefined();
+    // "obrigatoria"/"opcional": só grava quando muda o padrão da coluna.
+    expect(limparModoColunas(COLUNAS, { grau: 'obrigatoria', resultado: 'opcional' })).toEqual({ resultado: 'opcional' });
+    const opcionais = COLUNAS.map(coluna => ({ ...coluna, obrigatoria: false }));
+    expect(colunasEditaveis(opcionais, { grau: 'obrigatoria' }).filter(item => item.obrigatoria).map(item => item.chave)).toEqual(['grau']);
+    expect(colunasVisiveis(COLUNAS, { resultado: 'opcional' }).filter(item => item.obrigatoria).map(item => item.chave)).toEqual(['item', 'grau']);
   });
 
   it('motor: coluna obrigatória oculta ou só leitura não é exigida na etapa', () => {
     const pos = { x: 0, y: 0, largura: 10, altura: 10 };
     const acoes = [{ chave: 'concluir', rotulo: 'Concluir', resultado: 'concluido', principal: true, exigeComentario: false }];
     const resp = [{ tipo: 'autorRevisao' as const, descricao: 'Autor', papelTeste: 'autor' }];
-    const definicao = (modoColunas?: Record<string, 'oculta' | 'leitura'>): IFluxoDefinicao => ({
+    const definicao = (modoColunas?: Record<string, 'oculta' | 'leitura' | 'obrigatoria' | 'opcional'>, colunas: IColunaTabela[] = COLUNAS): IFluxoDefinicao => ({
       id: 'f', nome: 'Auditoria', versao: 1, status: 'publicado', processoId: 'p', tiposDocumento: [], larguraDiagrama: 10, alturaDiagrama: 10,
       metadados: [{ chave: 'checklist', rotulo: 'Checklist', tipo: 'tabela', colunas: COLUNAS }],
       elementos: [
         { id: 'inicio', tipo: 'inicio', nome: 'Início', responsaveis: [], acoes: [], campos: [], posicao: pos },
         { id: 'preencher', tipo: 'tarefaHumana', nome: 'Preencher', responsaveis: resp, acoes, posicao: pos,
-          campos: [{ chave: 'checklist', rotulo: 'Checklist', tipo: 'tabela', obrigatorio: true, colunas: COLUNAS, modoColunas }] },
+          campos: [{ chave: 'checklist', rotulo: 'Checklist', tipo: 'tabela', obrigatorio: true, colunas, modoColunas }] },
         { id: 'fim', tipo: 'fim', nome: 'Fim', responsaveis: [], acoes: [], campos: [], posicao: pos }
       ],
       transicoes: [
@@ -79,6 +84,12 @@ describe('Colunas da tabela por etapa', () => {
     expect(tentar(definicao()).join(' ')).toContain('preencha "Grau da NC"');
     expect(tentar(definicao({ grau: 'oculta' }))).toEqual([]);
     expect(tentar(definicao({ grau: 'leitura' }))).toEqual([]);
+    // Obrigatoriedade da etapa: "opcional" dispensa; "obrigatoria" exige
+    // coluna que não é obrigatória nos metadados.
+    expect(tentar(definicao({ grau: 'opcional' }))).toEqual([]);
+    const semObrigatorias = COLUNAS.map(coluna => ({ ...coluna, obrigatoria: false }));
+    expect(tentar(definicao(undefined, semObrigatorias))).toEqual([]);
+    expect(tentar(definicao({ grau: 'obrigatoria' }, semObrigatorias)).join(' ')).toContain('preencha "Grau da NC"');
   });
 
   describe('tela', () => {
@@ -160,6 +171,7 @@ describe('Colunas da tabela por etapa', () => {
     expect(etapa && etapa.campos[0].modoColunas).toEqual({ grau: 'oculta', item: 'leitura' });
 
     expect(interpretarPacote(pacote({ naoExiste: 'oculta' }), refs).erros.join(' ')).toContain('a coluna "naoExiste" não existe');
-    expect(interpretarPacote(pacote({ grau: 'editavel' }), refs).erros.join(' ')).toContain('use "oculta" ou "leitura"');
+    expect(interpretarPacote(pacote({ grau: 'editavel' }), refs).erros.join(' ')).toContain('use "oculta", "leitura", "obrigatoria" ou "opcional"');
+    expect(interpretarPacote(pacote({ grau: 'opcional' }), refs).erros).toEqual([]);
   });
 });

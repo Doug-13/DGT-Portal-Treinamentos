@@ -351,19 +351,36 @@ export const validarCelula = (
 // Colunas por etapa (IFluxoCampo.modoColunas)
 // ------------------------------------------------------------
 
-// Colunas que aparecem na etapa (todas, menos as ocultas).
+// Coluna com a obrigatoriedade DESTA etapa ("obrigatoria"/"opcional").
+const comObrigatoriedadeDaEtapa = (
+  coluna: IColunaTabela,
+  modo: ModoColunaEtapa | undefined
+): IColunaTabela =>
+  modo === 'obrigatoria' ? { ...coluna, obrigatoria: true }
+    : modo === 'opcional' ? { ...coluna, obrigatoria: false }
+      : coluna;
+
+// Colunas que aparecem na etapa (todas, menos as ocultas), já com a
+// obrigatoriedade da etapa.
 export const colunasVisiveis = (
   colunas: IColunaTabela[],
   modoColunas?: Record<string, ModoColunaEtapa>
 ): IColunaTabela[] =>
-  colunas.filter(coluna => !modoColunas || modoColunas[coluna.chave] !== 'oculta');
+  colunas
+    .filter(coluna => !modoColunas || modoColunas[coluna.chave] !== 'oculta')
+    .map(coluna => comObrigatoriedadeDaEtapa(coluna, modoColunas && modoColunas[coluna.chave]));
 
-// Colunas que podem ser alteradas (e validadas) na etapa.
+// Colunas que podem ser alteradas (e validadas) na etapa: sem modo,
+// "obrigatoria" ou "opcional".
 export const colunasEditaveis = (
   colunas: IColunaTabela[],
   modoColunas?: Record<string, ModoColunaEtapa>
 ): IColunaTabela[] =>
-  colunas.filter(coluna => !modoColunas || !modoColunas[coluna.chave]);
+  colunas
+    .filter(coluna => !modoColunas || !modoColunas[coluna.chave] || modoColunas[coluna.chave] === 'obrigatoria' || modoColunas[coluna.chave] === 'opcional')
+    .map(coluna => comObrigatoriedadeDaEtapa(coluna, modoColunas && modoColunas[coluna.chave]));
+
+export const MODOS_COLUNA_ETAPA: ModoColunaEtapa[] = ['oculta', 'leitura', 'obrigatoria', 'opcional'];
 
 // Só os modos válidos de colunas que existem (o resto é descartado).
 export const limparModoColunas = (
@@ -376,9 +393,16 @@ export const limparModoColunas = (
   const limpo: Record<string, ModoColunaEtapa> = {};
   Object.keys(modoColunas).forEach(chave => {
     const modo = modoColunas[chave];
-    if ((modo === 'oculta' || modo === 'leitura') && colunas.some(coluna => coluna.chave === chave)) {
-      limpo[chave] = modo;
+    const coluna = colunas.find(item => item.chave === chave);
+    if (!coluna || MODOS_COLUNA_ETAPA.indexOf(modo as ModoColunaEtapa) < 0) {
+      return;
     }
+    // "obrigatoria" numa coluna já obrigatória (ou "opcional" numa que
+    // não é) é o padrão: não grava.
+    if ((modo === 'obrigatoria' && coluna.obrigatoria) || (modo === 'opcional' && !coluna.obrigatoria)) {
+      return;
+    }
+    limpo[chave] = modo as ModoColunaEtapa;
   });
   return Object.keys(limpo).length > 0 ? limpo : undefined;
 };
