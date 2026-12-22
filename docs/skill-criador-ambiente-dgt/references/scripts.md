@@ -39,6 +39,7 @@ return { valores: { logradouro: r.dados.logradouro, cepEncontrado: 'sim' }, mens
 | Regra | Detalhe |
 |---|---|
 | Campos que pode preencher | só os marcados na configuração; o resto é ignorado. Valores viram texto (Sim/Não: `"sim"`/`"nao"`; data: `"AAAA-MM-DD"`). Nenhum marcado = script só de verificação |
+| Tabelas | o script lê a tabela como texto JSON (`JSON.parse(entrada.valores.itens \|\| '[]')`) e pode **preencher** uma tabela marcada devolvendo a lista de linhas (`{ valores: { itens: [ { item: 'A', quantidade: '3' } ] } }`) — substitui a tabela inteira. Use as **chaves das colunas** (Metadados › Colunas da tabela) |
 | APIs | só **HTTPS** para os **endereços liberados** (e subdomínios), **sem enviar o login**. A API precisa aceitar chamadas do navegador (CORS) — ViaCEP e BrasilAPI aceitam |
 | Dataverse | só **leitura**, só as **fontes liberadas** (tabela + colunas), filtro de igualdade — igual ao componente HTML |
 | Isolamento | `iframe sandbox` sem `allow-same-origin`: sem acesso ao login, cookies ou portal |
@@ -49,6 +50,16 @@ seriam preenchidos, o log e se bloquearia — sem gravar nada.
 
 > Como o componente HTML, o script depende de a política de scripts do SharePoint (CSP) permitir o
 > quadro isolado. Teste o exemplo de CEP com **Testar script** no seu ambiente.
+
+## Receitas comuns
+
+- **Preencher um checklist padrão** ao iniciar (ex.: 18 perguntas de auditoria): script logo depois do
+  Início; se a tabela já tiver linhas, não altera (não apaga respostas). Na etapa seguinte, as colunas da
+  pergunta ficam `"leitura"` e a de resposta `"obrigatoria"` em `modoColunas`.
+- **Saldo por item** (atas, contratos): depois de "Registrar adesão", `Atual = Atual − Aderida` em cada linha,
+  bloqueando saldo negativo com `{ erro }`. A coluna Atual deve ser `numero` (uma `calculado` seria refeita pela tela).
+- O script tem uma saída só: um botão "Voltar sem alterar" na etapa anterior precisa de **outro caminho**
+  (decisão por resultado) que não passe pelo script.
 
 ## No pacote JSON
 

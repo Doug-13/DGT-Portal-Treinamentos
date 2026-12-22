@@ -36,8 +36,14 @@ quando ela estiver satisfeita. Ao fechar a fase, mostre um resumo de 2–5 linha
    - a pessoa escolhida num campo do registro (ex.: "Responsável pela ação").
 3. **Prazo** de cada atividade em dias úteis (0 = sem prazo).
 4. **Instruções** que aparecem para quem executa (uma ou duas frases).
+5. Alguma atividade é feita **em paralelo por várias pessoas, uma para cada linha de uma tabela**
+   (ex.: cada ação do plano 5W2H vai para o seu "Quem")? → **atividade múltipla**: pergunte qual
+   tabela, qual coluna tem a pessoa (precisa ser do tipo pessoa), qual identifica a linha (ex.: A1),
+   o que cada um responde na sua parte e se cada um vê **todas as linhas** ou **só a sua**. Deixe claro
+   que é o mesmo registro (não cria outros) e que a etapa só segue quando todos concluírem.
 
-**Porta:** lista ordenada com responsável e prazo em cada atividade.
+**Porta:** lista ordenada com responsável e prazo em cada atividade (e, nas múltiplas, tabela,
+coluna da pessoa e visão).
 
 ---
 
@@ -64,8 +70,11 @@ Mostre o fluxo em texto (uma linha por atividade) e peça confirmação antes de
 1. Quais **informações** o registro guarda? Liste com o usuário e, para cada uma, confirme o
    **tipo**:
    texto curto · texto longo · número · data · Sim/Não · lista de opções · pessoa (usuário do
-   portal) · área · documento(s) do portal · tabela (linhas) · avaliação por critérios (Go/No-Go).
+   portal) · área · documento(s) do portal · tabela (linhas) · avaliação por critérios (Go/No-Go) ·
+   **seção** (só um título para separar blocos do formulário).
 2. Listas: quais **opções** (exatas)? Tabelas: quais **colunas** (nome, tipo, obrigatória)?
+   Alguma coluna é **calculada** a partir de outras (ex.: Saldo = Quantidade − Consumido; Total =
+   Qtd × Valor; Dias = Fim − Início)? Alguma coluna deve ter **linha de total** no fim?
    Avaliação: critérios, pesos, escala e faixas.
 3. Algum campo **só aparece em certa situação**? ("Justificativa só quando Aprovar = Não").
    Pergunte o campo da condição e o valor — vira **regra de exibição do campo**.
@@ -92,14 +101,18 @@ Pergunte explicitamente:
 1. Em que atividade cada campo é **preenchido** (O ou E)?
 2. Onde ele deve aparecer **só para consulta** (L)?
 3. Em quais atividades ele **não deve aparecer** (—)?
-4. Em tabelas: alguma coluna deve ficar **oculta** ou **só leitura** em alguma atividade?
+4. Em tabelas: em cada atividade, cada **coluna** é **obrigatória**, **editável**, **só leitura** ou
+   **oculta**? (ex.: na execução da auditoria, Pergunta = só leitura, Resultado = obrigatória.)
+   A tabela inteira só fica "L" quando nenhuma coluna é editada naquela atividade.
 
 Confira antes de fechar a fase:
 - todo campo aparece em alguma atividade e é **editável em pelo menos uma**;
 - campo usado em **decisão** é preenchido **antes** da decisão;
 - campo usado como **responsável** é preenchido **antes** da atividade que ele define;
 - campo de **regra de exibição** é preenchido antes (ou na mesma atividade) do campo que ele controla;
-- não há "obrigatório" e "somente leitura" ao mesmo tempo.
+- não há "obrigatório" e "somente leitura" ao mesmo tempo;
+- na atividade **múltipla**, os campos O/E são a resposta de **cada** responsável (a tabela fica L);
+- colunas **calculadas** nunca são O/E (o portal preenche).
 
 **Porta:** matriz confirmada pelo usuário.
 
@@ -113,8 +126,14 @@ Confira antes de fechar a fase:
    criado em, e campos (ex.: valor, urgência).
 3. **Rótulos curtos** da sequência de atividades no topo (ex.: "Gestor", "Diretoria").
 4. Todos veem todos os registros, ou cada um vê os seus e os que aguardam por ele?
+5. **Apresentação**: lista (tabela) ou **catálogo** (um card por registro, com indicadores — bom para
+   atas, contratos, itens com saldo)? No catálogo, quais **cards** (nome, cálculo, formato, comparar
+   com qual, se aparece no card da lista)? Ex.: Valor total = Σ Qtd × Valor; Saldo = Σ Atual × Valor
+   (se vazia, usar Qtd), comparado ao Valor total; % disponível = Saldo ÷ Total; Fim da vigência.
+6. Os registros têm **revisão** (Rev.00A, Rev.00, Rev.01A…)? Em que pontos do fluxo a revisão fecha,
+   abre nova ou sobe sub-revisão? (vira eventos de revisão no fluxo + coluna Revisão na lista)
 
-**Porta:** visões, colunas e rótulos definidos.
+**Porta:** visões, colunas, rótulos, apresentação (e cards) e revisão definidos.
 
 ---
 
@@ -123,7 +142,8 @@ Confira antes de fechar a fase:
 1. **Anexos**: em quais atividades é possível incluir/alterar arquivos? Em alguma é **obrigatório**?
 2. **Notificações** (e-mail/Teams): quem recebe, em qual atividade, ao começar ou ao concluir
    (e só para certos botões, ex.: Reprovar)?
-3. **Script** (consulta a banco/API que preenche campos, ex.: CEP) em algum ponto?
+3. **Script** (consulta a banco/API que preenche campos, ex.: CEP; ou que **preenche/atualiza uma
+   tabela**, ex.: checklist padrão ao iniciar, saldo por item depois de cada adesão) em algum ponto?
 4. **Assinatura digital** (Clicksign) de algum anexo? Quem assina?
 5. **Subprocesso**: o registro gera registros em **outro ambiente já existente** (ex.: uma NC por
    linha do checklist)? Qual ambiente, qual tabela, qual filtro, quem é o responsável de cada

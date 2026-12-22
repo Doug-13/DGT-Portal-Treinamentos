@@ -1,0 +1,364 @@
+{
+  "formato": "dgt-portal/pacote-processo@1",
+  "processo": {
+    "codigo": "QUA-ACAO",
+    "nome": "Plano de ação",
+    "descricao": "Tratamento com plano de ação 5W2H executado em paralelo pelos responsáveis de cada ação.",
+    "area": "QUA"
+  },
+  "metadados": [
+    {
+      "chave": "secaoProblema",
+      "rotulo": "PROBLEMA",
+      "tipo": "titulo",
+      "largura": "inteira"
+    },
+    {
+      "chave": "descricaoProblema",
+      "rotulo": "Descrição do problema",
+      "tipo": "textoLongo"
+    },
+    {
+      "chave": "causaRaiz",
+      "rotulo": "Causa raiz",
+      "tipo": "textoLongo"
+    },
+    {
+      "chave": "planoAcao",
+      "rotulo": "Plano de ação 5W2H",
+      "tipo": "tabela",
+      "largura": "inteira",
+      "colunas": [
+        {
+          "chave": "identificador",
+          "rotulo": "Identificador da ação",
+          "tipo": "texto",
+          "obrigatoria": true
+        },
+        {
+          "chave": "oQue",
+          "rotulo": "O quê",
+          "tipo": "texto",
+          "obrigatoria": true
+        },
+        {
+          "chave": "porQue",
+          "rotulo": "Por quê",
+          "tipo": "texto"
+        },
+        {
+          "chave": "quem",
+          "rotulo": "Quem",
+          "tipo": "usuario",
+          "obrigatoria": true
+        },
+        {
+          "chave": "quando",
+          "rotulo": "Quando",
+          "tipo": "data",
+          "obrigatoria": true
+        },
+        {
+          "chave": "como",
+          "rotulo": "Como",
+          "tipo": "texto"
+        },
+        {
+          "chave": "horas",
+          "rotulo": "Horas previstas",
+          "tipo": "numero",
+          "total": true
+        },
+        {
+          "chave": "custoHora",
+          "rotulo": "Custo/hora (R$)",
+          "tipo": "numero"
+        },
+        {
+          "chave": "quanto",
+          "rotulo": "Quanto (R$)",
+          "tipo": "calculado",
+          "total": true,
+          "calculo": {
+            "a": "horas",
+            "operacao": "*",
+            "b": "custoHora",
+            "casas": 2
+          }
+        }
+      ]
+    },
+    {
+      "chave": "evidencia",
+      "rotulo": "Evidência da implementação",
+      "tipo": "textoLongo"
+    },
+    {
+      "chave": "eficaz",
+      "rotulo": "As ações foram eficazes?",
+      "tipo": "simNao"
+    },
+    {
+      "chave": "justificativaEficacia",
+      "rotulo": "Justificativa",
+      "tipo": "textoLongo",
+      "exibirQuando": {
+        "campo": "eficaz",
+        "valor": "nao"
+      }
+    }
+  ],
+  "fluxo": {
+    "elementos": [
+      {
+        "id": "inicio",
+        "tipo": "inicio",
+        "nome": "Início"
+      },
+      {
+        "id": "registrar",
+        "tipo": "tarefaHumana",
+        "nome": "Registrar problema",
+        "prazoDiasUteis": 2,
+        "responsaveis": [
+          {
+            "tipo": "autorRevisao"
+          }
+        ],
+        "acoes": [
+          {
+            "chave": "enviar",
+            "rotulo": "Enviar",
+            "resultado": "concluido",
+            "principal": true
+          }
+        ],
+        "campos": [
+          {
+            "chave": "secaoProblema"
+          },
+          {
+            "chave": "descricaoProblema",
+            "obrigatorio": true
+          }
+        ]
+      },
+      {
+        "id": "planejar",
+        "tipo": "tarefaHumana",
+        "nome": "Planejar ações",
+        "prazoDiasUteis": 5,
+        "responsaveis": [
+          {
+            "tipo": "gestorArea"
+          }
+        ],
+        "acoes": [
+          {
+            "chave": "aprovarPlano",
+            "rotulo": "Enviar plano",
+            "resultado": "concluido",
+            "principal": true
+          }
+        ],
+        "campos": [
+          {
+            "chave": "secaoProblema"
+          },
+          {
+            "chave": "descricaoProblema",
+            "somenteLeitura": true
+          },
+          {
+            "chave": "causaRaiz",
+            "obrigatorio": true
+          },
+          {
+            "chave": "planoAcao",
+            "obrigatorio": true
+          }
+        ]
+      },
+      {
+        "id": "executar",
+        "tipo": "tarefaHumana",
+        "nome": "Executar plano de ação",
+        "prazoDiasUteis": 20,
+        "responsaveis": [
+          {
+            "tipo": "gestorArea"
+          }
+        ],
+        "multiplo": {
+          "tabela": "planoAcao",
+          "colunaResponsavel": "quem",
+          "colunaIdentificador": "identificador",
+          "colunaDescricao": "oQue",
+          "visao": "todas"
+        },
+        "acoes": [
+          {
+            "chave": "implementada",
+            "rotulo": "Ação implementada",
+            "resultado": "concluido",
+            "principal": true
+          }
+        ],
+        "campos": [
+          {
+            "chave": "descricaoProblema",
+            "somenteLeitura": true
+          },
+          {
+            "chave": "planoAcao",
+            "somenteLeitura": true
+          },
+          {
+            "chave": "evidencia",
+            "obrigatorio": true
+          }
+        ]
+      },
+      {
+        "id": "verificar",
+        "tipo": "tarefaHumana",
+        "nome": "Verificar eficácia",
+        "prazoDiasUteis": 5,
+        "responsaveis": [
+          {
+            "tipo": "autorRevisao"
+          }
+        ],
+        "acoes": [
+          {
+            "chave": "concluirVerificacao",
+            "rotulo": "Concluir verificação",
+            "resultado": "concluido",
+            "principal": true
+          }
+        ],
+        "campos": [
+          {
+            "chave": "planoAcao",
+            "somenteLeitura": true
+          },
+          {
+            "chave": "eficaz",
+            "obrigatorio": true
+          },
+          {
+            "chave": "justificativaEficacia",
+            "obrigatorio": true
+          }
+        ]
+      },
+      {
+        "id": "decisao",
+        "tipo": "gateway",
+        "nome": "Eficaz?"
+      },
+      {
+        "id": "fim",
+        "tipo": "fim",
+        "nome": "Concluído"
+      }
+    ],
+    "transicoes": [
+      {
+        "de": "inicio",
+        "para": "registrar"
+      },
+      {
+        "de": "registrar",
+        "para": "planejar"
+      },
+      {
+        "de": "planejar",
+        "para": "executar"
+      },
+      {
+        "de": "executar",
+        "para": "verificar"
+      },
+      {
+        "de": "verificar",
+        "para": "decisao"
+      },
+      {
+        "de": "decisao",
+        "para": "planejar",
+        "quando": {
+          "campo": "eficaz",
+          "valor": "nao"
+        },
+        "rotulo": "Não eficaz",
+        "excecao": true
+      },
+      {
+        "de": "decisao",
+        "para": "fim",
+        "padrao": true,
+        "rotulo": "Eficaz"
+      }
+    ]
+  },
+  "ambiente": {
+    "nome": "Planos de ação",
+    "chave": "planos-de-acao",
+    "icone": "checkCircle",
+    "prefixoCodigo": "PA",
+    "rotuloRegistro": "Plano de ação",
+    "liberadoParaTodos": true,
+    "telas": {
+      "visoes": [
+        {
+          "nome": "Aguardando você",
+          "filtro": {
+            "tipo": "aguardandoVoce"
+          }
+        },
+        {
+          "nome": "Em execução",
+          "filtro": {
+            "tipo": "etapas",
+            "etapas": [
+              "executar"
+            ]
+          }
+        },
+        {
+          "nome": "Meus planos",
+          "filtro": {
+            "tipo": "meus"
+          }
+        }
+      ],
+      "colunas": [
+        "codigo",
+        "titulo",
+        "etapa",
+        "prazo",
+        "situacao",
+        "solicitante"
+      ],
+      "etapas": [
+        {
+          "id": "registrar",
+          "rotulo": "Registro"
+        },
+        {
+          "id": "planejar",
+          "rotulo": "Plano"
+        },
+        {
+          "id": "executar",
+          "rotulo": "Execução"
+        },
+        {
+          "id": "verificar",
+          "rotulo": "Eficácia"
+        }
+      ]
+    }
+  }
+}
