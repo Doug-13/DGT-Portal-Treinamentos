@@ -1,4 +1,14 @@
 import {
+  CHAVE_INSTANCIA_EXECUCAO,
+  atorAtendeInstancia,
+  chaveRespostasMultiplo,
+  criarTarefasMultiplas,
+  instanciasDoAtor,
+  lerRespostasMultiplo,
+  tarefasMultiplasPendentes
+} from './multiploFluxo';
+
+import {
   MomentoNotificacao,
   normalizarNotificacaoAtividade,
   notificacaoSeAplica
@@ -221,6 +231,17 @@ export const atorPodeExecutar = (
       ) >= 0
   );
 };
+
+// Pode agir na etapa atual? Na atividade múltipla com instâncias
+// pendentes, quem responde é o responsável de cada instância.
+export const atorPodeAgirNaEtapa = (
+  elemento: IFluxoElemento | undefined,
+  instancia: IFluxoInstancia,
+  ator: IFluxoAtor
+): boolean =>
+  !!elemento && elemento.tipo === 'tarefaHumana' && tarefasMultiplasPendentes(instancia, elemento.id).length > 0
+    ? instanciasDoAtor(instancia, ator).length > 0
+    : atorPodeExecutar(elemento, ator);
 
 // ------------------------------------------------------------
 // Validação de campos da etapa
@@ -1007,8 +1028,17 @@ const avancar = (
       const tarefa =
         criarTarefa(destino, agora);
 
+      // Atividade múltipla: uma tarefa por linha da tabela (cada uma para
+      // o seu responsável); as respostas da rodada anterior saem.
+      const multiplas =
+        criarTarefasMultiplas(destino, instancia.valores, tarefa);
+
+      if (destino.multiplo) {
+        delete instancia.valores[chaveRespostasMultiplo(destino.id)];
+      }
+
       instancia.tarefas.push(
-        tarefa
+        ...(multiplas.length > 0 ? multiplas : [tarefa])
       );
 
       // Aba Notificações: "Quando a atividade começar".
@@ -1392,6 +1422,233 @@ export const iniciarInstancia = (
   };
 };
 
+// ------------------------------------------------------------
+// Depois de registrar a ação: notificações, caminhos e travas.
+// (Usado pela ação comum e pela última instância de uma múltipla.)
+// ------------------------------------------------------------
+
+const seguirAposAcao = (
+  definicao: IFluxoDefinicao,
+  instanciaOriginal: IFluxoInstancia,
+  instancia: IFluxoInstancia,
+  elemento: IFluxoElemento,
+  acao: IFluxoAcao,
+  execucao: IExecucaoAcao,
+  agora: string
+): IResultadoExecucao => {
+
+  // Aba Notificações: "Quando a atividade for concluída" (com filtro
+  // opcional pelo resultado da ação).
+  pedirNotificacoes(instancia, elemento, 'aoConcluir', agora, {
+    acaoRotulo: acao.rotulo,
+    resultado: acao.resultado,
+    comentario: (execucao.comentario || '').trim() || undefined,
+    executorNome: execucao.ator.nome
+  });
+
+  const acoesSistema: AcaoSistemaFluxo[] = [];
+
+  const errosAvanco =
+    avancar(
+      definicao,
+      instancia,
+      elemento.id,
+      acao.resultado,
+      agora,
+      acoesSistema
+    );
+
+  if (errosAvanco.length > 0) {
+    return {
+      ok: false,
+      erros: errosAvanco,
+      acoesSistema: []
+    };
+  }
+
+  // Subprocessos pedidos por esta ação: guarda quem concluiu a etapa
+  // (pode ser o autor dos documentos filhos).
+  (instancia.subprocessos || [])
+    .filter(item => item.status === 'pendente' && !item.executorId)
+    .forEach(item => {
+      item.executorId = execucao.ator.id;
+      item.executorNome = execucao.ator.nome;
+    });
+
+  // Trava de segurança: reprovação nunca conclui nem publica.
+  if (ehAcaoDeDevolucao(acao)) {
+
+    const publicaria =
+      acoesSistema.some(item => ACOES_DE_PUBLICACAO.indexOf(item) >= 0);
+
+    // Devolver é VOLTAR: a próxima etapa precisa ser uma das já
+    // percorridas por esta revisão (ex.: Elaboração). Ir para uma
+    // etapa nova (ex.: "Documento Vigente") é caminho trocado.
+    const destino =
+      obterElemento(definicao, instancia.elementoAtualId);
+
+    const avancaria =
+      instancia.status !== 'concluido' &&
+      !!destino &&
+      destino.tipo === 'tarefaHumana' &&
+      instanciaOriginal.percorridos.indexOf(destino.id) < 0;
+
+    if (avancaria && destino) {
+      return {
+        ok: false,
+        erros: [
+          `A ação "${acao.rotulo}" é uma reprovação/devolução, mas o fluxo deste processo a levaria para a etapa ` +
+          `"${destino.nome}", que ainda não foi percorrida por esta revisão (ela deveria voltar para uma etapa anterior). ` +
+          'A ação foi bloqueada e nada foi gravado. Confira os caminhos da decisão no fluxo do processo e publique uma nova versão.'
+        ],
+        acoesSistema: []
+      };
+    }
+
+    if (publicaria || instancia.status === 'concluido') {
+      return {
+        ok: false,
+        erros: [
+          `A ação "${acao.rotulo}" é uma reprovação/devolução, mas o fluxo deste processo a levaria ` +
+          `${publicaria ? 'à publicação' : 'ao fim'} da revisão. A ação foi bloqueada e nada foi gravado. ` +
+          'Corrija os caminhos da decisão no fluxo do processo (o caminho de reprovação deve voltar para uma etapa anterior) ' +
+          'e publique uma nova versão do fluxo.'
+        ],
+        acoesSistema: []
+      };
+    }
+  }
+
+  // Ao VOLTAR para uma etapa já percorrida, as respostas dadas nas
+  // etapas seguintes deixam de valer (serão respondidas de novo).
+  if (instancia.status !== 'concluido') {
+    limparValoresForaDoCaminho(definicao, instancia);
+  }
+
+  return {
+    ok: true,
+    erros: [],
+    instancia,
+    acoesSistema
+  };
+};
+
+// ------------------------------------------------------------
+// ATIVIDADE MÚLTIPLA: concluir UMA instância (ver multiploFluxo.ts)
+// ------------------------------------------------------------
+
+const executarAcaoMultipla = (
+  definicao: IFluxoDefinicao,
+  instanciaOriginal: IFluxoInstancia,
+  elemento: IFluxoElemento,
+  execucao: IExecucaoAcao
+): IResultadoExecucao => {
+
+  const falha = (erro: string): IResultadoExecucao => ({ ok: false, erros: [erro], acoesSistema: [] });
+
+  const pendentes = tarefasMultiplasPendentes(instanciaOriginal, elemento.id);
+  const chave = (execucao.valores[CHAVE_INSTANCIA_EXECUCAO] || '').trim();
+  const doAtor = pendentes.filter(tarefa => !!execucao.comoAdministrador || atorAtendeInstancia(tarefa, execucao.ator));
+  const tarefa = chave
+    ? pendentes.find(item => !!item.instancia && item.instancia.chave === chave)
+    : doAtor.length === 1 ? doAtor[0] : undefined;
+
+  if (!tarefa || !tarefa.instancia) {
+    return falha(
+      chave
+        ? `A instância "${chave}" não está pendente na etapa "${elemento.nome}".`
+        : doAtor.length === 0
+          ? `${execucao.ator.nome} não é responsável por nenhuma instância pendente da etapa "${elemento.nome}".`
+          : 'Escolha qual instância (ação) você está respondendo.'
+    );
+  }
+
+  if (!execucao.comoAdministrador && !atorAtendeInstancia(tarefa, execucao.ator)) {
+    return falha(`${execucao.ator.nome} não é responsável pela instância "${tarefa.instancia.rotulo}" da etapa "${elemento.nome}".`);
+  }
+
+  const acao = elemento.acoes.find(item => item.chave === execucao.acaoChave);
+
+  if (!acao) {
+    return falha('Ação não disponível nesta etapa.');
+  }
+
+  if (ehAcaoDeDevolucao(acao)) {
+    return falha(
+      `Na atividade múltipla, cada responsável conclui a sua instância; a ação "${acao.rotulo}" (devolução) não pode ser usada por instância.`
+    );
+  }
+
+  // Campos da atividade respondidos NESTA instância.
+  const respostas = lerRespostasMultiplo(instanciaOriginal.valores, elemento.id);
+  const valoresInstancia: Record<string, string> = {};
+  elemento.campos.forEach(campo => {
+    const valor = execucao.valores[campo.chave];
+    if (valor !== undefined && !campo.somenteLeitura && (instanciaOriginal.camposSomenteLeitura || []).indexOf(campo.chave) < 0) {
+      valoresInstancia[campo.chave] = valor;
+    }
+  });
+  const respostaAtual = { ...(respostas[tarefa.instancia.chave] || {}), ...valoresInstancia };
+
+  const erros = validarAcao(elemento, acao, execucao.comentario, { ...instanciaOriginal.valores, ...respostaAtual });
+
+  if (erros.length > 0) {
+    return { ok: false, erros: erros.map(erro => `${tarefa.instancia ? tarefa.instancia.chave : ''}: ${erro}`), acoesSistema: [] };
+  }
+
+  const agora = agoraIso();
+  const instancia = copiarInstancia(instanciaOriginal);
+
+  respostas[tarefa.instancia.chave] = respostaAtual;
+  instancia.valores[chaveRespostasMultiplo(elemento.id)] = JSON.stringify(respostas);
+
+  instancia.tarefas.forEach(item => {
+    if (item.id === tarefa.id) {
+      item.status = 'concluida';
+      item.concluidaEm = agora;
+      item.concluidaPorNome = execucao.ator.nome;
+    }
+  });
+
+  const comentario: string[] = [];
+  if ((execucao.comentario || '').trim()) {
+    comentario.push(execucao.comentario.trim());
+  }
+  elemento.campos.forEach(campo => {
+    const valor = valoresInstancia[campo.chave];
+    if (valor && !acao.dispensaCampos) {
+      comentario.push(`${campo.rotulo} ${formatarValorCampo(campo.tipo, valor)}`);
+    }
+  });
+
+  const restantes = pendentes.length - 1;
+
+  instancia.historico.unshift({
+    id: gerarId('hist'),
+    data: agora,
+    elementoId: elemento.id,
+    elementoNome: elemento.nome,
+    acaoChave: acao.chave,
+    acaoRotulo: execucao.comoAdministrador ? `${acao.rotulo} (como administrador)` : acao.rotulo,
+    resultado: acao.resultado,
+    comentario: comentario.length > 0 ? comentario.join(' · ') : undefined,
+    executadoPorId: execucao.ator.id,
+    executadoPorNome: execucao.ator.nome,
+    sistema: false,
+    revisao: instancia.revisao,
+    instanciaRotulo: tarefa.instancia.rotulo,
+    ...(execucao.comoAdministrador ? { comoAdministrador: true } : {})
+  });
+
+  // Ainda há instâncias pendentes: a etapa continua aqui.
+  if (restantes > 0) {
+    return { ok: true, erros: [], instancia, acoesSistema: [] };
+  }
+
+  // Última instância: a etapa segue com o resultado desta ação.
+  return seguirAposAcao(definicao, instanciaOriginal, instancia, elemento, acao, execucao, agora);
+};
+
 export const executarAcao = (
   definicao: IFluxoDefinicao,
   instanciaOriginal: IFluxoInstancia,
@@ -1453,6 +1710,15 @@ export const executarAcao = (
       erros: ['Informe no comentário a justificativa da ação executada como administrador.'],
       acoesSistema: []
     };
+  }
+
+  // Atividade múltipla com instâncias pendentes: cada responsável
+  // conclui a sua; a última segue os caminhos.
+  if (
+    !execucao.pelaIntegracao &&
+    tarefasMultiplasPendentes(instanciaOriginal, elemento.id).length > 0
+  ) {
+    return executarAcaoMultipla(definicao, instanciaOriginal, elemento, execucao);
   }
 
   if (
@@ -1611,100 +1877,7 @@ export const executarAcao = (
     entrada
   );
 
-  // Aba Notificações: "Quando a atividade for concluída" (com filtro
-  // opcional pelo resultado da ação).
-  pedirNotificacoes(instancia, elemento, 'aoConcluir', agora, {
-    acaoRotulo: acao.rotulo,
-    resultado: acao.resultado,
-    comentario: (execucao.comentario || '').trim() || undefined,
-    executorNome: execucao.ator.nome
-  });
-
-  const acoesSistema: AcaoSistemaFluxo[] = [];
-
-  const errosAvanco =
-    avancar(
-      definicao,
-      instancia,
-      elemento.id,
-      acao.resultado,
-      agora,
-      acoesSistema
-    );
-
-  if (errosAvanco.length > 0) {
-    return {
-      ok: false,
-      erros: errosAvanco,
-      acoesSistema: []
-    };
-  }
-
-  // Subprocessos pedidos por esta ação: guarda quem concluiu a etapa
-  // (pode ser o autor dos documentos filhos).
-  (instancia.subprocessos || [])
-    .filter(item => item.status === 'pendente' && !item.executorId)
-    .forEach(item => {
-      item.executorId = execucao.ator.id;
-      item.executorNome = execucao.ator.nome;
-    });
-
-  // Trava de segurança: reprovação nunca conclui nem publica.
-  if (ehAcaoDeDevolucao(acao)) {
-
-    const publicaria =
-      acoesSistema.some(item => ACOES_DE_PUBLICACAO.indexOf(item) >= 0);
-
-    // Devolver é VOLTAR: a próxima etapa precisa ser uma das já
-    // percorridas por esta revisão (ex.: Elaboração). Ir para uma
-    // etapa nova (ex.: "Documento Vigente") é caminho trocado.
-    const destino =
-      obterElemento(definicao, instancia.elementoAtualId);
-
-    const avancaria =
-      instancia.status !== 'concluido' &&
-      !!destino &&
-      destino.tipo === 'tarefaHumana' &&
-      instanciaOriginal.percorridos.indexOf(destino.id) < 0;
-
-    if (avancaria && destino) {
-      return {
-        ok: false,
-        erros: [
-          `A ação "${acao.rotulo}" é uma reprovação/devolução, mas o fluxo deste processo a levaria para a etapa ` +
-          `"${destino.nome}", que ainda não foi percorrida por esta revisão (ela deveria voltar para uma etapa anterior). ` +
-          'A ação foi bloqueada e nada foi gravado. Confira os caminhos da decisão no fluxo do processo e publique uma nova versão.'
-        ],
-        acoesSistema: []
-      };
-    }
-
-    if (publicaria || instancia.status === 'concluido') {
-      return {
-        ok: false,
-        erros: [
-          `A ação "${acao.rotulo}" é uma reprovação/devolução, mas o fluxo deste processo a levaria ` +
-          `${publicaria ? 'à publicação' : 'ao fim'} da revisão. A ação foi bloqueada e nada foi gravado. ` +
-          'Corrija os caminhos da decisão no fluxo do processo (o caminho de reprovação deve voltar para uma etapa anterior) ' +
-          'e publique uma nova versão do fluxo.'
-        ],
-        acoesSistema: []
-      };
-    }
-  }
-
-  // Ao VOLTAR para uma etapa já percorrida, as respostas dadas nas
-  // etapas seguintes deixam de valer (serão respondidas de novo).
-  if (instancia.status !== 'concluido') {
-    limparValoresForaDoCaminho(definicao, instancia);
-  }
-
-  return {
-    ok: true,
-    erros: [],
-    instancia,
-    acoesSistema
-  };
+  return seguirAposAcao(definicao, instanciaOriginal, instancia, elemento, acao, execucao, agora);
 };
 
 // ------------------------------------------------------------

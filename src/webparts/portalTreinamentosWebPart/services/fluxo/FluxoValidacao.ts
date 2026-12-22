@@ -1,4 +1,8 @@
 import {
+  conferirConfigMultiplo
+} from './multiploFluxo';
+
+import {
   conferirColunasCalculadas
 } from './valoresTabela';
 
@@ -440,6 +444,9 @@ export const validarDefinicao = (
       }
 
       if (item.tipo === 'tarefaHumana') {
+
+        // Atividade múltipla: tabela e coluna do responsável válidas.
+        conferirConfigMultiplo(item.nome, item.multiplo, metadados).forEach(erro => erros.push(erro));
 
         if (item.responsaveis.length === 0) {
           erros.push(`A etapa "${item.nome}" não tem responsável.`);

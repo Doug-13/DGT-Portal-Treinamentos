@@ -24,6 +24,7 @@ export interface IEditorBpmnFluxoRef {
   obterSnapshot(): IBpmnSnapshot | undefined;
   exportarXml(): Promise<string>;
   renomear(id: string, nome: string): void;
+  marcarMultiplo(id: string, ativo: boolean): void;
   selecionar(id: string): void;
   elemento(id: string): IElementoSelecionadoBpmn | undefined;
 }
@@ -197,6 +198,12 @@ const EditorBpmnFluxo = React.forwardRef<IEditorBpmnFluxoRef, IEditorBpmnFluxoPr
         renomear: (id: string, nome: string) => {
           if (modelerRef.current) {
             modelerRef.current.renomear(id, nome);
+          }
+        },
+
+        marcarMultiplo: (id: string, ativo: boolean) => {
+          if (modelerRef.current) {
+            modelerRef.current.marcarMultiplo(id, ativo);
           }
         },
 

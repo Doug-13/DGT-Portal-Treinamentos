@@ -1,5 +1,7 @@
 import * as React from 'react';
 
+import ConfigMultiploEtapa from './ConfigMultiploEtapa';
+
 import {
   DESCRICAO_TIPO_EVENTO_REVISAO,
   TipoEventoRevisao
@@ -1279,6 +1281,14 @@ const PainelPropriedadesFluxo: React.FC<IPainelPropriedadesFluxoProps> = ({
           style={{ ...estiloEntradaPainel, minHeight: '56px' }}
         />
       </div>
+
+      <ConfigMultiploEtapa
+        nomeEtapa={(selecionado && selecionado.nome) || 'Etapa'}
+        multiplo={config.multiplo}
+        metadados={metadados || []}
+        editavel={editavel}
+        onAlterar={multiplo => alterar({ multiplo })}
+      />
 
       <div>
         <label htmlFor="prop-status-documento" style={estiloRotuloPainel}>Status do documento nesta etapa</label>

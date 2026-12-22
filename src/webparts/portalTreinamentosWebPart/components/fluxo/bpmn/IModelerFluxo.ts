@@ -28,6 +28,8 @@ export interface IModelerFluxo {
   snapshot(): IBpmnSnapshot;
   elemento(id: string): IElementoSelecionadoBpmn | undefined;
   renomear(id: string, nome: string): void;
+  // Atividade múltipla: liga/desliga o marcador de instâncias paralelas.
+  marcarMultiplo(id: string, ativo: boolean): void;
   selecionar(id: string): void;
   aoSelecionar(callback: (elemento: IElementoSelecionadoBpmn | undefined) => void): void;
   aoAlterar(callback: () => void): void;
