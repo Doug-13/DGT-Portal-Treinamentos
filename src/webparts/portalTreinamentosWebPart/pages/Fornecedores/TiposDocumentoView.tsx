@@ -120,7 +120,15 @@ const EditarTipoModal: React.FC<{
         <Interruptor marcado={t.obrigatorio} aoMudar={v => mudar({ obrigatorio: v })} texto={deColaborador ? 'Obrigatório para todos os prestadores terceiros' : 'Obrigatório'} />
         <Interruptor marcado={t.exigeValidade} aoMudar={v => mudar({ exigeValidade: v })} texto="Exige validade" />
         <Interruptor marcado={t.ativo} aoMudar={v => mudar({ ativo: v })} texto="Ativo" />
+        {!deColaborador && (
+          <Interruptor marcado={t.providenciadoDgt === true} aoMudar={v => mudar({ providenciadoDgt: v })} texto="Providenciado pela DGT" />
+        )}
       </div>
+      {!deColaborador && (
+        <div style={{ ...ajuda, marginTop: '6px' }}>
+          Providenciado pela DGT (ex.: código de ética e conduta): continua no checklist, mas não vai nos e-mails de pedido de documentos ao fornecedor.
+        </div>
+      )}
 
       {deColaborador && t.obrigatorio && !tipo.obrigatorio && (
         <div style={{ ...ajuda, color: COR.indigo, marginTop: '8px' }}>
@@ -254,7 +262,7 @@ const TiposDocumentoView: React.FC<{
                     </td>
                     {!deColaborador && <td style={celula}>{t.categorias.length === 0 ? 'Todas' : t.categorias.join(', ')}</td>}
                     <td style={celula}>
-                      {t.obrigatorio ? (deColaborador ? 'Obrigatório para todos' : 'Obrigatório') : 'Opcional'}{t.exigeValidade ? ' · com validade' : ''}
+                      {t.obrigatorio ? (deColaborador ? 'Obrigatório para todos' : 'Obrigatório') : 'Opcional'}{t.exigeValidade ? ' · com validade' : ''}{t.providenciadoDgt ? ' · providenciado pela DGT' : ''}
                       {t.codigoConsulta && <div><Selo tom="ciano">automática</Selo></div>}
                     </td>
                     <td style={celula}>{t.validadeDias ? `${t.validadeDias} dias` : '—'}</td>

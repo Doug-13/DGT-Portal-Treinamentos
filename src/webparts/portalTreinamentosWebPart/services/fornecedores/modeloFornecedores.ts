@@ -518,6 +518,9 @@ export interface ITipoDocumentoFornecedor {
   ativo: boolean;
   // Certidão que o plugin emite e registra sozinho neste tipo (vazio = manual).
   codigoConsulta?: CodigoCertidao | '';
+  // Documento feito pela DGT (ex.: código de ética e conduta): continua no
+  // checklist, mas não vai nos e-mails de pedido ao fornecedor.
+  providenciadoDgt?: boolean;
 }
 
 // "A conferir": arquivo recebido por e-mail (Fluxo 2/2b), ainda sem tipo
@@ -787,6 +790,11 @@ export const NOMES_TIPO_FICHA_ASSINADA = ['Ficha cadastral assinada (SUP-CPL-01)
 
 export const ehTipoFichaAssinada = (nome: string): boolean =>
   NOMES_TIPO_FICHA_ASSINADA.some(n => n.toLowerCase() === (nome || '').trim().toLowerCase());
+
+// Fica fora dos e-mails de pedido ao fornecedor: a ficha assinada (vem do
+// Clicksign) e os tipos marcados "Providenciado pela DGT".
+export const naoPedirAoFornecedor = (tipo: Pick<ITipoDocumentoFornecedor, 'nome' | 'providenciadoDgt'>): boolean =>
+  tipo.providenciadoDgt === true || ehTipoFichaAssinada(tipo.nome);
 
 // "Criar sugestões": o tipo existente corresponde à sugestão? Mesmo nome,
 // ou os dois são a ficha assinada (nome atual x antigo) — senão a

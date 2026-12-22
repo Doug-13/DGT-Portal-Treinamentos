@@ -8,6 +8,7 @@ começando por "- Novo:", "- Melhoria:" ou "- Correção:". No próximo
 
 ## [Não publicado]
 
+- Melhoria: Fornecedores — opção "Providenciado pela DGT" no tipo de documento (ex.: código de ética e conduta): o documento continua no checklist, mas sai dos e-mails de pedido ao fornecedor ("Ficha recebida" e "Documentos pendentes"). Coluna nova dgt_providenciadodgt (rodar criar-tabelas-fornecedores.ps1) e DLL do plugin. Ver docs/fornecedores.md, seção 9e.
 - Correção: Fornecedores — webhook do Clicksign recusava a ficha assinada com "assinadoEm inválido" quando a data vinha com fuso (ex.: -03:00): o plugin lia a data do payload entre aspas. Datas ISO do payload passam a ser lidas corretamente (atualizar a DLL do plugin).
 - Melhoria: Fornecedores — Configuração não segura do plugin com JSON inválido deixa de passar em silêncio: o plugin usa os padrões, registra no rastreamento (sem o conteúdo) e as consultas, o lote, a consulta manual e o reenvio da ficha mostram um aviso no portal. Chaves obsoletas (clicksignSignatarioDgtNome/Email) são ignoradas e só o nome delas vai ao rastreamento. Referência de todas as chaves em docs/fornecedores.md, seção 4 (atualizar a DLL do plugin).
 - Correção: Fornecedores — com os dois tipos de ficha assinada cadastrados ("Ficha cadastral assinada (SUP-CPL-01)" e o antigo "Ficha de Cadastro SUP-CPL-01 assinada"), o plugin escolhia qualquer um; agora usa o ativo com o nome atual. "Criar sugestões" não cria mais o segundo tipo quando o antigo existe. Ver seção 9.

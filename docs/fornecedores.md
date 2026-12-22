@@ -1137,6 +1137,17 @@ assinada no portal passam a mostrar "Faltando: Ficha cadastral assinada" (inform
 O subtítulo da edição de dados bancários (troca de conta) continua pedindo o
 comprovante: é regra antifraude interna, não pedido ao fornecedor.
 
+**Providenciado pela DGT (22/12/2026):** opção do tipo de documento (Tipos de
+documento › Editar, só tipos da empresa), coluna `dgt_providenciadodgt`. Para
+documentos que a própria DGT faz (ex.: **código de ética e conduta**). O tipo continua no
+checklist e, se obrigatório, aparece como "Faltando" até a DGT registrar (o avanço
+automático espera por ele, como a ficha assinada). Mas **não vai** nos e-mails de pedido
+ao fornecedor: nem na lista `documentosPendentes` do "Ficha recebida" (plugin), nem no
+"Documentos pendentes" (portal). **Com você:** rodar `criar-tabelas-fornecedores.ps1`,
+atualizar a DLL e marcar a opção no tipo do código de ética. Se o aviso de vencimento
+(D3, Power Automate) estiver ligado e o tipo tiver validade, filtre também
+`dgt_providenciadodgt eq true` lá.
+
 **Outros anexos:** tipo **"Outros anexos"** (não obrigatório, sem validade; criado
 por "Criar sugestões" ou pelo script). Aceita **vários arquivos**: um não substitui o
 outro. Cada anexo tem título (obrigatório), data e observação, vai para a pasta do

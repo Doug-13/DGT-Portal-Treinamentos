@@ -122,9 +122,11 @@ describe('Homologação no motor de fluxos', () => {
         { tipo: tipo('PGR'), estado: 'Vencido' },
         // obrigatória, mas vem do Clicksign: não se pede ao fornecedor
         { tipo: tipo('Ficha cadastral assinada (SUP-CPL-01)'), estado: 'Faltando' },
-        { tipo: tipo('Ficha de Cadastro SUP-CPL-01 assinada'), estado: 'Faltando' }
+        { tipo: tipo('Ficha de Cadastro SUP-CPL-01 assinada'), estado: 'Faltando' },
+        // feito pela DGT (código de ética e conduta): não se pede ao fornecedor
+        { tipo: { ...tipo('Código de Ética e Conduta'), providenciadoDgt: true }, estado: 'Faltando' }
       ],
-      faltando: 4, vencidos: 1, aVencer: 0
+      faltando: 5, vencidos: 1, aVencer: 0
     } as unknown as ISituacaoDocumental;
     expect(documentosManuaisPendentes(situacao)).toEqual(['Contrato social', 'PGR (vencido)']);
   });

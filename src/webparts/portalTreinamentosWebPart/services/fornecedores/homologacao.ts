@@ -2,7 +2,7 @@ import {
   ClassificacaoRisco,
   CLASSIFICACOES_RISCO,
   CodigoCertidao,
-  ehTipoFichaAssinada,
+  naoPedirAoFornecedor,
   EtapaHomologacao,
   ETAPAS_HOMOLOGACAO,
   ICicloHomologacao,
@@ -201,10 +201,11 @@ export const dadosConclusaoPeloFluxo = (
 
 // Tipos de documento MANUAIS (sem consulta automática) que faltam,
 // vencidos ou a vencer: vão no e-mail "Documentos pendentes" ao fornecedor.
-// A ficha assinada (SUP-CPL-01) fica fora: vem do Clicksign, não do fornecedor.
+// Ficam fora a ficha assinada (SUP-CPL-01, vem do Clicksign) e os tipos
+// "Providenciado pela DGT" (ex.: código de ética e conduta).
 export const documentosManuaisPendentes = (situacao: ISituacaoDocumental): string[] =>
   situacao.pendencias
-    .filter(p => !p.tipo.codigoConsulta && !ehTipoFichaAssinada(p.tipo.nome))
+    .filter(p => !p.tipo.codigoConsulta && !naoPedirAoFornecedor(p.tipo))
     .map(p => p.estado === 'Faltando' ? p.tipo.nome : `${p.tipo.nome} (${p.estado.toLowerCase()})`);
 
 // ------------------------------------------------------------

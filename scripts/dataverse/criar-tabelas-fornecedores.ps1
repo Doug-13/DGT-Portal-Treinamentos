@@ -541,6 +541,9 @@ New-Inteiro     $T 'dgt_Ordem'                'Ordem'
 New-SimNao      $T 'dgt_Ativo'                'Ativo' $true
 New-Texto       $T 'dgt_CodigoConsulta'       'Consulta automática (código da certidão)' 30
 New-Texto       $T 'dgt_AplicaA'              'Aplica-se a (Empresa/Colaborador; vazio = Empresa)' 20
+# Documento feito pela DGT (ex.: código de ética e conduta): continua no
+# checklist, mas não vai nos e-mails de pedido ao fornecedor.
+New-SimNao      $T 'dgt_ProvidenciadoDgt'     'Providenciado pela DGT (não pedir ao fornecedor)' $false
 
 Write-Host "`n4) Colunas de dgt_fornecedordocumento" -ForegroundColor Cyan
 $T = 'dgt_fornecedordocumento'

@@ -3010,10 +3010,17 @@ namespace DGT.Treinamentos.Plugins
                 empresa.AddCondition("dgt_aplicaa", ConditionOperator.NotEqual, "Colaborador");
                 consulta.Criteria.AddFilter(empresa);
             }
+            // Documento feito pela DGT (ex.: código de ética e conduta): fica no
+            // checklist, mas não se pede ao fornecedor.
+            if (ColunaExiste(sistema, TabelaTipo, "dgt_providenciadodgt"))
+            {
+                consulta.ColumnSet.AddColumn("dgt_providenciadodgt");
+            }
             consulta.AddOrder("dgt_ordem", OrderType.Ascending);
 
             return sistema.RetrieveMultiple(consulta).Entities
                 .Where(t => string.IsNullOrWhiteSpace(t.GetAttributeValue<string>("dgt_codigoconsulta")))
+                .Where(t => t.GetAttributeValue<bool?>("dgt_providenciadodgt") != true)
                 // A ficha assinada é obrigatória, mas chega pelo Clicksign:
                 // não se pede ao fornecedor.
                 .Where(t => !FichaFornecedorClicksign.NomesTipoFichaAssinada.Contains(

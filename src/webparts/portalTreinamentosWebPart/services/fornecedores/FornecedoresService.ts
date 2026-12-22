@@ -407,6 +407,7 @@ export class FornecedoresService {
   public readonly sugestaoIa: SugestaoIaFornecedorService;
   private colunasFluxoCiclo: boolean | undefined;
   private colunaAplicaA: boolean | undefined;
+  private colunaProvidenciadoDgt: boolean | undefined;
   private colunaTipoDocColaborador: boolean | undefined;
 
   public constructor(
@@ -479,13 +480,28 @@ export class FornecedoresService {
     };
   }
 
-  // Tipos de documento (com dgt_aplicaa, quando a coluna já existe).
+  // Tipos de documento (com dgt_aplicaa e dgt_providenciadodgt, quando as colunas já existem).
   private async listarTipos(): Promise<IDataverseRecord[]> {
-    const base =
+    const colunas = [
       'dgt_tipodocumentofornecedorid,dgt_name,dgt_descricao,dgt_categorias,dgt_obrigatorio,dgt_exigevalidade,' +
-      'dgt_validadedias,dgt_visibilidade,dgt_ordem,dgt_ativo,dgt_codigoconsulta';
-    return this.dataverse.listarRegistros(TABELAS_FORN.tipoDocumento,
-      `$select=${(await this.temColunaAplicaA()) ? `${base},dgt_aplicaa` : base}`);
+      'dgt_validadedias,dgt_visibilidade,dgt_ordem,dgt_ativo,dgt_codigoconsulta'
+    ];
+    if (await this.temColunaAplicaA()) { colunas.push('dgt_aplicaa'); }
+    if (await this.temColunaProvidenciadoDgt()) { colunas.push('dgt_providenciadodgt'); }
+    return this.dataverse.listarRegistros(TABELAS_FORN.tipoDocumento, `$select=${colunas.join(',')}`);
+  }
+
+  // Coluna "Providenciado pela DGT" já existe (script de fornecedores atualizado)?
+  public async temColunaProvidenciadoDgt(): Promise<boolean> {
+    if (this.colunaProvidenciadoDgt === undefined) {
+      try {
+        await this.dataverse.listarRegistros(TABELAS_FORN.tipoDocumento, '$select=dgt_providenciadodgt&$top=1');
+        this.colunaProvidenciadoDgt = true;
+      } catch {
+        this.colunaProvidenciadoDgt = false;
+      }
+    }
+    return this.colunaProvidenciadoDgt;
   }
 
   // Coluna "Aplica-se a" (Empresa/Colaborador) já existe?
@@ -2064,6 +2080,11 @@ export class FornecedoresService {
     if (comColuna) {
       dados.dgt_aplicaa = colaborador ? 'Colaborador' : 'Empresa';
     }
+    if (await this.temColunaProvidenciadoDgt()) {
+      dados.dgt_providenciadodgt = !colaborador && tipo.providenciadoDgt === true;
+    } else if (tipo.providenciadoDgt) {
+      throw new Error('"Providenciado pela DGT" exige a coluna nova: rode de novo scripts/dataverse/criar-tabelas-fornecedores.ps1.');
+    }
 
     if (tipo.id) {
       await this.dataverse.atualizarRegistro(TABELAS_FORN.tipoDocumento, tipo.id, dados);
@@ -2328,7 +2349,8 @@ export class FornecedoresService {
       ordem: Number(r.dgt_ordem) || 0,
       ativo: r.dgt_ativo !== false,
       codigoConsulta: (CODIGOS_CERTIDAO.indexOf(texto(r, 'dgt_codigoconsulta') as CodigoCertidao) >= 0
-        ? texto(r, 'dgt_codigoconsulta') : '') as CodigoCertidao | ''
+        ? texto(r, 'dgt_codigoconsulta') : '') as CodigoCertidao | '',
+      providenciadoDgt: r.dgt_providenciadodgt === true
     };
   }
 
