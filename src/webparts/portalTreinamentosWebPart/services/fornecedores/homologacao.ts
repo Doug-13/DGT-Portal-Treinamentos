@@ -2,6 +2,7 @@ import {
   ClassificacaoRisco,
   CLASSIFICACOES_RISCO,
   CodigoCertidao,
+  ehTipoFichaAssinada,
   EtapaHomologacao,
   ETAPAS_HOMOLOGACAO,
   ICicloHomologacao,
@@ -108,14 +109,16 @@ export const ETAPAS_FLUXO_HOMOLOGACAO = {
   fichaRecebida: 'ficha-recebida',
   documentosPendentes: 'documentos-pendentes',
   analiseSuprimentos: 'analise-suprimentos',
-  analiseJuridico: 'analise-juridico'
+  analiseJuridico: 'analise-juridico',
+  integracoes: 'integracoes'
 };
 
 const MAPA_ETAPA_KANBAN: Record<string, EtapaHomologacao> = {
   'ficha-recebida': 'Ficha recebida',
   'documentos-pendentes': 'Documentos pendentes',
   'analise-suprimentos': 'Em análise',
-  'analise-juridico': 'Aguardando Jurídico'
+  'analise-juridico': 'Aguardando Jurídico',
+  'integracoes': 'Integrações'
 };
 
 const semAcento = (valor: string): string =>
@@ -132,6 +135,7 @@ export const etapaKanbanDoFluxo = (elementoId: string, elementoNome: string, con
     return direta;
   }
   const nome = semAcento(elementoNome);
+  if (nome.indexOf('integra') >= 0) { return 'Integrações'; }
   if (nome.indexOf('juridic') >= 0) { return 'Aguardando Jurídico'; }
   if (nome.indexOf('document') >= 0) { return 'Documentos pendentes'; }
   if (nome.indexOf('ficha') >= 0) { return 'Ficha recebida'; }
@@ -161,7 +165,9 @@ export const resultadoPelaAcao = (resultadoAcao: string): ResultadoHomologacao =
 export const CAMPOS_FLUXO_HOMOLOGACAO = {
   classificacaoRisco: 'classificacaoRisco',
   validadeCadastro: 'validadeCadastro',
-  parecer: 'parecer'
+  parecer: 'parecer',
+  // "Sim" = passa pela etapa Integrações depois do Jurídico (gateway no fluxo).
+  encaminharIntegracoes: 'encaminharIntegracoes'
 };
 
 const riscoValido = (valor: string): ClassificacaoRisco =>
@@ -195,9 +201,10 @@ export const dadosConclusaoPeloFluxo = (
 
 // Tipos de documento MANUAIS (sem consulta automática) que faltam,
 // vencidos ou a vencer: vão no e-mail "Documentos pendentes" ao fornecedor.
+// A ficha assinada (SUP-CPL-01) fica fora: vem do Clicksign, não do fornecedor.
 export const documentosManuaisPendentes = (situacao: ISituacaoDocumental): string[] =>
   situacao.pendencias
-    .filter(p => !p.tipo.codigoConsulta)
+    .filter(p => !p.tipo.codigoConsulta && !ehTipoFichaAssinada(p.tipo.nome))
     .map(p => p.estado === 'Faltando' ? p.tipo.nome : `${p.tipo.nome} (${p.estado.toLowerCase()})`);
 
 // ------------------------------------------------------------

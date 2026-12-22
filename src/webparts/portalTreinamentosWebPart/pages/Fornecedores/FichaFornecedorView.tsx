@@ -19,7 +19,7 @@ import {
   PREVISOES_MUDANCA_REGIME,
   QUESTOES_INTEGRIDADE,
   REGIMES_TRIBUTARIOS,
-  RESPOSTAS_QUESTIONARIO,
+  opcoesRespostaQuestionario,
   RespostaQuestionario,
   TIPOS_SOLICITACAO
 } from '../../services/fornecedores/modeloFornecedores';
@@ -39,9 +39,13 @@ import {
 } from '../../services/fornecedores/homologacao';
 
 import {
+  ALERTA_CONFERIR_QSA,
   ALERTA_PROCURACAO,
   exigeProcuracao,
   MOTIVO_SEM_ENVIO,
+  podeMarcarPoderesConferidos,
+  poderesConferidos,
+  qsaPedeConferencia,
   recebeEnvios,
   situacaoDeclaracoes
 } from '../../services/fornecedores/regrasCadastro';
@@ -164,7 +168,7 @@ const QuestionarioModal: React.FC<{
           <div style={{ flex: '1 1 380px', fontSize: '13.5px' }}><strong>{q.id}</strong> {q.texto}</div>
           <select aria-label={`Resposta ${q.id}`} style={{ ...campo, width: '200px' }} value={respostas[q.id] || ''}
             onChange={e => setRespostas(r => ({ ...r, [q.id]: e.target.value as RespostaQuestionario }))}>
-            {RESPOSTAS_QUESTIONARIO.map(r => <option key={r} value={r}>{r || 'Sem resposta'}</option>)}
+            {opcoesRespostaQuestionario(respostas[q.id]).map(r => <option key={r} value={r}>{r || 'Sem resposta'}</option>)}
           </select>
         </div>
       ))}
@@ -716,7 +720,7 @@ const ReenviarAssinaturaModal: React.FC<{
   return (
     <Modal
       titulo="Enviar a ficha para assinatura"
-      subtitulo="Gera a ficha de novo pelo modelo do Clicksign, com os dados atuais do cadastro, e envia ao representante e a Suprimentos."
+      subtitulo="Gera a ficha de novo pelo modelo do Clicksign, com os dados atuais do cadastro, e envia ao representante legal."
       aoFechar={() => { if (!gravando) { fechar(); } }}
       largura={640}
       rodape={(
@@ -757,6 +761,50 @@ const ReenviarAssinaturaModal: React.FC<{
   );
 };
 
+// "Conferido: tem poderes": Suprimentos conferiu, no contrato social ou em
+// outro documento, que quem assina tem poderes. Observação opcional.
+const PoderesConferidosModal: React.FC<{
+  fechar: () => void;
+  salvar: (observacao: string) => Promise<void>;
+}> = ({ fechar, salvar }) => {
+  const [observacao, setObservacao] = React.useState('');
+  const [gravando, setGravando] = React.useState(false);
+  const [erro, setErro] = React.useState('');
+  const confirmar = async (): Promise<void> => {
+    setGravando(true);
+    setErro('');
+    try {
+      await salvar(observacao);
+    } catch (e) {
+      setErro(String((e as Error)?.message || e));
+      setGravando(false);
+    }
+  };
+  return (
+    <Modal
+      titulo="Conferido: tem poderes"
+      subtitulo="Confirme só depois de conferir, no contrato social ou em outro documento, que o representante legal da ficha tem poderes para assinar. A exigência de procuração sai e o histórico registra quem e quando."
+      aoFechar={() => { if (!gravando) { fechar(); } }}
+      largura={620}
+      rodape={(
+        <>
+          <button type="button" style={botao('secundario', gravando)} disabled={gravando} onClick={fechar}>Cancelar</button>
+          <button type="button" style={botao('principal', gravando)} disabled={gravando} onClick={() => { confirmar().catch(() => undefined); }}>
+            {gravando ? 'Salvando…' : 'Confirmar: tem poderes'}
+          </button>
+        </>
+      )}
+    >
+      {erro && <Aviso tipo="alerta">{erro}</Aviso>}
+      <label style={rotulo} htmlFor="pc-obs">Observação (opcional)</label>
+      <textarea id="pc-obs" style={{ ...campo, minHeight: '70px' }} value={observacao} disabled={gravando}
+        placeholder="Ex.: sócio-administrador conforme cláusula 7ª do contrato social consolidado"
+        onChange={e => setObservacao(e.target.value)} />
+      <div style={ajuda}>Não escreva o nome completo, CPF ou outros dados pessoais aqui.</div>
+    </Modal>
+  );
+};
+
 // ------------------------------------------------------------
 // Ficha
 // ------------------------------------------------------------
@@ -771,7 +819,7 @@ const FichaFornecedorView: React.FC<{
   aoAlterar: (aviso?: string) => Promise<void>;
 }> = ({ servico, fornecedor, usuarioNome, administra, documentosPendentes, aoAlterar }) => {
 
-  const [editar, setEditar] = React.useState<'' | 'questionario' | 'quadro' | 'bancario' | 'dados' | 'pedido' | 'reenvio' | 'email'>('');
+  const [editar, setEditar] = React.useState<'' | 'questionario' | 'quadro' | 'bancario' | 'dados' | 'pedido' | 'reenvio' | 'email' | 'poderes'>('');
   // A assinatura foi aberta logo depois de "Alterar e-mail".
   const [assinaturaAposEmail, setAssinaturaAposEmail] = React.useState(false);
   const [mostrarCpf, setMostrarCpf] = React.useState(false);
@@ -809,7 +857,22 @@ const FichaFornecedorView: React.FC<{
         <Aviso tipo="alerta">
           {ALERTA_PROCURACAO}. O representante legal informado na ficha não aparece como sócio ou administrador no QSA da Receita
           (consulta CNPJ). A pendência &quot;Procuração / instrumento de poderes&quot; entra nos documentos do fornecedor.
+          {administra && <> Se ele tem poderes (confira no contrato social), use &quot;Conferido: tem poderes&quot;.</>}
         </Aviso>
+      )}
+      {qsaPedeConferencia(f) && (
+        <Aviso tipo="alerta">
+          {ALERTA_CONFERIR_QSA}. O nome digitado na ficha é parecido, mas não igual, a um nome do QSA da Receita (por exemplo, um
+          sobrenome a mais ou a menos). A procuração não é exigida automaticamente: confira no contrato social se quem assina tem poderes.
+        </Aviso>
+      )}
+      {poderesConferidos(f) && (
+        <Aviso tipo="info">Poderes do representante legal conferidos por Suprimentos (ver histórico). A procuração não é exigida.</Aviso>
+      )}
+      {administra && podeMarcarPoderesConferidos(f) && (
+        <div style={{ display: 'flex', justifyContent: 'flex-end', margin: '-4px 0 10px' }}>
+          <button type="button" style={botao('secundario')} onClick={() => setEditar('poderes')}>Conferido: tem poderes</button>
+        </div>
       )}
 
       {!f.fichaRecebidaEm && (
@@ -847,7 +910,7 @@ const FichaFornecedorView: React.FC<{
                   title={!recebeEnvios(f) ? MOTIVO_SEM_ENVIO : emailValido(f.emailPedidos) ? undefined : 'Corrija o e-mail antes de enviar'}
                   onClick={() => setEditar('pedido')}>Enviar solicitação de documentos</button>
                 <button type="button" style={botao('secundario', !recebeEnvios(f))} disabled={!recebeEnvios(f)}
-                  title={recebeEnvios(f) ? 'Gera a ficha de novo no Clicksign e envia ao representante e a Suprimentos' : MOTIVO_SEM_ENVIO}
+                  title={recebeEnvios(f) ? 'Gera a ficha de novo no Clicksign e envia ao representante legal' : MOTIVO_SEM_ENVIO}
                   onClick={() => { setAssinaturaAposEmail(false); setEditar('reenvio'); }}>Enviar documento para assinatura</button>
               </>
             )}
@@ -982,7 +1045,7 @@ const FichaFornecedorView: React.FC<{
         titulo="Declarações e compromissos"
         acao={administra && (
           <button type="button" style={botao('secundario', !recebeEnvios(f))} disabled={!recebeEnvios(f)}
-            title={recebeEnvios(f) ? 'Gera a ficha de novo no Clicksign e envia ao representante e a Suprimentos' : MOTIVO_SEM_ENVIO}
+            title={recebeEnvios(f) ? 'Gera a ficha de novo no Clicksign e envia ao representante legal' : MOTIVO_SEM_ENVIO}
             onClick={() => { setAssinaturaAposEmail(false); setEditar('reenvio'); }}>Reenviar para assinatura</button>
         )}
       >
@@ -1001,7 +1064,7 @@ const FichaFornecedorView: React.FC<{
                         <a href={sd.documentoUrl} target="_blank" rel="noopener noreferrer" style={{ color: COR.azul, fontSize: '13px' }}>abrir a ficha assinada</a>
                       )}
                       {sd.estado === 'aguardando' && (
-                        <span style={{ fontSize: '12.5px', color: COR.texto2 }}>o Clicksign envia a ficha ao representante e a Suprimentos; ao assinar, o documento entra sozinho</span>
+                        <span style={{ fontSize: '12.5px', color: COR.texto2 }}>o Clicksign envia a ficha ao representante legal; ao assinar, o documento entra sozinho</span>
                       )}
                     </>
                   );
@@ -1088,6 +1151,17 @@ const FichaFornecedorView: React.FC<{
           }}
           solicitarDocumentos={() => setEditar('pedido')}
           enviarAssinatura={() => { setAssinaturaAposEmail(true); setEditar('reenvio'); }}
+        />
+      )}
+
+      {editar === 'poderes' && administra && (
+        <PoderesConferidosModal
+          fechar={() => setEditar('')}
+          salvar={async observacao => {
+            await servico.marcarPoderesConferidos(f, observacao, usuarioNome);
+            setEditar('');
+            await aoAlterar('Poderes do representante marcados como conferidos (registrado no histórico).');
+          }}
         />
       )}
 

@@ -35,12 +35,26 @@ namespace DGT.Treinamentos.Plugins
             "Ficha de Cadastro SUP-CPL-01 assinada"
         };
 
+        // Ordem de escolha quando os dois tipos existem (menor = preferido):
+        // ativo antes de inativo; o nome atual antes do antigo.
+        public static int PrioridadeTipoFichaAssinada(string nome, bool ativo)
+        {
+            var atual = string.Equals((nome ?? string.Empty).Trim(), TipoFichaAssinada, StringComparison.OrdinalIgnoreCase);
+            return (ativo ? 0 : 2) + (atual ? 0 : 1);
+        }
+
         public const string ResponsavelAutomatico = "Clicksign (automático)";
 
         // Resultado gravado em dgt_fornecedor.dgt_representanteqsa (sem nomes).
         public const string QsaConsta = "Consta";
         public const string QsaNaoConsta = "Não consta";
         public const string QsaSemDados = "Sem QSA";
+        // Semelhança parcial: mostra alerta para conferência manual, mas não
+        // exige procuração sozinha.
+        public const string QsaConferir = "Conferir";
+        // Marcado pelo analista no portal ("Conferido: tem poderes"): a consulta
+        // CNPJ não sobrescreve.
+        public const string QsaConferido = "Conferido";
 
         // Item 8 da ficha. Sem a pergunta de aceite (ela saiu do Forms:
         // a assinatura vem pelo Clicksign) as declarações ficam
@@ -120,6 +134,23 @@ namespace DGT.Treinamentos.Plugins
             return d;
         }
 
+        // Texto de um valor do payload. JObject.Parse transforma texto ISO
+        // ("2026-12-22T13:31:19.285-03:00") em token de DATA; ToString() desse
+        // token devolvia o valor entre aspas e a data era recusada. Data vira
+        // ISO 8601 do mesmo instante.
+        public static string TextoDoToken(JToken token)
+        {
+            if (token == null || token.Type == JTokenType.Null) { return string.Empty; }
+            if (token.Type == JTokenType.String) { return (string)token; }
+            if (token.Type == JTokenType.Date)
+            {
+                var valor = ((JValue)token).Value;
+                if (valor is DateTimeOffset) { return ((DateTimeOffset)valor).ToString("o", CultureInfo.InvariantCulture); }
+                if (valor is DateTime) { return ((DateTime)valor).ToString("o", CultureInfo.InvariantCulture); }
+            }
+            return token.ToString(Formatting.None);
+        }
+
         // Validação da entrada de receberFichaAssinada. Vazio = ok.
         public static string ValidarAssinatura(string protocolo, string envelopeId, string assinadoEm, string arquivoUrl, out DateTime quando)
         {
@@ -145,14 +176,48 @@ namespace DGT.Treinamentos.Plugins
         public static string NomeNormalizado(string nome) =>
             Regex.Replace(SemAcento(nome ?? string.Empty).ToUpperInvariant(), @"\s+", " ").Trim();
 
-        // "" = sem representante na ficha (nada a comparar).
+        // Partículas ignoradas na comparação por palavras.
+        private static readonly HashSet<string> Particulas = new HashSet<string>(StringComparer.Ordinal) { "DA", "DE", "DO", "DAS", "DOS", "E" };
+
+        // Palavras do nome, sem partículas e sem pontuação ("J." → "J").
+        public static List<string> PalavrasDoNome(string nome) =>
+            Regex.Replace(NomeNormalizado(nome), @"[^A-Z0-9 ]", " ")
+                .Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries)
+                .Where(p => !Particulas.Contains(p))
+                .ToList();
+
+        // Mesma palavra, ou inicial abreviada ("J" casa com "JOSE").
+        private static bool PalavraCasa(string a, string b) =>
+            a == b || (a.Length == 1 && b.StartsWith(a, StringComparison.Ordinal)) || (b.Length == 1 && a.StartsWith(b, StringComparison.Ordinal));
+
+        // Comparação por palavras de um nome digitado com um nome do QSA:
+        //   Consta   → primeiro e último nome batem e todas as palavras
+        //              digitadas estão no nome do QSA;
+        //   Conferir → primeiro nome bate e mais alguma palavra, mas não
+        //              tudo (ex.: sobrenome a mais ou a menos);
+        //   Não consta → o resto (inclusive só o primeiro nome igual).
+        private static string CompararNome(List<string> digitado, List<string> qsa)
+        {
+            if (digitado.Count == 0 || qsa.Count == 0) { return QsaNaoConsta; }
+            var primeiro = PalavraCasa(digitado[0], qsa[0]);
+            var ultimo = PalavraCasa(digitado[digitado.Count - 1], qsa[qsa.Count - 1]);
+            var presentes = digitado.Count(d => qsa.Any(q => PalavraCasa(d, q)));
+            if (primeiro && ultimo && presentes == digitado.Count && digitado.Count >= 2) { return QsaConsta; }
+            if (primeiro && presentes >= 2) { return QsaConferir; }
+            return QsaNaoConsta;
+        }
+
+        // "" = sem representante na ficha (nada a comparar). Compara com todos
+        // os nomes do QSA e fica com o melhor resultado.
         public static string RepresentanteNoQsa(string representante, IEnumerable<string> nomesQsa)
         {
-            var rep = NomeNormalizado(representante);
-            if (rep.Length == 0) { return string.Empty; }
-            var nomes = (nomesQsa ?? Enumerable.Empty<string>()).Select(NomeNormalizado).Where(n => n.Length > 0).ToList();
+            var rep = PalavrasDoNome(representante);
+            if (rep.Count == 0) { return string.Empty; }
+            var nomes = (nomesQsa ?? Enumerable.Empty<string>()).Select(PalavrasDoNome).Where(n => n.Count > 0).ToList();
             if (nomes.Count == 0) { return QsaSemDados; }
-            return nomes.Contains(rep) ? QsaConsta : QsaNaoConsta;
+            var resultados = nomes.Select(n => CompararNome(rep, n)).ToList();
+            if (resultados.Contains(QsaConsta)) { return QsaConsta; }
+            return resultados.Contains(QsaConferir) ? QsaConferir : QsaNaoConsta;
         }
 
         // Nomes do QSA na resposta do CNPJá (company.members[].person.name).

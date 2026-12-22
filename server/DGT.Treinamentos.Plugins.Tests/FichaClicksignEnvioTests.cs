@@ -80,7 +80,6 @@ namespace DGT.Treinamentos.Plugins.Tests
         {
             Dados = Dados(),
             Representante = new Signatario { Nome = "Beltrano Silva", Email = "representante@exemplo.com.br" },
-            Suprimentos = new Signatario { Nome = "Analista Suprimentos", Email = "suprimentos@exemplo.com.br" },
             ChaveModelo = "00000000-0000-0000-0000-000000000001",
             EnvelopeAnteriorId = anterior,
             DataEnvio = Hoje
@@ -178,7 +177,6 @@ namespace DGT.Treinamentos.Plugins.Tests
                 "POST envelopes",
                 "POST envelopes/env-1/documents",
                 "POST envelopes/env-1/signers",
-                "POST envelopes/env-1/signers",
                 "POST envelopes/env-1/bulk_requirements",
                 "PATCH envelopes/env-1",
                 "POST envelopes/env-1/notifications"
@@ -196,16 +194,17 @@ namespace DGT.Treinamentos.Plugins.Tests
             Assert.Equal("pt-BR", (string)envelope["locale"]);
             Assert.True((bool)envelope["block_after_refusal"]);
 
-            var requisitos = (JArray)JObject.Parse(http.Chamadas[4].Corpo)["atomic:operations"];
-            Assert.Equal(4, requisitos.Count);
+            // Só o representante assina (a DGT não é mais signatária).
+            var requisitos = (JArray)JObject.Parse(http.Chamadas[3].Corpo)["atomic:operations"];
+            Assert.Equal(2, requisitos.Count);
             Assert.Equal("legal_representative", (string)requisitos[0].SelectToken("data.attributes.role"));
             Assert.Equal("sig-1", (string)requisitos[0].SelectToken("data.relationships.signer.data.id"));
             Assert.Equal("email", (string)requisitos[1].SelectToken("data.attributes.auth"));
-            Assert.Equal("receipt", (string)requisitos[2].SelectToken("data.attributes.role"));
-            Assert.Equal("sig-2", (string)requisitos[3].SelectToken("data.relationships.signer.data.id"));
-            Assert.Contains("ext=", http.Chamadas[4].ContentType);
+            Assert.Equal("sig-1", (string)requisitos[1].SelectToken("data.relationships.signer.data.id"));
+            Assert.DoesNotContain("receipt", http.Chamadas[3].Corpo);
+            Assert.Contains("ext=", http.Chamadas[3].ContentType);
 
-            Assert.Equal("running", (string)JObject.Parse(http.Chamadas[5].Corpo).SelectToken("data.attributes.status"));
+            Assert.Equal("running", (string)JObject.Parse(http.Chamadas[4].Corpo).SelectToken("data.attributes.status"));
         }
 
         [Fact]

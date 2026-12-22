@@ -25,7 +25,7 @@ Cadastro de Fornecedor SUP-CPL-01 v1.0 (11/11/2026).
 5. Suprimentos envia ao **Jurídico**, que decide: **Aprovar**, **Aprovar com
    ressalvas**, **Não homologar** ou **Devolver a Suprimentos** → status **Homologado**
    (ou **Reprovado**). Ver seção 7b.
-6. Colaboradores do prestador (botão **Colaboradores**): ASO e NR aplicável de cada
+6. Prestadores terceiros (botão **Prestadores terceiros**, antigo Colaboradores): ASO e NR aplicável de cada
    um (seção 7c). O contrato só sai quando uma demanda fechar (Jurídico + Vaneska +
    comprador + prestador).
 
@@ -94,7 +94,7 @@ Validação de LGPD considerada feita pelo responsável do projeto (nov/2026).
 | `dgt_fornecedorcolaborador` | Colaboradores do prestador: nome, função, CPF (protegido), observações, ativo |
 | `dgt_colaboradordocumento` | ASO e NR aplicável de cada colaborador (Vigente / Substituído), emissão, validade, arquivo |
 | `dgt_fornecedorcontrato` | Contratos do fornecedor: nome, projeto (texto livre), assinatura, início e fim da vigência, arquivo, situação (Vigente / Encerrado), origem (Manual / E-mail) |
-| `dgt_fornecedoracesso` | Quem vê os colaboradores dos terceiros: pessoa (`dgt_usuarioid`, nome em `dgt_name`), nível (`dgt_nivelcolaboradores` = `nenhum` / `semCpf` / `completo`), alterado por |
+| `dgt_fornecedoracesso` | Quem vê os prestadores terceiros: pessoa (`dgt_usuarioid`, nome em `dgt_name`), nível (`dgt_nivelcolaboradores` = `nenhum` / `semCpf` / `completo`), permissões extras (`dgt_permissoes`, JSON: `tiposDocumento`, `consultasManuais`), alterado por |
 
 Colunas da homologação no motor (em `dgt_fornecedorhomologacao`): `dgt_fluxoestado`
 (estado do fluxo, JSON), `dgt_etapaatual` (id da etapa), `dgt_prazoetapa`,
@@ -147,6 +147,21 @@ Custom API `dgt_ConsultarFornecedor` (exige `prvWritedgt_fornecedor`).
 - Usuários e acessos: liberar o módulo **Fornecedores**; quem aprova homologação
   recebe "Administrador do módulo" (status Homologado, Suspenso, Bloqueado e
   Descredenciado e a aba Tipos de documento).
+- **Permissões extras** (Fornecedores › aba **Acessos**, coluna `dgt_permissoes` em
+  `dgt_fornecedoracesso`, lista JSON):
+  - **Gerencia tipos de documento** (`tiposDocumento`): cria e edita tipos sem ser
+    administrador do módulo. O administrador já pode, sem marcar. **Controle só na
+    tela** (decidido): no Dataverse, quem tem a função do módulo continua com Criar/Gravar
+    em `dgt_tipodocumentofornecedor`.
+  - **Executa consultas manuais** (`consultasManuais`): antecedentes criminais (seção
+    9e). Vale **também para administradores** (marque só quem precisa). Conferida de
+    novo **no plugin**; sem a marcação, a aba Consultas nem lê essas consultas.
+  - Sem a coluna no Dataverse, a aba Acessos avisa e as permissões ficam desligadas
+    (o resto da tela funciona).
+- **Área SEG (Segurança)** cadastrada, com as pessoas vinculadas em
+  `dgt_usuarioarea` (RH › Estrutura por área), para a etapa **Integrações** (seção
+  7b). O responsável no pacote é a área inteira ("todos da área"), porque a SEG não
+  tem gestor.
 - SharePoint: edição no site **Gestão de Fornecedores** (`/sites/DGT-GestaodeFornecedores`), biblioteca Documentos Compartilhados (ver item 5).
 
 ## 4. Plugin `ConsultarFornecedorPlugin`
@@ -164,6 +179,84 @@ Custom API `dgt_ConsultarFornecedor` (exige `prvWritedgt_fornecedor`).
      pela ficha já sai com a etapa `ficha-recebida`, essa área em
      `dgt_responsaveisetapa` e o e-mail "Nova ficha" na fila para os membros dela.
    - `linkPortal` (opcional): link do portal no e-mail "Nova ficha".
+   - Consultas novas (seção 9e): `rotaEstadualPadrao`, `rotasDividaAtiva`,
+     `rotasSintegra`, `rotasComplementares`, `comprotAnos`, `rotasConsultasManuais`.
+   - Todas as chaves: "Configuração não segura — referência" logo abaixo.
+
+### Configuração não segura — referência
+
+> **Edite o JSON que já está no passo; não substitua pelo exemplo.** Colar um JSON
+> novo por cima apaga sem aviso as chaves que não estiverem nele (rotas, link do
+> portal, IA…), e elas voltam ao padrão.
+
+Nenhuma chave é obrigatória para o plugin funcionar. Sem uma chave, vale o padrão
+da tabela. Credenciais **não** entram aqui: as chaves do CNPJá, da Transparência e
+da Infosimples ficam na **Configuração segura**; o token do Clicksign fica no
+registro **CLICKSIGN** da tela Integrações.
+
+**JSON inválido** (vírgula sobrando, aspas faltando, raiz que não é `{…}`): o plugin
+usa **todos** os padrões — rotas, Clicksign e IA ao mesmo tempo. Desde 22/12/2026
+isso não passa mais em silêncio:
+- registra no rastreamento "Configuração não segura inválida (JSON): usando padrões",
+  sem repetir o conteúdo;
+- nas consultas (Consultar agora, certidões, complementares, cadastro novo),
+  no lote, na consulta manual e no reenvio da ficha, o portal mostra o aviso
+  "A Configuração não segura do plugin … está com JSON inválido". Nada é bloqueado;
+- no reenvio da ficha, sem `clicksignModelo`, o erro passa a ser esse aviso.
+
+Um **valor de tipo errado** (ex.: `"limiteLote": "vinte"`) não é JSON inválido: o
+plugin falha na carga e todas as ações dão erro até corrigir. Valide o JSON
+(ex.: `ConvertFrom-Json` no PowerShell) antes de *Update Step*.
+
+| Chave | Padrão | Efeito de faltar / observação |
+|---|---|---|
+| `cnpjaUrl` | `https://api.cnpja.com` | — |
+| `cnpjaParametros` | vazio | Sem cache do CNPJá (ex.: `maxAge=30` usa cache de 30 dias). |
+| `transparenciaUrl` | `https://api.portaldatransparencia.gov.br/api-de-dados` | — |
+| `transparenciaMaxPorMinuto` | 150 (mínimo 1) | Chamadas/min ao Portal da Transparência. |
+| `diasEntreConsultas` | 14 (mínimo 1) | Intervalo do lote para repetir CNPJ/sanções. |
+| `limiteLote` | 20 (1 a 40) | Fornecedores por execução do lote. |
+| `infosimplesUrl` | `https://api.infosimples.com/api/v2/consultas` | — |
+| `infosimplesTimeout` | 90 s (15 a 100) | Por certidão. |
+| `diasRenovacaoCertidoes` | 15 (mínimo 1) | Antecedência para renovar certidões no lote. |
+| `areaSuprimentos` | `SUY` | Área da 1ª etapa do ciclo aberto pela ficha. |
+| `linkPortal` | vazio | E-mail "Nova ficha" sai sem link do portal. |
+| `rotasEstaduais` | `{}` | UF sem rota (e sem `rotaEstadualPadrao`): CND estadual "Sem cobertura". |
+| `rotaEstadualPadrao` | vazio (desligada) | Rota única por UF (`…?uf={uf}`); nunca usada para MG, PE, SP e SC. |
+| `rotasMunicipais` | `{}` | Cidade sem rota (chave `"UF/Cidade"`): CND municipal "Sem cobertura". |
+| `rotasTrt` | `{ "RS": "tribunal/trt4/ceat" }` | Soma às rotas padrão: o RS continua coberto mesmo sem a chave; outras UFs ficam "Sem cobertura". |
+| `rotaCnjImprobidade` | `cnj/improbidade` | Sem a chave vale o padrão; `""` desliga ("Sem cobertura"). |
+| `rotasDividaAtiva` | `{}` | UF sem rota: dívida ativa estadual "Sem cobertura". |
+| `rotasSintegra` | `{}` | UF sem rota: Sintegra "Sem cobertura". |
+| `rotasComplementares` | rotas do catálogo | Troca a rota de `pgfn_devedores`, `comprot`, `mte_processos`, `mte_salarial`; `""` desliga. |
+| `comprotAnos` | 5 (1 a 20) | Janela de anos da busca no Comprot. |
+| `rotasConsultasManuais` | `{ "antecedentes_pf": "antecedentes-criminais/pf/emit" }` | — |
+| `clicksignModelo` | vazio | Reenvio da ficha bloqueado ("Envio ao Clicksign não configurado"). |
+| `iaConferenciaDocumentos` | `false` | Sugestão da IA na conferência desligada. |
+| `iaConferenciaModelo` | `claude-opus-5-5` | — |
+| `iaConferenciaEsforco` | `low` | `low`, `medium` ou `high`. |
+
+**Obsoletas (ignoradas):** `clicksignSignatarioDgtNome`, `clicksignSignatarioDgtEmail`
+(a DGT deixou de assinar a ficha em 22/12/2026). Se vierem, o rastreamento registra
+só os nomes das chaves ignoradas, sem os valores. Remover é opcional — e só depois
+do *Update* do assembly com a DLL de 22/12/2026: com a DLL antiga, sem elas, o
+reenvio da ficha para de funcionar.
+
+Exemplo com valores **fictícios** (só para ver o formato — não cole por cima do seu):
+
+```json
+{
+  "areaSuprimentos": "SUY",
+  "linkPortal": "https://exemplo.sharepoint.com/sites/portal",
+  "rotasEstaduais": { "RS": "sefaz/rs/certidao-debitos", "SC": "sefaz/sc/certidao-debitos" },
+  "rotasMunicipais": { "RS/Cidade Exemplo": "pref/rs/cidade-exemplo/cnd" },
+  "rotasTrt": { "RS": "tribunal/trt4/ceat" },
+  "rotasDividaAtiva": { "SC": "sefaz/sc/divida-ativa" },
+  "rotasSintegra": { "RS": "sintegra/rs", "SC": "sintegra/sc" },
+  "clicksignModelo": "00000000-0000-0000-0000-000000000000",
+  "iaConferenciaDocumentos": false
+}
+```
 
 ### Onde colocar o token da Infosimples
 
@@ -375,7 +468,22 @@ ciclo muda de etapa**.
 | `documentos-pendentes` | área Suprimentos | **Documentação completa** → analise-suprimentos |
 | `analise-suprimentos` | área Suprimentos | **Enviar ao Jurídico** (exige risco e validade do cadastro); **Voltar a pedir documentos** (exige comentário) |
 | `analise-juridico` | área Jurídico | **Aprovar**; **Aprovar com ressalvas** (comentário); **Não homologar** (comentário; resultado Reprovado); **Devolver a Suprimentos** (comentário) |
+| `integracoes` (opcional) | área **SEG** (Segurança) | **Integrações concluídas** (comentário opcional) |
 | fim `homologado` / `reprovado` | — | — |
+
+**Integrações (opcional, dez/2026).** Na **Análise Suprimentos** o analista responde
+**"Encaminhar para Integrações?"** (Sim/Não, obrigatório para enviar ao Jurídico).
+Depois da aprovação do Jurídico (Aprovar ou Aprovar com ressalvas) e do aviso
+"Resultado da homologação", o gateway `precisa-integracoes` manda o ciclo para a
+tarefa **Integrações** quando a resposta é **Sim**; senão (padrão) vai direto para
+Homologado, como antes. A tarefa é da área **SEG** (todos da área; a SEG não tem
+gestor) e só tem **Integrações concluídas**: o histórico do fluxo grava data, quem
+concluiu e o comentário (sem coluna nova). O fornecedor só passa a **Homologado**
+quando Integrações termina (a conclusão do ciclo continua usando a decisão do
+Jurídico). O kanban ganhou a coluna **Integrações** (`integracoes` ou etapa com
+"integra" no nome). "Não homologar" continua indo direto para Reprovado. Ciclos já em
+andamento não mudam de coluna: sem a resposta, seguem pelo padrão. Para ativar:
+importar o pacote atualizado e **publicar** (o test do pacote confere o gateway).
 
 - **Quem decide é o Jurídico.** Suprimentos só encaminha ou devolve. Os três botões
   finais concluem o ciclo com as regras de sempre: aprovar exige risco e validade;
@@ -444,9 +552,14 @@ ciclo muda de etapa**.
   conferido no navegador. A homologação pelo motor fica em **piloto** até o motor ir
   para a Custom API.
 
-## 7c. Colaboradores do prestador
+## 7c. Prestadores terceiros (antigo "Colaboradores do prestador")
 
-Botão **Colaboradores** no detalhe do fornecedor.
+Botão **Prestadores terceiros** no detalhe do fornecedor. Desde dez/2026 os rótulos
+dizem "Prestadores terceiros"; tabelas, colunas, tipos, nomes de arquivo, a pasta
+`Colaboradores` no SharePoint, o valor gravado `Colaborador` em "Aplica-se a" e as
+ações do histórico ("Colaborador cadastrado"…) **não** mudaram (o filtro de
+acesso do histórico depende delas). O perfil "Colaborador" do portal (funcionário da
+DGT) também não mudou.
 
 - Cadastro: nome, função/cargo, CPF (coluna protegida, dígito validado, sem
   repetir no mesmo fornecedor) e observações. **Sem e-mail e sem telefone.**
@@ -760,7 +873,8 @@ arquivo e sugere o tipo, a emissão e a validade; a analista confirma (seção 7
 
 A pergunta de aceite das declarações **saiu do Forms**: a ficha (todas as respostas e
 as declarações do item 8) passa a ser **assinada no Clicksign** pelo representante
-legal do fornecedor e por Suprimentos.
+legal do fornecedor. **Desde 22/12/2026 a DGT (Suprimentos) não assina mais a ficha:**
+o envelope tem um signatário só, o representante legal.
 
 **No portal / plugin (pronto):**
 
@@ -786,7 +900,10 @@ legal do fornecedor e por Suprimentos.
   `{ "ok": true, "duplicado": true }`. Protocolo inexistente → erro com o motivo.
   Resposta: `{ "ok": true, "fornecedorId": "...", "documentoId": "...", "duplicado": false }`.
   O tipo do documento é o que existir ("Ficha cadastral assinada (SUP-CPL-01)" ou o
-  antigo "Ficha de Cadastro SUP-CPL-01 assinada"); sem nenhum, o plugin cria.
+  antigo "Ficha de Cadastro SUP-CPL-01 assinada"); sem nenhum, o plugin cria. Com os
+  dois cadastrados (22/12/2026): vale o **ativo** com o nome atual; depois o ativo com
+  o nome antigo. "Criar sugestões" trata os dois nomes como o mesmo tipo e não cria um
+  segundo. Deixe só um ativo — o outro aparece como obrigatório "faltando" para sempre.
 - Aba **Ficha › item 8**: "Assinadas em dd/mm/aaaa (Clicksign)" com link para a ficha
   assinada, ou "Aguardando assinatura". O relatório de homologação cita a situação.
 - **Pré-requisito:** no ciclo **"Cadastro inicial"**, Suprimentos **não consegue enviar
@@ -800,10 +917,29 @@ legal do fornecedor e por Suprimentos.
 **Com você (Power Automate, fora do repo):**
 
 1. **Fluxo 1:** tirar a pergunta de aceite do Forms; gerar o documento do modelo com
-   todas as respostas e as declarações e enviar o envelope ao representante e a
-   Suprimentos (protocolo no nome do arquivo e nos metadados do envelope).
+   todas as respostas e as declarações e enviar o envelope **só ao representante**
+   (protocolo no nome do arquivo e nos metadados do envelope).
+   **Feito em 22/12/2026** — fluxo "Fornecedores - Ficha recebida" (gatilho: resposta do
+   Forms), escopo `Pode_assinar` › `Assinatura_Clicksign`:
+   - removida a ação `Signatario_DGT` (POST `envelopes/{id}/signers` do signatário de
+     Suprimentos);
+   - `Requisitos` (POST `bulk_requirements`, `atomic:operations`): ficaram só as 2
+     operações do representante — `agree` com role `legal_representative` e
+     `provide_evidence` com auth `email`, ambas no signer `body('Signatario')`. Saíram
+     as operações `receipt` e `provide_evidence` do signatário DGT. O `runAfter` de
+     `Requisitos` passou de `Signatario_DGT` para `Signatario`;
+   - `Config_Clicksign` (Compose): removidos `nomeDGT` e `emailDGT`; ficaram `url` e
+     `modelo`;
+   - sequência final do escopo: `Ler_token_Clicksign` → `Criar_envelope` → `Documento`
+     → `Signatario` → `Requisitos` → `Ativar` → `Notificar`. `Falha_Clicksign` e
+     `Avisar_sem_email_assinatura` sem mudança;
+   - modelo da ficha no Clicksign (SUP-CPL-01): sem alteração (não tem bloco nem texto
+     de assinatura da DGT; o Clicksign gera o log de assinaturas). `clicksignModelo`
+     continua o mesmo.
 2. **Webhook do Clicksign** (envelope finalizado): salvar o PDF assinado na pasta do
    fornecedor (`localizarProtocolo` devolve a `pasta`) e chamar `receberFichaAssinada`.
+   Sem alteração em 22/12/2026: o `document_closed` agora vem com a assinatura só do
+   representante.
 3. O **Fluxo 2b** (retorno por e-mail) deixa de tratar a ficha: o webhook registra.
 
 ## 9b. Pedidos da apresentação (diretoria e Jurídico)
@@ -822,10 +958,24 @@ legal do fornecedor e por Suprimentos.
   **6 meses** a partir da conclusão (`VALIDADE_PADRAO_CADASTRO_MESES` em
   `services/fornecedores/regrasCadastro.ts`).
 - **Poderes de quem assina:** na consulta CNPJ, o plugin compara o representante legal
-  da ficha com os nomes do QSA do CNPJá (sem acento, sem diferença de maiúsculas,
-  espaços padronizados) e grava **só o resultado** em `dgt_representanteqsa`
-  ("Consta", "Não consta", "Sem QSA") — os nomes do QSA não são gravados. "Não
-  consta" → alerta na aba Ficha (**"Representante não consta no QSA: exigir
+  da ficha com os nomes do QSA do CNPJá e grava **só o resultado** em
+  `dgt_representanteqsa` — os nomes do QSA não são gravados nem exibidos.
+  Comparação **por palavras** (dez/2026; antes era igualdade exata): sem acento e sem
+  maiúsculas, ignorando DA, DE, DO, DAS, DOS e E; inicial abreviada vale ("J." casa
+  com "JOSE"):
+  - **Consta** — primeiro e último nome batem e todas as palavras digitadas estão no
+    nome do QSA (ex.: sem o nome do meio, com ou sem "de/da");
+  - **Conferir** — primeiro nome e mais alguma palavra batem, mas não tudo (sobrenome
+    a mais ou a menos): alerta na aba Ficha, **sem** exigir procuração;
+  - **Não consta** — o resto, inclusive só o primeiro nome igual;
+  - **Sem QSA** — a Receita não devolveu o quadro;
+  - **Conferido** — marcado por Suprimentos no botão **"Conferido: tem poderes"**
+    (aba Ficha, quando há alerta). Tira a exigência de procuração, registra no
+    histórico quem e quando (observação opcional) e a consulta CNPJ **não
+    sobrescreve**. Trocar o representante em "Editar dados da ficha" limpa o valor
+    (volta a ser calculado na próxima consulta CNPJ).
+
+  "Não consta" → alerta na aba Ficha (**"Representante não consta no QSA: exigir
   procuração"**) e o tipo **"Procuração / instrumento de poderes"** passa a ser
   obrigatório para o fornecedor. **Decidido:** a procuração é conferida por
   **Suprimentos** no **Conferir**, como os demais documentos (o portal exige o
@@ -883,11 +1033,11 @@ Fornecedor Suspenso ou inativo: o botão fica desativado.
    fechamento automático, lembrete a cada 3 dias, bloqueio depois de recusa.
    - documento pelo modelo, com `filename` **`Ficha_<protocolo>.docx`** (o fluxo do
      webhook só trata arquivos que começam com `Ficha_`) e as 60 variáveis;
-   - signatários: o representante (nome e e-mail do diálogo; nome com uma palavra só
-     ganha " Representante") e Suprimentos (configuração do passo), com aviso de
-     pedido, lembrete e documento assinado por e-mail;
-   - requisitos: representante `agree` como `legal_representative`, Suprimentos como
-     `receipt`, os dois com `provide_evidence` por e-mail;
+   - signatário: **só o representante** (nome e e-mail do diálogo; nome com uma
+     palavra só ganha " Representante"), com aviso de pedido, lembrete e documento
+     assinado por e-mail. A DGT deixou de assinar em 22/12/2026;
+   - requisitos: representante `agree` como `legal_representative`, com
+     `provide_evidence` por e-mail;
    - ativa (`running`) e notifica.
    - Falha no meio: o rascunho criado é excluído e a mensagem diz a etapa e o código
      do Clicksign, sem e-mail e sem CPF.
@@ -922,10 +1072,11 @@ Simples vazios viram "Não se aplica", certificações vazias viram "Nenhuma inf
 **Configuração não segura do passo** `dgt_ConsultarFornecedor` (acrescentar):
 
 ```json
-{ "clicksignModelo": "<uuid do modelo da ficha no Clicksign>",
-  "clicksignSignatarioDgtNome": "<nome de quem assina por Suprimentos>",
-  "clicksignSignatarioDgtEmail": "<e-mail de quem assina por Suprimentos>" }
+{ "clicksignModelo": "<uuid do modelo da ficha no Clicksign>" }
 ```
+
+`clicksignSignatarioDgtNome` e `clicksignSignatarioDgtEmail` não são mais usados (a DGT
+não assina desde 22/12/2026); se continuarem no JSON, são ignorados.
 
 **Depois (não feito agora): Fluxo 1 chamando esta ação.** Para ficar uma implementação
 só, o Fluxo 1 pode trocar as chamadas diretas ao Clicksign por *Executar uma ação não
@@ -964,6 +1115,105 @@ Ao lado do e-mail ficam três botões:
 
 Fornecedor Suspenso ou inativo: os dois envios ficam desativados; alterar o e-mail
 continua liberado.
+
+## 9e. Ajustes da reunião com Suprimentos (dez/2026)
+
+**Questionário de integridade (item 6):** as telas de edição oferecem só **Sim** e
+**Não**. Fichas antigas com "Não se aplica / Não sei" continuam exibindo o valor (o
+seletor mostra a opção antiga só para quem a tem). Os pontos de atenção, o mapa do
+Fluxo 1 e as variáveis do Clicksign não mudam. **Com você:** tirar a opção do Forms.
+
+**Documentos obrigatórios:** nas sugestões, "Comprovante dos dados bancários" deixa
+de ser obrigatório e "Ficha cadastral assinada (SUP-CPL-01)" passa a ser (o plugin já
+cria esse tipo como obrigatório quando não existe). A ficha assinada **não** entra nos
+pedidos ao fornecedor (e-mail do Fluxo 1, "Documentos pendentes" e "Solicitar
+documentos"): chega sozinha pelo Clicksign. Nenhuma outra regra trata o comprovante
+bancário ou a RTC como obrigatórios (tudo vem de `dgt_obrigatorio`). **Com você:**
+desmarcar "Obrigatório" no comprovante bancário e na RTC e marcar na SUP-CPL-01, em
+Tipos de documento. Efeito na SUP-CPL-01 obrigatória: ciclo em Ficha recebida ou
+Documentos pendentes mostra a ficha como "Faltando" e o avanço automático espera por
+ela; ciclo adiante não é bloqueado nem volta; fornecedores homologados sem a ficha
+assinada no portal passam a mostrar "Faltando: Ficha cadastral assinada" (informativo).
+O subtítulo da edição de dados bancários (troca de conta) continua pedindo o
+comprovante: é regra antifraude interna, não pedido ao fornecedor.
+
+**Outros anexos:** tipo **"Outros anexos"** (não obrigatório, sem validade; criado
+por "Criar sugestões" ou pelo script). Aceita **vários arquivos**: um não substitui o
+outro. Cada anexo tem título (obrigatório), data e observação, vai para a pasta do
+fornecedor no SharePoint e aparece na lista do tipo em Documentos. O tipo é
+reconhecido pelo nome (`NOME_TIPO_OUTROS_ANEXOS`); não renomeie.
+
+**Anotações e referências:** aba **Anotações** no detalhe do fornecedor, mais novas
+primeiro. Ficam em `dgt_fornecedorhistorico` (sem coluna nova): `dgt_name` =
+"Anotação" ou "Referência" (empresa · contato · observação), autor e data da própria
+linha. Editar e excluir: só o autor (pelo nome) ou o administrador do módulo; editar
+marca "(editada em … por …)"; excluir não apaga — a linha vira "Anotação (excluída)"
+e sai da lista. Editar e excluir registram uma linha no Histórico; as anotações em si
+não aparecem na aba Histórico. O bloqueio de CPF/CNPJ/dados bancários vale aqui.
+
+**Consultas complementares (Infosimples, por CNPJ):** gravam só o resumo em
+`dgt_fornecedorconsulta` (não viram documento). Aba Consultas › **Consultas
+complementares** (todas, uma por chamada) ou uma a uma. Rota vazia = "Sem cobertura",
+sem chamada e sem custo.
+
+| Código (`dgt_tipo`) | Rota | O que grava | Ponto de atenção |
+|---|---|---|---|
+| `pgfn_devedores` (PGFN_DEVEDORES) | `receita-federal/pgfn/devedores` | Consta/Não consta, total, tributário/não tributário, naturezas | **Consta** |
+| `divida_ativa` (DIVIDA_ATIVA) | por UF em `rotasDividaAtiva` (ex.: `"SC": "sefaz/sc/divida-ativa"`) | Consta/Não consta, valor, impostos | **Consta** |
+| `sintegra` (SINTEGRA) | por UF em `rotasSintegra` (`sintegra/rs`, `sintegra/sc`, `sintegra/mt` ou `sintegra/unificada?uf={uf}`) | IE, situação, data, regime (uma linha por IE); **sócios/participantes com CPF são descartados** | IE não habilitada, suspensa, baixada, inapta, cancelada… |
+| `comprot` (COMPROT) | `comprot/processo` + `data_inicio`/`data_fim` (últimos `comprotAnos`, padrão 5) | quantidade e lista (número, assunto, situação); sem interessados | processo **ativo** (ou "Verificar" quando a fonte não detalha a situação) |
+| `mte_processos` (MTE_PROCESSOS) | `mte/processo-empregador` | total e lista (processo, tipo, situação, UF) | total > 0 |
+| `mte_salarial` (MTE_SALARIAL) | `mte/transparencia-salarial` | empregados e diferença salarial (%) | não; sem relatório = **"Não se aplica"** |
+
+- `rotasComplementares` troca ou desliga as rotas fixas:
+  `{ "pgfn_devedores": "", "comprot": "comprot/processo" }` (`""` = desligada).
+- **Comprot** só atende de segunda a sexta, 8h–22h (Brasília): fora disso o plugin
+  não chama (sem custo) nem grava linha.
+- Código 612 (sem registro na fonte) vira "Não consta"/"Nada consta"/"Não se
+  aplica" — **é cobrado**. 611 segue a regra de 2 seguidos no lote. **A confirmar na
+  primeira execução real:** se "não consta" (PGFN, dívida ativa) e "sem relatório"
+  (salarial) voltam mesmo como 612.
+- Comprovante da fonte no resumo: PGFN, dívida ativa e MTE; **não** para Sintegra e
+  Comprot (podem trazer pessoas). Todo texto passa pela máscara de CPF.
+- **Lote:** `{ "acao": "lote", "consultas": ["complementares"], "limite": 20 }` —
+  fornecedores ativos com alguma consulta sem resultado nos últimos
+  `diasEntreConsultas` dias; roda só as que faltam. **Com você:** incluir essa
+  chamada no fluxo do lote (separada das certidões e de cnpj/sancoes), num horário
+  útil se quiser o Comprot.
+- Custo estimado (tabela de dez/2026): ~R$ 1,60 por fornecedor a cada rodada de b–g.
+
+**CND estadual:** SC e MT por configuração (`"SC": "sefaz/sc/certidao-debitos"`,
+`"MT": "sefaz/mt/certidao-debitos"` em `rotasEstaduais`). Para UF sem rota própria,
+`"rotaEstadualPadrao": "sefaz/certidao-debitos?uf={uf}"` usa a rota unificada —
+**exceto MG, PE e SP** (exigem login gov.br ou certificado A1) **e SC** (exige
+`cpf_emissao`; usa a rota própria). Vazio = desligada (padrão).
+
+**Consultas manuais (antecedentes criminais — Polícia Federal):** seção **Consultas
+manuais** na aba Consultas, só para quem tem **Executa consultas manuais**, com o
+texto fixo: *"Consulta de dado pessoal de natureza criminal. Use só para
+sócios/representantes do fornecedor em homologação, com a base legal validada pelo
+Jurídico."*
+- O usuário digita **nome completo, data de nascimento e CPF** (a API exige nome e
+  nascimento; nada vem do QSA). Ação do plugin `consultaManual`
+  (`{ "acao": "consultaManual", "fornecedorId": "...", "codigo": "antecedentes_pf",
+  "parametros": { "nome", "nascimento", "cpf" } }`), que confere a permissão no
+  servidor e valida os dados (as mensagens nunca repetem o valor digitado).
+- Grava em `dgt_fornecedorconsulta` (tipo `ANTECEDENTES_PF`): resultado, nome, **CPF
+  mascarado** (`***.456.789-**`), número e datas da certidão. **Não grava** o texto da
+  fonte (traz o CPF) nem a data de nascimento. O CPF não vai para log, rastreamento,
+  histórico, e-mail ou mensagem de erro; o histórico do fornecedor só registra
+  "Consulta manual executada" (sem nome, CPF ou resultado).
+- Resultado: **"Nada consta"** (certidão emitida) ou **"Não emitida – conferir"** — a
+  própria PF diz que não emitir não significa pendência; nunca vira "Consta".
+- O **PDF** (contém o CPF) volta do plugin para o portal, que salva em
+  `Fornecedores/<pasta do fornecedor>/Consultas restritas` e põe o link no resumo.
+  **Com você (SharePoint):** um administrador do site cria a regra de permissão da
+  pasta "Consultas restritas" (quebrar herança; só quem tem a permissão) **antes do
+  primeiro uso**. Proteção no Dataverse: a tabela de consultas é lida por todos do
+  módulo; a tela filtra pela permissão e o resumo não tem dado sensível. Bloqueio
+  também no Dataverse (tabela/coluna com segurança de campo) ficou para depois.
+- Novas consultas manuais: `CONSULTAS_MANUAIS` (portal: código, rótulo, parâmetros)
+  e o plugin, que só aceita códigos que conhece (`rotasConsultasManuais` troca a rota).
 
 ## 10. E-mails do módulo — fila padrão do portal
 
@@ -1137,3 +1387,7 @@ cd scripts\dataverse
    se há ciclos reais.
 4. Regra operacional do protocolo no nome do arquivo enviado ao Clicksign (seção 8,
    Fluxo 2b).
+5. Consultas complementares: confirmar na primeira execução real os códigos de "não
+   consta" (PGFN, dívida ativa) e de "sem relatório" (transparência salarial) — seção 9e.
+6. Antecedentes criminais: validação do Jurídico e permissão da pasta "Consultas
+   restritas" no SharePoint antes de liberar a permissão a alguém (seção 9e).

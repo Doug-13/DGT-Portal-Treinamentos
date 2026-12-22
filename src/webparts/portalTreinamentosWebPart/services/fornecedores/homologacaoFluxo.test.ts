@@ -119,16 +119,19 @@ describe('Homologação no motor de fluxos', () => {
       pendencias: [
         { tipo: tipo('Contrato social'), estado: 'Faltando' },
         { tipo: tipo('CND Federal', 'cnd_federal'), estado: 'Faltando' },
-        { tipo: tipo('PGR'), estado: 'Vencido' }
+        { tipo: tipo('PGR'), estado: 'Vencido' },
+        // obrigatória, mas vem do Clicksign: não se pede ao fornecedor
+        { tipo: tipo('Ficha cadastral assinada (SUP-CPL-01)'), estado: 'Faltando' },
+        { tipo: tipo('Ficha de Cadastro SUP-CPL-01 assinada'), estado: 'Faltando' }
       ],
-      faltando: 2, vencidos: 1, aVencer: 0
+      faltando: 4, vencidos: 1, aVencer: 0
     } as unknown as ISituacaoDocumental;
     expect(documentosManuaisPendentes(situacao)).toEqual(['Contrato social', 'PGR (vencido)']);
   });
 
   it('pacote SUP-HOM da documentação: válido, com os ids e resultados que o portal espera', () => {
     const resultado = interpretarPacote(pacote(), {
-      areas: [{ id: 'a-sup', sigla: 'SUY', nome: 'Supply' }, { id: 'a-jur', sigla: 'JUR', nome: 'Jurídico' }],
+      areas: [{ id: 'a-sup', sigla: 'SUY', nome: 'Supply' }, { id: 'a-jur', sigla: 'JUR', nome: 'Jurídico' }, { id: 'a-seg', sigla: 'SEG', nome: 'Segurança' }],
       usuarios: [],
       processos: []
     });
@@ -164,6 +167,27 @@ describe('Homologação no motor de fluxos', () => {
     expect(evento && evento.tipo).toBe('eventoNotificacao');
     expect(evento && evento.notificacoes && evento.notificacoes[0].destinatarios[0].referenciaId).toBe('a-sup');
     expect(definicao && definicao.transicoes.some(t => t.origemId === 'evento-reprovado' && t.destinoId === 'reprovado')).toBe(true);
+
+    // Integrações (opcional): pergunta obrigatória na Análise Suprimentos,
+    // gateway depois do aviso de resultado; "Sim" vai para a tarefa da SEG,
+    // o padrão segue direto para Homologado (ciclos antigos, sem o campo).
+    const sup = json.fluxo.elementos.filter(e => e.id === 'analise-suprimentos')[0] as unknown as { campos: Array<{ chave: string; obrigatorio?: boolean }> };
+    expect(sup.campos.some(c => c.chave === 'encaminharIntegracoes' && c.obrigatorio)).toBe(true);
+    const integracoes = json.fluxo.elementos.filter(e => e.id === 'integracoes')[0];
+    expect((integracoes.responsaveis || []).map(r => (r as unknown as { area: string }).area)).toEqual(['SEG']);
+    // a ação de Integrações não é decisão (a decisão continua sendo a do Jurídico)
+    expect(acoes('integracoes').map(resultadoPelaAcao).filter(Boolean)).toEqual([]);
+    const transicoes = (JSON.parse(pacote()) as { fluxo: { transicoes: Array<{ de: string; para: string; quando?: { campo?: string; valor?: string }; padrao?: boolean }> } }).fluxo.transicoes;
+    const doGateway = transicoes.filter(t => t.de === 'precisa-integracoes');
+    expect(doGateway.filter(t => t.quando && t.quando.campo === 'encaminharIntegracoes' && t.quando.valor === 'Sim').map(t => t.para)).toEqual(['integracoes']);
+    expect(doGateway.filter(t => t.padrao).map(t => t.para)).toEqual(['homologado']);
+  });
+
+  it('etapa Integrações do fluxo vira a coluna Integrações do kanban', () => {
+    expect(etapaKanbanDoFluxo('integracoes', 'Integrações', false)).toBe('Integrações');
+    expect(etapaKanbanDoFluxo('outro-id', 'Integração com Segurança', false)).toBe('Integrações');
+    expect(etapaKanbanDoFluxo('integracoes', 'Integrações', true)).toBe('Concluído');
+    expect(etapaFluxoDaColuna('Integrações')).toBe('integracoes');
   });
 });
 

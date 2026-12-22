@@ -24,7 +24,8 @@ namespace DGT.Treinamentos.Plugins
     //   2. POST envelopes/{id}/documents   (modelo + 60 variáveis;
     //      filename "Ficha_<protocolo>.docx" — o fluxo do webhook só trata
     //      arquivos que começam com "Ficha_")
-    //   3. POST envelopes/{id}/signers     (representante e Suprimentos)
+    //   3. POST envelopes/{id}/signers     (só o representante legal; desde
+    //      dez/2026 a DGT não assina a ficha)
     //   4. POST envelopes/{id}/bulk_requirements (atomic:operations)
     //   5. PATCH envelopes/{id} status running
     //   6. POST envelopes/{id}/notifications
@@ -102,7 +103,6 @@ namespace DGT.Treinamentos.Plugins
     {
         public DadosFichaEnvio Dados = new DadosFichaEnvio();
         public Signatario Representante = new Signatario();
-        public Signatario Suprimentos = new Signatario();
         public string ChaveModelo = string.Empty;
         public string EnvelopeAnteriorId = string.Empty;
         public DateTime DataEnvio = DateTime.Today;   // Brasília
@@ -358,16 +358,15 @@ namespace DGT.Treinamentos.Plugins
             }
         };
 
-        // Representante: agree como legal_representative; Suprimentos: receipt.
-        // Os dois com provide_evidence por e-mail.
-        public static JObject CorpoRequisitos(string documentoId, string representanteId, string suprimentosId)
+        // Só o representante assina: agree como legal_representative, com
+        // provide_evidence por e-mail. (A DGT deixou de assinar em dez/2026.)
+        public static JObject CorpoRequisitos(string documentoId, string representanteId)
         {
-            var operacoes = new JArray();
-            foreach (var par in new[] { new[] { representanteId, "legal_representative" }, new[] { suprimentosId, "receipt" } })
+            var operacoes = new JArray
             {
-                operacoes.Add(Requisito(documentoId, par[0], new JObject { ["action"] = "agree", ["role"] = par[1] }));
-                operacoes.Add(Requisito(documentoId, par[0], new JObject { ["action"] = "provide_evidence", ["auth"] = "email" }));
-            }
+                Requisito(documentoId, representanteId, new JObject { ["action"] = "agree", ["role"] = "legal_representative" }),
+                Requisito(documentoId, representanteId, new JObject { ["action"] = "provide_evidence", ["auth"] = "email" })
+            };
             return new JObject { ["atomic:operations"] = operacoes };
         }
 
@@ -435,11 +434,8 @@ namespace DGT.Treinamentos.Plugins
                 var representanteId = IdCriado(Chamar(http, "POST", $"envelopes/{envelopeId}/signers", ContentTypeJsonApi,
                     CorpoSignatario(p.Representante), "incluir o representante"), "signatário");
 
-                var suprimentosId = IdCriado(Chamar(http, "POST", $"envelopes/{envelopeId}/signers", ContentTypeJsonApi,
-                    CorpoSignatario(p.Suprimentos), "incluir Suprimentos"), "signatário");
-
                 Chamar(http, "POST", $"envelopes/{envelopeId}/bulk_requirements", ContentTypeAtomico,
-                    CorpoRequisitos(documentoId, representanteId, suprimentosId), "definir as assinaturas");
+                    CorpoRequisitos(documentoId, representanteId), "definir as assinaturas");
 
                 Chamar(http, "PATCH", $"envelopes/{envelopeId}", ContentTypeJsonApi,
                     CorpoStatus(envelopeId, "running"), "ativar o envelope");

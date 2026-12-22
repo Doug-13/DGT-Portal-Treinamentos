@@ -23,15 +23,54 @@
 
 export type NivelColaboradores = 'nenhum' | 'semCpf' | 'completo';
 
+// Permissões extras por pessoa (coluna dgt_permissoes, lista JSON), sem
+// precisar ser administrador do módulo:
+//   tiposDocumento   → cria e edita tipos de documento (o administrador
+//                      do módulo já pode, sem marcar);
+//   consultasManuais → executa e vê as consultas manuais (antecedentes
+//                      criminais). Dado sensível: vale só para quem tem a
+//                      marcação, inclusive administradores. O plugin
+//                      confere de novo no servidor.
+export type PermissaoFornecedores = 'tiposDocumento' | 'consultasManuais';
+
+export const PERMISSOES_FORNECEDORES: Array<{ id: PermissaoFornecedores; rotulo: string; descricao: string }> = [
+  { id: 'tiposDocumento', rotulo: 'Gerencia tipos de documento', descricao: 'Cria e edita tipos de documento sem ser administrador do módulo.' },
+  { id: 'consultasManuais', rotulo: 'Executa consultas manuais', descricao: 'Consulta antecedentes criminais de sócios/representantes e vê o resultado. Vale também para administradores: marque só quem precisa.' }
+];
+
 // Linha de dgt_fornecedoracesso (uma por pessoa com regra própria).
 export interface IAcessoColaboradores {
   id: string;
   usuarioId: string;
   usuarioNome: string;
   nivel: NivelColaboradores;
+  permissoes: PermissaoFornecedores[];
   alteradoPor: string;
   alteradoEm: string;
 }
+
+// Valor gravado em dgt_permissoes → lista conhecida (ignora o resto).
+export const lerPermissoes = (valor: unknown): PermissaoFornecedores[] => {
+  let lista: unknown = [];
+  try {
+    lista = typeof valor === 'string' && valor.trim() ? JSON.parse(valor) : [];
+  } catch {
+    lista = [];
+  }
+  const conhecidas = PERMISSOES_FORNECEDORES.map(p => p.id);
+  return Array.isArray(lista)
+    ? conhecidas.filter(p => (lista as unknown[]).some(v => String(v).trim() === p))
+    : [];
+};
+
+export const gravarPermissoes = (permissoes: PermissaoFornecedores[]): string =>
+  JSON.stringify(lerPermissoes(JSON.stringify(permissoes)));
+
+export const podeGerenciarTipos = (administra: boolean, permissoes: PermissaoFornecedores[]): boolean =>
+  administra || permissoes.indexOf('tiposDocumento') >= 0;
+
+export const podeConsultasManuais = (permissoes: PermissaoFornecedores[]): boolean =>
+  permissoes.indexOf('consultasManuais') >= 0;
 
 // Pessoa com o módulo Fornecedores liberado (lista da aba Acessos).
 export interface IUsuarioModuloFornecedores {
@@ -45,7 +84,7 @@ export interface IUsuarioModuloFornecedores {
 export const NIVEL_COLABORADORES_PADRAO: NivelColaboradores = 'semCpf';
 
 export const NIVEIS_COLABORADORES: Array<{ id: NivelColaboradores; rotulo: string; descricao: string }> = [
-  { id: 'nenhum', rotulo: 'Não vê', descricao: 'Não vê a seção Colaboradores nem o histórico sobre colaboradores.' },
+  { id: 'nenhum', rotulo: 'Não vê', descricao: 'Não vê a seção Prestadores terceiros nem o histórico sobre eles.' },
   { id: 'semCpf', rotulo: 'Vê sem CPF', descricao: 'Nomes, funções, documentos e observações; sem o CPF.' },
   { id: 'completo', rotulo: 'Vê tudo', descricao: 'Inclusive o CPF (também exige o perfil de campo do CPF no Dataverse).' }
 ];

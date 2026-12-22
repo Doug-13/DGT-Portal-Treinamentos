@@ -104,19 +104,42 @@ export const bloqueioEnvioJuridico = (
   if (elementoAtual !== ETAPA_ANALISE_SUPRIMENTOS || resultadoAcao !== 'enviado') { return ''; }
   if ((ciclo.motivo || '').trim() !== MOTIVO_CADASTRO_INICIAL) { return ''; }
   if (fichaAssinada(fornecedor)) { return ''; }
-  return 'A ficha ainda não foi assinada no Clicksign. No cadastro inicial, ela é pré-requisito para enviar ao Jurídico: aguarde a assinatura do representante e de Suprimentos (aba Ficha › item 8).';
+  return 'A ficha ainda não foi assinada no Clicksign. No cadastro inicial, ela é pré-requisito para enviar ao Jurídico: aguarde a assinatura do representante legal (aba Ficha › item 8).';
 };
 
 // ------------------------------------------------------------
 // Poderes de quem assina (representante x QSA da Receita)
 // ------------------------------------------------------------
 
+// Valores de dgt_representanteqsa (gravados pelo plugin na consulta CNPJ,
+// exceto "Conferido", que o analista marca no portal).
 export const QSA_NAO_CONSTA = 'Não consta';
+export const QSA_CONFERIR = 'Conferir';
+export const QSA_CONFERIDO = 'Conferido';
 export const NOME_TIPO_PROCURACAO = 'Procuração / instrumento de poderes';
 export const ALERTA_PROCURACAO = 'Representante não consta no QSA: exigir procuração';
+export const ALERTA_CONFERIR_QSA = 'Nome do representante parecido com um nome do QSA: conferir os poderes';
 
 export const exigeProcuracao = (f: Pick<IFornecedor, 'representanteQsa'>): boolean =>
   (f.representanteQsa || '').trim() === QSA_NAO_CONSTA;
+
+// Semelhança parcial: alerta para conferência manual, sem exigir procuração.
+export const qsaPedeConferencia = (f: Pick<IFornecedor, 'representanteQsa'>): boolean =>
+  (f.representanteQsa || '').trim() === QSA_CONFERIR;
+
+export const poderesConferidos = (f: Pick<IFornecedor, 'representanteQsa'>): boolean =>
+  (f.representanteQsa || '').trim() === QSA_CONFERIDO;
+
+// O botão "Conferido: tem poderes" aparece quando há alerta (não consta ou conferir).
+export const podeMarcarPoderesConferidos = (f: Pick<IFornecedor, 'representanteQsa'>): boolean =>
+  exigeProcuracao(f) || qsaPedeConferencia(f);
+
+const normalizarNomePessoa = (valor: string): string =>
+  (valor || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ').trim();
+
+// Mudou a pessoa (não só acento, caixa ou espaços)?
+export const representanteMudou = (antes: string, depois: string): boolean =>
+  normalizarNomePessoa(antes) !== normalizarNomePessoa(depois);
 
 const normalizarNome = (valor: string): string =>
   (valor || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/\s+/g, ' ').trim();

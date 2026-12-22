@@ -8,8 +8,13 @@ import {
   ANEXOS_SIMPLES,
   CATEGORIAS_FORNECEDOR,
   CERTIDOES,
+  CONSULTAS_COMPLEMENTARES,
   CodigoCertidao,
+  CodigoComplementar,
+  TIPOS_CONSULTA_RESTRITA,
+  consultaEmAtencao,
   CRITICIDADES,
+  ehTipoOutrosAnexos,
   Criticidade,
   FAIXAS_FATURAMENTO_SIMPLES,
   PORTES_FICHA,
@@ -79,6 +84,12 @@ import {
 import FichaFornecedorView from './FichaFornecedorView';
 import HomologacaoFornecedorView, { IContextoFluxoHomologacao } from './HomologacaoFornecedorView';
 import ContratosFornecedorView, { CamposContrato } from './ContratosFornecedorView';
+import AnotacoesFornecedorView from './AnotacoesFornecedorView';
+import ConsultasManuaisView from './ConsultasManuaisView';
+
+import {
+  ehLinhaDeAnotacao
+} from '../../services/fornecedores/anotacoes';
 
 import {
   IDadosContrato,
@@ -105,7 +116,7 @@ import {
 
 const STATUS_RESTRITOS: StatusFornecedor[] = ['Homologado', 'Suspenso', 'Bloqueado', 'Descredenciado', 'Reprovado'];
 
-export type Secao = 'dados' | 'ficha' | 'documentos' | 'contratos' | 'consultas' | 'homologacao' | 'historico';
+export type Secao = 'dados' | 'ficha' | 'documentos' | 'contratos' | 'consultas' | 'homologacao' | 'anotacoes' | 'historico';
 
 const SECOES: Array<{ id: Secao; rotulo: string }> = [
   { id: 'dados', rotulo: 'Dados' },
@@ -114,8 +125,14 @@ const SECOES: Array<{ id: Secao; rotulo: string }> = [
   { id: 'contratos', rotulo: 'Contratos' },
   { id: 'consultas', rotulo: 'Consultas' },
   { id: 'homologacao', rotulo: 'Homologação' },
+  { id: 'anotacoes', rotulo: 'Anotações' },
   { id: 'historico', rotulo: 'Histórico' }
 ];
+
+// Avisos do plugin (ex.: configuração inválida), sem repetir entre chamadas.
+const guardarAvisos = (destino: string[], r: { avisos?: string[] }): void => {
+  (r.avisos || []).forEach(a => { if (destino.indexOf(a) < 0) { destino.push(a); } });
+};
 
 const opcoes = (lista: string[], atual: string): string[] =>
   atual && lista.indexOf(atual) < 0 ? lista.concat([atual]) : lista;
@@ -348,6 +365,9 @@ const DocumentoModal: React.FC<{
   salvar: (dados: { titulo: string; emissao: string; vencimento: string; observacoes: string; arquivo?: File; linkArquivo?: string }) => Promise<void>;
 }> = ({ tipo, envioDisponivel, fechar, salvar }) => {
 
+  // "Outros anexos": título próprio; um anexo não substitui o outro.
+  const avulso = ehTipoOutrosAnexos(tipo.nome);
+  const [tituloAnexo, setTituloAnexo] = React.useState('');
   const [emissao, setEmissao] = React.useState('');
   const [vencimento, setVencimento] = React.useState('');
   const [vencimentoManual, setVencimentoManual] = React.useState(false);
@@ -365,10 +385,14 @@ const DocumentoModal: React.FC<{
   };
 
   const confirmar = async (): Promise<void> => {
+    if (avulso && !tituloAnexo.trim()) {
+      setErro('Informe o título do anexo (ex.: Proposta comercial 2026).');
+      return;
+    }
     setGravando(true);
     setErro('');
     try {
-      await salvar({ titulo: tipo.nome, emissao, vencimento, observacoes, arquivo, linkArquivo: link });
+      await salvar({ titulo: avulso ? tituloAnexo.trim() : tipo.nome, emissao, vencimento, observacoes, arquivo, linkArquivo: link });
     } catch (e) {
       setErro(String((e as Error)?.message || e));
       setGravando(false);
@@ -378,7 +402,9 @@ const DocumentoModal: React.FC<{
   return (
     <Modal
       titulo={tipo.nome}
-      subtitulo={tipo.descricao || 'Registre a versão atual do documento. A anterior fica no histórico.'}
+      subtitulo={avulso
+        ? 'Anexo avulso (proposta, apresentação, e-mail salvo). Cada anexo fica na lista: um não substitui o outro.'
+        : (tipo.descricao || 'Registre a versão atual do documento. A anterior fica no histórico.')}
       aoFechar={() => { if (!gravando) { fechar(); } }}
       largura={620}
       rodape={(
@@ -397,9 +423,18 @@ const DocumentoModal: React.FC<{
         </Selo>
       </div>
 
+      {avulso && (
+        <div style={{ marginBottom: '10px' }}>
+          <label style={rotulo} htmlFor="doc-titulo">Título do anexo</label>
+          <input id="doc-titulo" style={campo} value={tituloAnexo} maxLength={150} onChange={e => setTituloAnexo(e.target.value)}
+            placeholder="Ex.: Proposta comercial 2026" />
+          <div style={ajuda}>Não coloque CPF, dados bancários ou outros dados pessoais no título.</div>
+        </div>
+      )}
+
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '10px 14px' }}>
         <div>
-          <label style={rotulo} htmlFor="doc-emissao">Emissão</label>
+          <label style={rotulo} htmlFor="doc-emissao">{avulso ? 'Data do anexo' : 'Emissão'}</label>
           <input id="doc-emissao" type="date" style={campo} value={emissao} onChange={e => mudarEmissao(e.target.value)} />
         </div>
         <div>
@@ -649,6 +684,8 @@ const DetalheFornecedorView: React.FC<{
   administra: boolean;
   // Acesso aos colaboradores dos terceiros (aba Acessos).
   nivelColaboradores: NivelColaboradores;
+  // Permissão "Executa consultas manuais" (antecedentes criminais).
+  consultasManuais?: boolean;
   usuarioNome: string;
   secaoInicial?: Secao;
   // Atalho da revisão periódica: abre a aba Homologação com o "Abrir ciclo"
@@ -658,7 +695,7 @@ const DetalheFornecedorView: React.FC<{
   motor?: IContextoFluxoHomologacao;
   voltar: () => void;
   aoAlterar: (aviso?: string) => Promise<void>;
-}> = ({ servico, fornecedor, tipos, tiposColaborador, administra, nivelColaboradores, usuarioNome, secaoInicial, abrirCicloPeriodico, motor, voltar, aoAlterar }) => {
+}> = ({ servico, fornecedor, tipos, tiposColaborador, administra, nivelColaboradores, consultasManuais, usuarioNome, secaoInicial, abrirCicloPeriodico, motor, voltar, aoAlterar }) => {
 
   // Reativado (saiu de Suspenso/inativo): só SUGERE o ciclo de atualização periódica.
   const [sugerirCiclo, setSugerirCiclo] = React.useState(false);
@@ -717,17 +754,19 @@ const DetalheFornecedorView: React.FC<{
 
   const carregarConsultas = React.useCallback(async (): Promise<void> => {
     try {
-      setConsultas(await servico.listarConsultas(fornecedor.id));
+      setConsultas(await servico.listarConsultas(fornecedor.id, !!consultasManuais));
     } catch (e) {
       setErro(String((e as Error)?.message || e));
     }
-  }, [servico, fornecedor.id]);
+  }, [servico, fornecedor.id, consultasManuais]);
 
   const carregarHistorico = React.useCallback(async (): Promise<void> => {
     try {
       const linhas = await servico.listarHistorico(fornecedor.id);
       // Sem acesso aos colaboradores: as linhas sobre eles não aparecem.
-      setHistorico(verColaboradoresPermitido ? linhas : linhas.filter(h => !ehHistoricoDeColaborador(h.acao)));
+      // Anotações e referências têm aba própria (ficam fora do histórico).
+      const semAnotacoes = linhas.filter(h => !ehLinhaDeAnotacao(h.acao));
+      setHistorico(verColaboradoresPermitido ? semAnotacoes : semAnotacoes.filter(h => !ehHistoricoDeColaborador(h.acao)));
     } catch (e) {
       setErro(String((e as Error)?.message || e));
     }
@@ -752,6 +791,7 @@ const DetalheFornecedorView: React.FC<{
   const consultarCertidoes = async (codigos: CodigoCertidao[]): Promise<void> => {
     setErro('');
     const partes: string[] = [];
+    const avisos: string[] = [];
     try {
       for (let i = 0; i < codigos.length; i++) {
         const certidao = CERTIDOES.filter(c => c.codigo === codigos[i])[0];
@@ -759,6 +799,7 @@ const DetalheFornecedorView: React.FC<{
         const r = await servico.consultar(fornecedor.id, [codigos[i]], usuarioNome);
         const item = r.certidoes && r.certidoes[codigos[i]];
         partes.push(`${certidao.rotulo}: ${item ? item.mensagem : 'sem resposta'}`);
+        guardarAvisos(avisos, r);
       }
     } catch (e) {
       setErro(String((e as Error)?.message || e));
@@ -766,7 +807,31 @@ const DetalheFornecedorView: React.FC<{
       setConsultando('');
       await carregarConsultas();
       await carregarDocumentos();
-      await aoAlterar(partes.join(' · '));
+      await aoAlterar(partes.concat(avisos).join(' · '));
+    }
+  };
+
+  // Consultas complementares (PGFN devedores, dívida ativa, Sintegra,
+  // Comprot, MTE): uma chamada por consulta, para caber no tempo.
+  const consultarComplementares = async (codigos: CodigoComplementar[]): Promise<void> => {
+    setErro('');
+    const partes: string[] = [];
+    const avisos: string[] = [];
+    try {
+      for (let i = 0; i < codigos.length; i++) {
+        const item = CONSULTAS_COMPLEMENTARES.filter(c => c.codigo === codigos[i])[0];
+        setConsultando(`Consultando ${item.rotulo} (${i + 1} de ${codigos.length})…`);
+        const r = await servico.consultar(fornecedor.id, [codigos[i]], usuarioNome);
+        const resposta = r.complementares && r.complementares[codigos[i]];
+        partes.push(`${item.rotulo}: ${resposta ? resposta.mensagem : 'sem resposta'}`);
+        guardarAvisos(avisos, r);
+      }
+    } catch (e) {
+      setErro(String((e as Error)?.message || e));
+    } finally {
+      setConsultando('');
+      await carregarConsultas();
+      await aoAlterar(partes.concat(avisos).join(' · '));
     }
   };
 
@@ -779,6 +844,7 @@ const DetalheFornecedorView: React.FC<{
       if (r.cnpj) { partes.push(`CNPJ: ${r.cnpj.mensagem}`); }
       if (r.resultadoSancoes) { partes.push(`Sanções: ${r.resultadoSancoes}`); }
       if (r.leniencia && r.leniencia.registros > 0) { partes.push(`Leniência: ${r.leniencia.mensagem}`); }
+      guardarAvisos(partes, r);
       await carregarConsultas();
       await aoAlterar(partes.join(' · '));
     } catch (e) {
@@ -789,6 +855,9 @@ const DetalheFornecedorView: React.FC<{
   };
 
   const outrosTipos = tipos.filter(t => t.ativo && !tipoSeAplica(t, fornecedor.categoria));
+
+  // Consultas automáticas e complementares (as restritas ficam na seção própria).
+  const automaticas = (consultas || []).filter(c => TIPOS_CONSULTA_RESTRITA.indexOf(c.tipo) < 0);
 
   // Recebidos por e-mail (Fluxo 2), ainda sem tipo e datas.
   const aConferir = (documentos || []).filter(d => d.situacao === SITUACAO_A_CONFERIR);
@@ -846,7 +915,7 @@ const DetalheFornecedorView: React.FC<{
         {!fornecedor.ativo && <Selo tom="cinza">inativo</Selo>}
         {fornecedor.resultadoSancoes === 'Com registro' && <Selo tom="indigo">! sanção vigente</Selo>}
         {fornecedor.resultadoCertidoes === 'Com pendência' && <Selo tom="indigo">! certidão irregular</Selo>}
-        {verColaboradoresPermitido && <button type="button" style={botao('secundario')} onClick={() => setVerColaboradores(true)}>Colaboradores</button>}
+        {verColaboradoresPermitido && <button type="button" style={botao('secundario')} onClick={() => setVerColaboradores(true)}>Prestadores terceiros</button>}
       </div>
 
       {sugerirCiclo && (
@@ -963,7 +1032,38 @@ const DetalheFornecedorView: React.FC<{
                   </tr>
                 </thead>
                 <tbody>
-                  {situacao.itens.map(item => (
+                  {situacao.itens.map(item => ehTipoOutrosAnexos(item.tipo.nome) ? (
+                    // Anexos avulsos: vários arquivos, todos vigentes, listados aqui.
+                    <tr key={item.tipo.id}>
+                      <td style={celula} colSpan={5}>
+                        <div style={{ fontWeight: 600 }}>{item.tipo.nome}</div>
+                        <div style={{ fontSize: '12px', color: COR.texto2 }}>
+                          vários arquivos · um não substitui o outro · não registre CPF ou dados bancários no título
+                        </div>
+                        {(() => {
+                          const anexos = (documentos || [])
+                            .filter(d => d.tipoId === item.tipo.id && d.situacao === 'Vigente')
+                            .sort((x, y) => `${y.emissao}|${y.criadoEm}`.localeCompare(`${x.emissao}|${x.criadoEm}`));
+                          return anexos.length === 0
+                            ? <div style={{ fontSize: '13px', color: COR.texto2, marginTop: '4px' }}>Nenhum anexo.</div>
+                            : (
+                              <ul style={{ margin: '6px 0 0', paddingLeft: '18px', fontSize: '13.5px', lineHeight: 1.7 }}>
+                                {anexos.map(d => (
+                                  <li key={d.id}>
+                                    <strong>{d.titulo || d.arquivoNome || 'Anexo'}</strong> · {dataBr(d.emissao)} · {d.registradoPor || '—'}
+                                    {d.observacoes && <span style={{ color: COR.texto2 }}> · {d.observacoes}</span>}
+                                    {d.arquivoUrl && <> · <a href={d.arquivoUrl} target="_blank" rel="noopener noreferrer" style={{ color: COR.azul }}>abrir</a></>}
+                                  </li>
+                                ))}
+                              </ul>
+                            );
+                        })()}
+                      </td>
+                      <td style={{ ...celula, textAlign: 'right', verticalAlign: 'top' }}>
+                        <button type="button" style={botao('secundario')} onClick={() => setRegistrar(item.tipo)}>Adicionar anexo</button>
+                      </td>
+                    </tr>
+                  ) : (
                     <tr key={item.tipo.id}>
                       <td style={celula}>
                         <div style={{ fontWeight: 600 }}>{item.tipo.nome}</div>
@@ -1053,6 +1153,23 @@ const DetalheFornecedorView: React.FC<{
             </span>
           </div>
 
+          <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', alignItems: 'center', margin: '4px 0 10px' }}>
+            <button type="button" style={botao('principal', !!consultando)} disabled={!!consultando}
+              onClick={() => { consultarComplementares(CONSULTAS_COMPLEMENTARES.map(c => c.codigo)).catch(() => undefined); }}>
+              Consultas complementares
+            </button>
+            {CONSULTAS_COMPLEMENTARES.map(c => (
+              <button key={c.codigo} type="button" style={botao('secundario', !!consultando)} disabled={!!consultando}
+                onClick={() => { consultarComplementares([c.codigo]).catch(() => undefined); }}>
+                {c.rotulo}
+              </button>
+            ))}
+          </div>
+
+          <div style={ajuda}>
+            Complementares (Infosimples, só resumo, sem documento): PGFN devedores, dívida ativa estadual e Sintegra (quando a UF tem rota configurada),
+            Comprot (só de segunda a sexta, 8h–22h) e MTE (processos e transparência salarial). &quot;Consta&quot; e IE irregular aparecem em destaque.
+          </div>
           <div style={ajuda}>
             Automáticas: Receita (CNPJá); no Portal da Transparência, CEIS, CNEP, CEPIM e acordos de leniência (leniência é informativa e não altera o resultado de sanções);
             certidões pela Infosimples (CND Federal, FGTS, CNDT; estadual, municipal e CEAT do TRT quando a UF/município tem rota configurada). Certidão regular entra sozinha em Documentos.
@@ -1060,14 +1177,14 @@ const DetalheFornecedorView: React.FC<{
           </div>
 
           {!consultas && <div style={{ padding: '20px', color: COR.texto2 }}>Carregando consultas…</div>}
-          {consultas && consultas.length === 0 && <Aviso tipo="info">Nenhuma consulta registrada ainda.</Aviso>}
-          {consultas && consultas.length > 0 && (
+          {consultas && automaticas.length === 0 && <Aviso tipo="info">Nenhuma consulta registrada ainda.</Aviso>}
+          {consultas && automaticas.length > 0 && (
             <div style={{ display: 'grid', gap: '10px', marginTop: '10px' }}>
-              {consultas.map(c => (
-                <div key={c.id} style={{ ...painel, padding: '12px 16px', borderLeft: `4px solid ${/com registro|erro|situação:|em vigor|irregular|verificar/i.test(c.resultado) ? COR.indigo : COR.ciano}` }}>
+              {automaticas.map(c => (
+                <div key={c.id} style={{ ...painel, padding: '12px 16px', borderLeft: `4px solid ${consultaEmAtencao(c.resultado) ? COR.indigo : COR.ciano}` }}>
                   <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap', alignItems: 'center' }}>
                     <strong>{ROTULO_CONSULTA[c.tipo] || c.tipo}</strong>
-                    <Selo tom={/com registro|erro|situação:|em vigor|irregular|verificar/i.test(c.resultado) ? 'indigo' : /sem cobertura|não configurada/i.test(c.resultado) ? 'cinza' : 'ciano'}>{c.resultado}</Selo>
+                    <Selo tom={consultaEmAtencao(c.resultado) ? 'indigo' : /sem cobertura|não configurada/i.test(c.resultado) ? 'cinza' : 'ciano'}>{c.resultado}</Selo>
                     <span style={{ fontSize: '12.5px', color: COR.texto2 }}>{formatarDataHora(c.quando)} · {c.executadoPor || '—'} · {c.fonte}</span>
                   </div>
                   {c.resumo && <div style={{ fontSize: '13.5px', marginTop: '6px', whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', lineHeight: 1.5 }}>{c.resumo}</div>}
@@ -1076,6 +1193,15 @@ const DetalheFornecedorView: React.FC<{
             </div>
           )}
         </div>
+      )}
+
+      {secao === 'consultas' && consultasManuais && consultas && (
+        <ConsultasManuaisView
+          servico={servico}
+          fornecedor={fornecedor}
+          registradas={consultas.filter(c => TIPOS_CONSULTA_RESTRITA.indexOf(c.tipo) >= 0)}
+          aoConsultar={async aviso => { setHistorico(undefined); await carregarConsultas(); if (aviso) { await aoAlterar(aviso); } }}
+        />
       )}
 
       {/* ---------------- Ficha ---------------- */}
@@ -1119,6 +1245,17 @@ const DetalheFornecedorView: React.FC<{
             />
           )
           : <div style={{ padding: '20px', color: COR.texto2 }}>Carregando…</div>
+      )}
+
+      {/* ---------------- Anotações e referências ---------------- */}
+      {secao === 'anotacoes' && (
+        <AnotacoesFornecedorView
+          servico={servico}
+          fornecedorId={fornecedor.id}
+          usuarioNome={usuarioNome}
+          administra={administra}
+          aoAlterar={() => setHistorico(undefined)}
+        />
       )}
 
       {/* ---------------- Histórico ---------------- */}

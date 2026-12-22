@@ -23,6 +23,11 @@ import {
 import {
   API_CONSULTAR_FORNECEDOR,
   ClassificacaoRisco,
+  CodigoComplementar,
+  IResultadoConsultaManual,
+  SUBPASTA_CONSULTAS_RESTRITAS,
+  TIPOS_CONSULTA_RESTRITA,
+  ehTipoOutrosAnexos,
   ICicloHomologacao,
   IContratoFornecedor,
   IRelatorioEmitido,
@@ -60,6 +65,7 @@ import {
   STATUS_FORNECEDOR,
   StatusFornecedor,
   TABELAS_FORN,
+  mesmoTipoSugerido,
   TIPOS_SUGERIDOS,
   TipoConsulta,
   Visibilidade
@@ -88,7 +94,10 @@ import {
   IAcessoColaboradores,
   IUsuarioModuloFornecedores,
   NivelColaboradores,
-  lerNivelColaboradores
+  PermissaoFornecedores,
+  gravarPermissoes,
+  lerNivelColaboradores,
+  lerPermissoes
 } from './acessoColaboradores';
 
 import {
@@ -103,8 +112,20 @@ import {
 } from '../../utils/modulosPortal';
 
 import {
+  IAnotacaoFornecedor,
+  SUFIXO_EXCLUIDA,
+  TIPOS_ANOTACAO,
+  TipoAnotacao,
+  anotacoesDoHistorico,
+  podeAlterarAnotacao,
+  textoEditado
+} from './anotacoes';
+
+import {
   MOTIVO_SEM_ENVIO,
-  recebeEnvios
+  QSA_CONFERIDO,
+  recebeEnvios,
+  representanteMudou
 } from './regrasCadastro';
 
 import {
@@ -169,6 +190,23 @@ const soData = (valor: string): string => (valor || '').substring(0, 10);
 
 const limitar = (valor: string | undefined, tamanho: number): string =>
   (valor || '').trim().substring(0, tamanho);
+
+// Nome de arquivo sem caracteres que o SharePoint recusa.
+const nomeDeArquivoSeguro = (valor: string): string =>
+  (valor || '').replace(/["*:<>?/\\|#%~&{}]/g, ' ').replace(/\s+/g, ' ').trim() || 'anexo';
+
+// ISO → dd/mm/aaaa (texto do histórico).
+const formatarDataCurta = (iso: string): string => {
+  const d = iso ? new Date(iso) : undefined;
+  return d && !isNaN(d.getTime()) ? d.toLocaleDateString('pt-BR') : '—';
+};
+
+// hhmmss (para nomes de anexos avulsos do mesmo dia não colidirem).
+const horaArquivo = (): string => {
+  const d = new Date();
+  const p = (n: number): string => (n < 10 ? `0${n}` : String(n));
+  return `${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}`;
+};
 
 const ehTabelaInexistente = (erro: unknown): boolean => {
   const m = erro instanceof Error ? erro.message : String(erro || '');
@@ -501,10 +539,13 @@ export class FornecedoresService {
     return regs.map(r => this.lerDocumento(r, nomeTipo));
   }
 
-  public async listarConsultas(fornecedorId: string): Promise<IConsultaFornecedor[]> {
+  // verRestritas = permissão "Executa consultas manuais": sem ela, as
+  // consultas restritas (antecedentes criminais) nem são lidas.
+  public async listarConsultas(fornecedorId: string, verRestritas: boolean = false): Promise<IConsultaFornecedor[]> {
+    const semRestritas = verRestritas ? '' : TIPOS_CONSULTA_RESTRITA.map(t => ` and dgt_tipo ne '${t}'`).join('');
     const regs = await this.dataverse.listarRegistros(TABELAS_FORN.consulta,
       '$select=dgt_fornecedorconsultaid,_dgt_fornecedor_value,dgt_tipo,dgt_resultado,dgt_resumo,dgt_fonte,dgt_executadopor,createdon' +
-      `&$filter=_dgt_fornecedor_value eq ${guid(fornecedorId)}&$orderby=createdon desc&$top=100`);
+      `&$filter=_dgt_fornecedor_value eq ${guid(fornecedorId)}${semRestritas}&$orderby=createdon desc&$top=150`);
     return regs.map(r => ({
       id: guid(r.dgt_fornecedorconsultaid),
       fornecedorId: guid(r._dgt_fornecedor_value),
@@ -531,6 +572,77 @@ export class FornecedoresService {
   }
 
   // ==========================================================
+  // ANOTAÇÕES E REFERÊNCIAS (linhas de dgt_fornecedorhistorico)
+  // ==========================================================
+
+  public async listarAnotacoes(fornecedorId: string): Promise<IAnotacaoFornecedor[]> {
+    const tipos = TIPOS_ANOTACAO.map(t => `dgt_name eq '${t}'`).join(' or ');
+    const regs = await this.dataverse.listarRegistros(TABELAS_FORN.historico,
+      '$select=dgt_fornecedorhistoricoid,dgt_name,dgt_descricao,dgt_usuarionome,createdon' +
+      `&$filter=_dgt_fornecedor_value eq ${guid(fornecedorId)} and (${tipos})&$orderby=createdon desc&$top=500`);
+    return anotacoesDoHistorico(regs.map(r => ({
+      id: guid(r.dgt_fornecedorhistoricoid),
+      acao: texto(r, 'dgt_name'),
+      descricao: texto(r, 'dgt_descricao'),
+      usuario: texto(r, 'dgt_usuarionome'),
+      quando: texto(r, 'createdon')
+    })));
+  }
+
+  public async criarAnotacao(fornecedorId: string, tipo: TipoAnotacao, conteudo: string, usuarioNome: string): Promise<void> {
+    if (TIPOS_ANOTACAO.indexOf(tipo) < 0) {
+      throw new Error('Tipo de anotação inválido.');
+    }
+    if (!conteudo.trim()) {
+      throw new Error(tipo === 'Referência' ? 'Informe ao menos a empresa da referência.' : 'Escreva a anotação.');
+    }
+    verificarSensivel(conteudo);
+    await this.dataverse.criarRegistro(TABELAS_FORN.historico, {
+      dgt_name: tipo,
+      'dgt_Fornecedor@odata.bind': await this.dataverse.referenciaLookup(TABELAS_FORN.fornecedor, fornecedorId),
+      dgt_descricao: limitar(conteudo, 3900),
+      dgt_usuarionome: limitar(usuarioNome, 200)
+    });
+  }
+
+  public async editarAnotacao(
+    fornecedorId: string,
+    anotacao: IAnotacaoFornecedor,
+    conteudo: string,
+    usuarioNome: string,
+    administra: boolean
+  ): Promise<void> {
+    if (!podeAlterarAnotacao(anotacao, usuarioNome, administra)) {
+      throw new Error('Só quem escreveu ou o administrador do módulo pode editar.');
+    }
+    if (!conteudo.trim()) {
+      throw new Error('O texto não pode ficar vazio. Para tirar da lista, use Excluir.');
+    }
+    verificarSensivel(conteudo);
+    await this.dataverse.atualizarRegistro(TABELAS_FORN.historico, anotacao.id, {
+      dgt_descricao: limitar(textoEditado(limitar(conteudo, 3800), usuarioNome), 4000)
+    });
+    await this.registrarHistorico(fornecedorId, `${anotacao.tipo} editada`,
+      `${anotacao.tipo} de ${formatarDataCurta(anotacao.quando)} (${anotacao.autor || '—'}) editada.`, usuarioNome);
+  }
+
+  public async excluirAnotacao(
+    fornecedorId: string,
+    anotacao: IAnotacaoFornecedor,
+    usuarioNome: string,
+    administra: boolean
+  ): Promise<void> {
+    if (!podeAlterarAnotacao(anotacao, usuarioNome, administra)) {
+      throw new Error('Só quem escreveu ou o administrador do módulo pode excluir.');
+    }
+    await this.dataverse.atualizarRegistro(TABELAS_FORN.historico, anotacao.id, {
+      dgt_name: `${anotacao.tipo}${SUFIXO_EXCLUIDA}`
+    });
+    await this.registrarHistorico(fornecedorId, `${anotacao.tipo} excluída`,
+      `${anotacao.tipo} de ${formatarDataCurta(anotacao.quando)} (${anotacao.autor || '—'}) excluída da lista.`, usuarioNome);
+  }
+
+  // ==========================================================
   // CONSULTAS EXTERNAS (Custom API → plugin)
   // ==========================================================
 
@@ -549,7 +661,7 @@ export class FornecedoresService {
 
   public async consultar(
     fornecedorId: string,
-    consultas: Array<'cnpj' | 'sancoes' | CodigoCertidao>,
+    consultas: Array<'cnpj' | 'sancoes' | CodigoCertidao | CodigoComplementar>,
     usuarioNome: string
   ): Promise<IResultadoConsulta> {
     try {
@@ -562,6 +674,61 @@ export class FornecedoresService {
     } catch (erro) {
       throw new Error(mensagemErro(erro));
     }
+  }
+
+  // Consulta manual (antecedentes criminais da PF). Os parâmetros (nome,
+  // nascimento, CPF) só vão nesta chamada: nada é gravado aqui, em log ou
+  // no histórico. O plugin confere a permissão, grava o resultado com o
+  // CPF mascarado e devolve o PDF, que vai para a subpasta restrita do
+  // fornecedor no SharePoint; o link fica no resumo da consulta.
+  public async consultaManual(
+    fornecedor: IFornecedor,
+    codigo: string,
+    parametros: Record<string, string>
+  ): Promise<IResultadoConsultaManual> {
+    if (!recebeEnvios(fornecedor)) {
+      throw new Error(MOTIVO_SEM_ENVIO);
+    }
+    let r: { ok?: boolean; consultaId?: string; resultado?: string; mensagem?: string; arquivoBase64?: string; arquivoExtensao?: string; aviso?: string; avisos?: string[] };
+    try {
+      r = await this.dataverse.chamarCustomApiJson(API_CONSULTAR_FORNECEDOR, {
+        acao: 'consultaManual',
+        fornecedorId: guid(fornecedor.id),
+        codigo,
+        parametros
+      }) as typeof r;
+    } catch (erro) {
+      throw new Error(mensagemErro(erro));
+    }
+    const avisos: string[] = (r.aviso ? [r.aviso] : []).concat(r.avisos || []);
+    if (!r.ok) {
+      return { ok: false, resultado: '', mensagem: r.mensagem || 'A consulta não foi concluída.', arquivoUrl: '', avisos };
+    }
+
+    let arquivoUrl = '';
+    if (r.arquivoBase64 && r.consultaId) {
+      try {
+        const binario = atob(r.arquivoBase64);
+        const bytes = new Uint8Array(binario.length);
+        for (let i = 0; i < binario.length; i++) { bytes[i] = binario.charCodeAt(i); }
+        const extensao = r.arquivoExtensao === '.html' ? '.html' : '.pdf';
+        const arquivo = new File([bytes], `consulta${extensao}`, { type: extensao === '.pdf' ? 'application/pdf' : 'text/html' });
+        // Nome sem dado pessoal: código + data/hora.
+        const enviado = await this.enviarArquivo(
+          [this.pastaFornecedor(fornecedor), SUBPASTA_CONSULTAS_RESTRITAS],
+          `${codigo} - ${new Date().toISOString().substring(0, 10)} ${horaArquivo()}`, arquivo);
+        arquivoUrl = enviado.url;
+        const atual = await this.dataverse.listarRegistros(TABELAS_FORN.consulta,
+          `$select=dgt_resumo&$filter=dgt_fornecedorconsultaid eq ${guid(r.consultaId)}&$top=1`);
+        const resumo = atual.length > 0 ? texto(atual[0], 'dgt_resumo') : '';
+        await this.dataverse.atualizarRegistro(TABELAS_FORN.consulta, guid(r.consultaId), {
+          dgt_resumo: limitar(`${resumo}\nPDF (pasta restrita): ${arquivoUrl}`, 4000)
+        });
+      } catch (erro) {
+        avisos.push(`O resultado ficou registrado, mas o PDF não foi salvo no SharePoint (${mensagemErro(erro)}). Confira a permissão da pasta "${SUBPASTA_CONSULTAS_RESTRITAS}".`);
+      }
+    }
+    return { ok: true, resultado: r.resultado || '', mensagem: r.resultado || '', arquivoUrl, avisos };
   }
 
   // Reenvia a ficha para assinatura no Clicksign (plugin, ação
@@ -733,6 +900,12 @@ export class FornecedoresService {
         dados.dgt_declaracoes = JSON.stringify(limpa);
         textosAlterados.push(limpa.representante, limpa.cargo, limpa.local);
         diferencas.forEach(r => mudancas.push(`${r.rotulo}: "${exibir(antes[r.chave])}" → "${exibir(limpa[r.chave])}"`));
+        // Outro representante: a comparação com o QSA (e o "Conferido")
+        // valia para o anterior. Volta a ser calculada na consulta CNPJ.
+        if (representanteMudou(antes.representante, limpa.representante) && (anterior.representanteQsa || '').trim()) {
+          dados.dgt_representanteqsa = '';
+          mudancas.push('Comparação do representante com o QSA: refazer pela consulta CNPJ');
+        }
       }
     }
 
@@ -756,6 +929,22 @@ export class FornecedoresService {
         : 'Alteração';
 
     await this.registrarHistorico(novo.id, acao, `${mudancas.join('\n')}\nMotivo: ${limitar(motivo, 1000)}`, usuarioNome);
+  }
+
+  // "Conferido: tem poderes" (Suprimentos conferiu os poderes de quem
+  // assina no contrato social). Tira a exigência de procuração; a consulta
+  // CNPJ não sobrescreve. O histórico registra quem e quando.
+  public async marcarPoderesConferidos(fornecedor: IFornecedor, observacao: string, usuarioNome: string): Promise<void> {
+    verificarSensivel(observacao);
+    const anterior = (fornecedor.representanteQsa || '').trim() || '—';
+    await this.dataverse.atualizarRegistro(TABELAS_FORN.fornecedor, fornecedor.id, { dgt_representanteqsa: QSA_CONFERIDO });
+    await this.registrarHistorico(
+      fornecedor.id,
+      'Poderes do representante conferidos',
+      `Comparação com o QSA: "${anterior}" → "${QSA_CONFERIDO}" (tem poderes, conferido no contrato social/documentos).` +
+        (observacao.trim() ? `\nObservação: ${limitar(observacao, 1000)}` : ''),
+      usuarioNome
+    );
   }
 
   // ==========================================================
@@ -1158,30 +1347,48 @@ export class FornecedoresService {
   // própria; sem linha = padrão (Vê sem CPF).
   // ----------------------------------------------------------
 
-  public async listarAcessosColaboradores(): Promise<{ disponivel: boolean; acessos: IAcessoColaboradores[] }> {
+  // Lê dgt_fornecedoracesso com a coluna dgt_permissoes; se a coluna
+  // ainda não foi criada no Dataverse, lê sem ela (permissões vazias),
+  // para a tela não quebrar entre o deploy do pacote e o da coluna.
+  private colunaPermissoes = true;
+
+  private async lerAcessos(filtro: string): Promise<IDataverseRecord[]> {
+    const colunas = (comPermissoes: boolean): string => comPermissoes ? `${COLUNAS_ACESSO},dgt_permissoes` : COLUNAS_ACESSO;
+    if (this.colunaPermissoes) {
+      try {
+        return await this.dataverse.listarRegistros(TABELAS_FORN.acesso, `$select=${colunas(true)}${filtro}`);
+      } catch (erro) {
+        if (!/dgt_permissoes/i.test(String((erro as Error)?.message || erro))) {
+          throw erro;
+        }
+        this.colunaPermissoes = false;
+      }
+    }
+    return this.dataverse.listarRegistros(TABELAS_FORN.acesso, `$select=${colunas(false)}${filtro}`);
+  }
+
+  public async listarAcessosColaboradores(): Promise<{ disponivel: boolean; acessos: IAcessoColaboradores[]; permissoesDisponiveis: boolean }> {
     try {
-      const regs = await this.dataverse.listarRegistros(TABELAS_FORN.acesso,
-        `$select=${COLUNAS_ACESSO}&$orderby=dgt_name asc`);
-      return { disponivel: true, acessos: regs.map(r => this.lerAcesso(r)) };
+      const regs = await this.lerAcessos('&$orderby=dgt_name asc');
+      return { disponivel: true, acessos: regs.map(r => this.lerAcesso(r)), permissoesDisponiveis: this.colunaPermissoes };
     } catch (erro) {
       if (ehTabelaInexistente(erro)) {
-        return { disponivel: false, acessos: [] };
+        return { disponivel: false, acessos: [], permissoesDisponiveis: false };
       }
       throw new Error(mensagemErro(erro));
     }
   }
 
-  // Nível gravado para a pessoa (undefined = sem regra ou tabela ainda
-  // não criada → vale o padrão).
-  public async nivelColaboradoresDoUsuario(usuarioId: string): Promise<NivelColaboradores | undefined> {
+  // Regra gravada para a pessoa (undefined = sem regra ou tabela ainda
+  // não criada → vale o padrão, sem permissões extras).
+  public async acessoDoUsuario(usuarioId: string): Promise<IAcessoColaboradores | undefined> {
     const id = guid(usuarioId);
     if (!/^[0-9a-f-]{36}$/.test(id)) {
       return undefined;
     }
     try {
-      const regs = await this.dataverse.listarRegistros(TABELAS_FORN.acesso,
-        `$select=${COLUNAS_ACESSO}&$filter=dgt_usuarioid eq '${id}'&$orderby=modifiedon desc&$top=1`);
-      return regs.length > 0 ? this.lerAcesso(regs[0]).nivel : undefined;
+      const regs = await this.lerAcessos(`&$filter=dgt_usuarioid eq '${id}'&$orderby=modifiedon desc&$top=1`);
+      return regs.length > 0 ? this.lerAcesso(regs[0]) : undefined;
     } catch (erro) {
       if (ehTabelaInexistente(erro)) {
         return undefined;
@@ -1190,11 +1397,18 @@ export class FornecedoresService {
     }
   }
 
+  public async nivelColaboradoresDoUsuario(usuarioId: string): Promise<NivelColaboradores | undefined> {
+    const acesso = await this.acessoDoUsuario(usuarioId);
+    return acesso ? acesso.nivel : undefined;
+  }
+
+  // permissoes undefined = mantém as gravadas.
   public async definirAcessoColaboradores(
     usuario: Pick<IUsuarioModuloFornecedores, 'id' | 'nome'>,
     nivel: NivelColaboradores,
     existente: IAcessoColaboradores | undefined,
-    usuarioNome: string
+    usuarioNome: string,
+    permissoes?: PermissaoFornecedores[]
   ): Promise<void> {
     const id = guid(usuario.id);
     if (!/^[0-9a-f-]{36}$/.test(id)) {
@@ -1206,6 +1420,12 @@ export class FornecedoresService {
       dgt_nivelcolaboradores: lerNivelColaboradores(nivel),
       dgt_alteradopor: limitar(usuarioNome, 200)
     };
+    if (permissoes) {
+      if (!this.colunaPermissoes) {
+        throw new Error('A coluna de permissões (dgt_permissoes) ainda não existe em dgt_fornecedoracesso. Rode scripts/dataverse/criar-tabelas-fornecedores.ps1.');
+      }
+      registro.dgt_permissoes = gravarPermissoes(permissoes);
+    }
     try {
       if (existente) {
         await this.dataverse.atualizarRegistro(TABELAS_FORN.acesso, existente.id, registro);
@@ -1255,6 +1475,7 @@ export class FornecedoresService {
       usuarioId: guid(r.dgt_usuarioid),
       usuarioNome: texto(r, 'dgt_name'),
       nivel: lerNivelColaboradores(r.dgt_nivelcolaboradores),
+      permissoes: lerPermissoes(r.dgt_permissoes),
       alteradoPor: texto(r, 'dgt_alteradopor'),
       alteradoEm: texto(r, 'modifiedon')
     };
@@ -1269,14 +1490,14 @@ export class FornecedoresService {
   ): Promise<void> {
     const nome = limitar(dados.nome, 200);
     if (!nome) {
-      throw new Error('Informe o nome do colaborador.');
+      throw new Error('Informe o nome do prestador terceiro.');
     }
     const cpf = normalizarCpf(dados.cpf);
     if (cpf && !cpfValido(cpf)) {
       throw new Error('CPF inválido (confira os dígitos).');
     }
     if (cpf && outros.some(o => o.id !== (anterior ? anterior.id : '') && o.cpf === cpf)) {
-      throw new Error('Já existe um colaborador com este CPF neste fornecedor.');
+      throw new Error('Já existe um prestador terceiro com este CPF neste fornecedor.');
     }
     // CPF só no campo próprio; nunca em texto livre.
     verificarSensivel(dados.funcao, dados.observacoes);
@@ -1330,12 +1551,12 @@ export class FornecedoresService {
   ): Promise<void> {
     const tipo = dados.tipo;
     if (!tipo || !tipo.id || tipo.aplicaA !== 'Colaborador') {
-      throw new Error('Escolha um tipo de documento de colaborador.');
+      throw new Error('Escolha um tipo de documento de prestador terceiro.');
     }
     const exigeNorma = tipoExigeNorma(tipo.nome);
     const norma = exigeNorma ? limitar(dados.norma, 120) : '';
     if (exigeNorma && !norma) {
-      throw new Error('Informe qual NR se aplica a este colaborador (ex.: NR-10, NR-35).');
+      throw new Error('Informe qual NR se aplica a este prestador terceiro (ex.: NR-10, NR-35).');
     }
     if (!dados.emissao) {
       throw new Error('Informe a data de emissão.');
@@ -1430,11 +1651,19 @@ export class FornecedoresService {
 
     verificarSensivel(dados.titulo, dados.observacoes);
 
+    // "Outros anexos": vários arquivos, nenhum substitui o outro.
+    const avulso = ehTipoOutrosAnexos(tipo.nome);
+    const substituidos = avulso ? [] : vigentesDoTipo;
+
     let arquivoUrl = (dados.linkArquivo || '').trim();
     let arquivoNome = '';
 
     if (dados.arquivo) {
-      const enviado = await this.enviarArquivo([this.pastaFornecedor(fornecedor)], `${limitar(tipo.nome, 80)} - ${dados.emissao}`, dados.arquivo);
+      // Avulso: título e hora no nome, para dois anexos do mesmo dia não se sobreporem.
+      const nomeArquivo = avulso
+        ? `${limitar(tipo.nome, 40)} - ${limitar(nomeDeArquivoSeguro(dados.titulo || dados.arquivo.name.replace(/\.[^.]+$/, '')), 60)} - ${dados.emissao} ${horaArquivo()}`
+        : `${limitar(tipo.nome, 80)} - ${dados.emissao}`;
+      const enviado = await this.enviarArquivo([this.pastaFornecedor(fornecedor)], nomeArquivo, dados.arquivo);
       arquivoUrl = enviado.url;
       arquivoNome = enviado.nome;
     }
@@ -1453,16 +1682,18 @@ export class FornecedoresService {
     });
 
     // A versão anterior do mesmo tipo fica no histórico como Substituída
-    // (e o arquivo vai para Docs antigos).
-    for (const anterior of vigentesDoTipo) {
+    // (e o arquivo vai para Docs antigos). "Outros anexos" não substitui.
+    for (const anterior of substituidos) {
       await this.dataverse.atualizarRegistro(TABELAS_FORN.documento, anterior.id, { dgt_situacao: 'Substituído' });
     }
-    await this.moverParaDocsAntigos(vigentesDoTipo, [this.pastaFornecedor(fornecedor)], TABELAS_FORN.documento);
+    await this.moverParaDocsAntigos(substituidos, [this.pastaFornecedor(fornecedor)], TABELAS_FORN.documento);
 
     await this.registrarHistorico(
       fornecedor.id,
-      vigentesDoTipo.length > 0 ? 'Documento renovado' : 'Documento registrado',
-      `${tipo.nome}: emissão ${dados.emissao}${dados.vencimento ? `, validade ${dados.vencimento}` : ', sem validade'}.`,
+      avulso ? 'Anexo adicionado' : substituidos.length > 0 ? 'Documento renovado' : 'Documento registrado',
+      avulso
+        ? `${tipo.nome}: ${limitar(dados.titulo || 'sem título', 200)} (emissão ${dados.emissao}).`
+        : `${tipo.nome}: emissão ${dados.emissao}${dados.vencimento ? `, validade ${dados.vencimento}` : ', sem validade'}.`,
       usuarioNome);
   }
 
@@ -1511,7 +1742,7 @@ export class FornecedoresService {
       dgt_responsavelnome: limitar(usuarioNome, 200)
     });
 
-    const substituidos = vigentesDoTipo.filter(d => d.id !== recebido.id);
+    const substituidos = ehTipoOutrosAnexos(tipo.nome) ? [] : vigentesDoTipo.filter(d => d.id !== recebido.id);
     for (const anterior of substituidos) {
       await this.dataverse.atualizarRegistro(TABELAS_FORN.documento, anterior.id, { dgt_situacao: 'Substituído' });
     }
@@ -1814,7 +2045,7 @@ export class FornecedoresService {
     const colaborador = tipo.aplicaA === 'Colaborador';
     const comColuna = await this.temColunaAplicaA();
     if (colaborador && !comColuna) {
-      throw new Error('Tipos de colaborador exigem a coluna "Aplica-se a": rode de novo scripts/dataverse/criar-tabelas-fornecedores.ps1.');
+      throw new Error('Tipos de prestador terceiro exigem a coluna "Aplica-se a": rode de novo scripts/dataverse/criar-tabelas-fornecedores.ps1.');
     }
 
     const dados: Record<string, unknown> = {
@@ -1846,7 +2077,7 @@ export class FornecedoresService {
   public async importarTiposSugeridos(existentes: ITipoDocumentoFornecedor[]): Promise<number> {
     let alterados = 0;
     for (const sugerido of TIPOS_SUGERIDOS) {
-      const existente = existentes.filter(t => t.nome.trim().toLowerCase() === sugerido.nome.trim().toLowerCase())[0];
+      const existente = existentes.filter(t => mesmoTipoSugerido(t.nome, sugerido.nome))[0];
       if (!existente) {
         await this.salvarTipo({ ...sugerido, id: '', ativo: true });
         alterados++;

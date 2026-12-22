@@ -74,6 +74,32 @@ namespace DGT.Treinamentos.Plugins.Tests
             Assert.Equal(new DateTime(2026, 12, 8, 14, 30, 0), d);
         }
 
+        // Caso real do webhook (22/12/2026): data com fuso -03:00 vinda do
+        // Power Automate. JObject.Parse vira token de data; antes saía entre
+        // aspas e dava "assinadoEm inválido".
+        [Theory]
+        [InlineData("2026-12-22T13:31:19.285-03:00")]
+        [InlineData("2026-12-22T16:31:19.285Z")]
+        public void Data_do_payload_com_fuso_e_aceita_no_mesmo_instante(string iso)
+        {
+            var payload = JObject.Parse("{\"assinadoEm\":\"" + iso + "\"}");
+            var texto = FichaFornecedorClicksign.TextoDoToken(payload["assinadoEm"]);
+            Assert.DoesNotContain("\"", texto);
+            DateTime d;
+            Assert.Equal(string.Empty, FichaFornecedorClicksign.ValidarAssinatura("FORN-2026-0001", "env", texto, "https://x/f.pdf", out d));
+            Assert.Equal(new DateTime(2026, 12, 22, 16, 31, 19, 285), d);
+        }
+
+        [Fact]
+        public void TextoDoToken_mantem_texto_e_numero()
+        {
+            var payload = JObject.Parse("{\"a\":\"FORN-2026-0001\",\"n\":5,\"z\":null}");
+            Assert.Equal("FORN-2026-0001", FichaFornecedorClicksign.TextoDoToken(payload["a"]));
+            Assert.Equal("5", FichaFornecedorClicksign.TextoDoToken(payload["n"]));
+            Assert.Equal(string.Empty, FichaFornecedorClicksign.TextoDoToken(payload["z"]));
+            Assert.Equal(string.Empty, FichaFornecedorClicksign.TextoDoToken(null));
+        }
+
         [Fact]
         public void Representante_com_acento_ou_maiuscula_diferente_consta_no_qsa()
         {
@@ -88,6 +114,53 @@ namespace DGT.Treinamentos.Plugins.Tests
             Assert.Equal(FichaFornecedorClicksign.QsaNaoConsta, FichaFornecedorClicksign.RepresentanteNoQsa("Pedro Procurador", new[] { "João da Silva" }));
             Assert.Equal(FichaFornecedorClicksign.QsaSemDados, FichaFornecedorClicksign.RepresentanteNoQsa("Pedro", new string[0]));
             Assert.Equal(string.Empty, FichaFornecedorClicksign.RepresentanteNoQsa("", new[] { "João" }));
+        }
+
+        // Nomes fictícios. QSA da Receita: nome completo, em maiúsculas.
+        private static readonly string[] QsaFicticio = { "JOAO CARLOS DA SILVA", "ANA PAULA DOS SANTOS FERREIRA" };
+
+        [Fact]
+        public void Qsa_nome_identico_consta()
+        {
+            Assert.Equal(FichaFornecedorClicksign.QsaConsta, FichaFornecedorClicksign.RepresentanteNoQsa("João Carlos da Silva", QsaFicticio));
+        }
+
+        [Fact]
+        public void Qsa_sem_nome_do_meio_consta()
+        {
+            Assert.Equal(FichaFornecedorClicksign.QsaConsta, FichaFornecedorClicksign.RepresentanteNoQsa("João Silva", QsaFicticio));
+            Assert.Equal(FichaFornecedorClicksign.QsaConsta, FichaFornecedorClicksign.RepresentanteNoQsa("Ana Ferreira", QsaFicticio));
+        }
+
+        [Fact]
+        public void Qsa_com_ou_sem_particula_consta()
+        {
+            Assert.Equal(FichaFornecedorClicksign.QsaConsta, FichaFornecedorClicksign.RepresentanteNoQsa("João Carlos Silva", QsaFicticio));
+            Assert.Equal(FichaFornecedorClicksign.QsaConsta, FichaFornecedorClicksign.RepresentanteNoQsa("Ana Paula Santos e Ferreira", QsaFicticio));
+            Assert.Equal(FichaFornecedorClicksign.QsaConsta, FichaFornecedorClicksign.RepresentanteNoQsa("Maria dos Santos", new[] { "MARIA SANTOS" }));
+        }
+
+        [Fact]
+        public void Qsa_nome_abreviado_consta()
+        {
+            Assert.Equal(FichaFornecedorClicksign.QsaConsta, FichaFornecedorClicksign.RepresentanteNoQsa("J. Carlos Silva", QsaFicticio));
+            Assert.Equal(FichaFornecedorClicksign.QsaConsta, FichaFornecedorClicksign.RepresentanteNoQsa("João C. da Silva", QsaFicticio));
+        }
+
+        [Fact]
+        public void Qsa_homonimo_parcial_so_primeiro_nome_nao_consta()
+        {
+            Assert.Equal(FichaFornecedorClicksign.QsaNaoConsta, FichaFornecedorClicksign.RepresentanteNoQsa("João Pereira", QsaFicticio));
+            Assert.Equal(FichaFornecedorClicksign.QsaNaoConsta, FichaFornecedorClicksign.RepresentanteNoQsa("João", QsaFicticio));
+        }
+
+        [Fact]
+        public void Qsa_semelhanca_parcial_pede_conferencia()
+        {
+            // sobrenome a mais (não está no QSA)
+            Assert.Equal(FichaFornecedorClicksign.QsaConferir, FichaFornecedorClicksign.RepresentanteNoQsa("João Carlos Silva Souza", QsaFicticio));
+            // sem o último sobrenome
+            Assert.Equal(FichaFornecedorClicksign.QsaConferir, FichaFornecedorClicksign.RepresentanteNoQsa("Ana Paula Santos", QsaFicticio));
         }
 
         [Fact]

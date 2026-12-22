@@ -7,6 +7,8 @@ import { FornecedoresService } from './FornecedoresService';
 import { DataverseService } from '../DataverseService';
 import {
   ICicloHomologacao,
+  IDeclaracoesFicha,
+  IDocumentoFornecedor,
   IFornecedor,
   ITipoDocumentoFornecedor
 } from './modeloFornecedores';
@@ -14,6 +16,10 @@ import {
   bloqueioEnvioJuridico,
   exigeProcuracao,
   fichaAssinada,
+  podeMarcarPoderesConferidos,
+  poderesConferidos,
+  qsaPedeConferencia,
+  representanteMudou,
   foiReativado,
   recebeEnvios,
   situacaoDeclaracoes,
@@ -112,6 +118,66 @@ describe('Representante x QSA (procuração)', () => {
     expect(com.faltando).toBe(1);
     expect(sem.faltando).toBe(0);
   });
+
+  it('"Conferir" alerta sem exigir procuração; "Conferido" tira a exigência', () => {
+    const procuracao: ITipoDocumentoFornecedor = {
+      id: 't1', nome: 'Procuração / instrumento de poderes', descricao: '', categorias: [], obrigatorio: false,
+      exigeValidade: false, visibilidade: 'Interno', ordem: 19, ativo: true
+    };
+    expect(exigeProcuracao(forn({ representanteQsa: 'Conferir' }))).toBe(false);
+    expect(qsaPedeConferencia(forn({ representanteQsa: 'Conferir' }))).toBe(true);
+    expect(calcularSituacao(forn({ representanteQsa: 'Conferir' }), [procuracao], []).faltando).toBe(0);
+    expect(exigeProcuracao(forn({ representanteQsa: 'Conferido' }))).toBe(false);
+    expect(poderesConferidos(forn({ representanteQsa: 'Conferido' }))).toBe(true);
+    expect(calcularSituacao(forn({ representanteQsa: 'Conferido' }), [procuracao], []).faltando).toBe(0);
+    // botão só quando há alerta
+    expect(podeMarcarPoderesConferidos(forn({ representanteQsa: 'Não consta' }))).toBe(true);
+    expect(podeMarcarPoderesConferidos(forn({ representanteQsa: 'Conferir' }))).toBe(true);
+    expect(podeMarcarPoderesConferidos(forn({ representanteQsa: 'Consta' }))).toBe(false);
+    expect(podeMarcarPoderesConferidos(forn({ representanteQsa: 'Conferido' }))).toBe(false);
+  });
+
+  it('marcar "Conferido" grava o valor e registra no histórico (sem nomes do QSA)', async () => {
+    const atualizados: Array<Record<string, unknown>> = [];
+    const historico: Array<Record<string, unknown>> = [];
+    const dataverse = {
+      atualizarRegistro: (_t: string, _id: string, dados: Record<string, unknown>) => { atualizados.push(dados); return Promise.resolve(); },
+      criarRegistro: (_t: string, dados: Record<string, unknown>) => { historico.push(dados); return Promise.resolve('h'); },
+      referenciaLookup: () => Promise.resolve('/x(1)')
+    } as unknown as DataverseService;
+    const servico = new FornecedoresService(dataverse);
+    await servico.marcarPoderesConferidos(forn({ representanteQsa: 'Não consta' }), 'cláusula 7ª do contrato social', 'Analista');
+    expect(atualizados).toEqual([{ dgt_representanteqsa: 'Conferido' }]);
+    expect(historico[0].dgt_name).toBe('Poderes do representante conferidos');
+    expect(String(historico[0].dgt_descricao)).toMatch(/"Não consta" → "Conferido"/);
+    expect(historico[0].dgt_usuarionome).toBe('Analista');
+  });
+
+  it('trocar o representante limpa a comparação com o QSA (inclusive "Conferido")', async () => {
+    expect(representanteMudou('João da Silva', ' joao  da silva ')).toBe(false);
+    expect(representanteMudou('João da Silva', 'Pedro Souza')).toBe(true);
+
+    const atualizados: Array<Record<string, unknown>> = [];
+    const dataverse = {
+      atualizarRegistro: (_t: string, _id: string, dados: Record<string, unknown>) => { atualizados.push(dados); return Promise.resolve(); },
+      criarRegistro: () => Promise.resolve('h'),
+      referenciaLookup: () => Promise.resolve('/x(1)')
+    } as unknown as DataverseService;
+    const servico = new FornecedoresService(dataverse);
+    const dec = (representante: string): IDeclaracoesFicha => ({ aceitas: false, representante, cargo: 'Sócio', local: 'Porto Alegre', data: '2026-12-01' });
+    const contato = { nome: '', email: '', telefone: '' };
+    const anterior = forn({
+      representanteQsa: 'Conferido', declaracoes: dec('João da Silva'),
+      contatoComercial: contato, contatoFiscal: contato, contatoFinanceiro: contato, contatoIntegridade: contato
+    } as Partial<IFornecedor>);
+
+    await servico.atualizarFornecedor({ ...anterior, declaracoes: dec('Pedro Souza') }, anterior, 'Retificação do fornecedor', 'Analista');
+    expect(atualizados[0].dgt_representanteqsa).toBe('');
+
+    // só o cargo mudou: mantém
+    await servico.atualizarFornecedor({ ...anterior, declaracoes: { ...dec('João da Silva'), cargo: 'Administrador' } }, anterior, 'Retificação', 'Analista');
+    expect(atualizados[1].dgt_representanteqsa).toBeUndefined();
+  });
 });
 
 describe('Revisão periódica da base', () => {
@@ -136,5 +202,53 @@ describe('Revisão periódica da base', () => {
     expect(dadosConclusaoPeloFluxo(c, false, {}, 'Aprovado', '').validadeCadastro).toMatch(/^\d{4}-\d{2}-\d{2}$/);
     expect(dadosConclusaoPeloFluxo(c, false, {}, 'Reprovado', 'motivo').validadeCadastro).toBe('');
     expect(dadosConclusaoPeloFluxo(c, false, { validadeCadastro: '2027-03-01' }, 'Aprovado', '').validadeCadastro).toBe('2027-03-01');
+  });
+});
+
+describe('Outros anexos (anexos avulsos)', () => {
+  const tipoAvulso: ITipoDocumentoFornecedor = {
+    id: 't-av', nome: 'Outros anexos', descricao: '', categorias: [], obrigatorio: false,
+    exigeValidade: false, visibilidade: 'Interno', ordem: 200, ativo: true
+  };
+  const tipoComum: ITipoDocumentoFornecedor = { ...tipoAvulso, id: 't-cs', nome: 'Contrato social', ordem: 15 };
+  const vigente = (id: string, tipoId: string): IDocumentoFornecedor => ({
+    id, fornecedorId: 'f1', tipoId, tipoNome: '', titulo: 'Anterior', emissao: '2026-11-01', vencimento: '',
+    arquivoUrl: '', arquivoNome: '', observacoes: '', situacao: 'Vigente' as const, registradoPor: '', criadoEm: ''
+  });
+
+  interface IMontado {
+    servico: FornecedoresService;
+    atualizados: Array<{ id: string; dados: Record<string, unknown> }>;
+    criados: Array<{ tabela: string; dados: Record<string, unknown> }>;
+  }
+  const montar = (): IMontado => {
+    const atualizados: Array<{ id: string; dados: Record<string, unknown> }> = [];
+    const criados: Array<{ tabela: string; dados: Record<string, unknown> }> = [];
+    const dataverse = {
+      criarRegistro: (tabela: string, dados: Record<string, unknown>) => { criados.push({ tabela, dados }); return Promise.resolve('novo'); },
+      atualizarRegistro: (_t: string, id: string, dados: Record<string, unknown>) => { atualizados.push({ id, dados }); return Promise.resolve(); },
+      referenciaLookup: () => Promise.resolve('/x(1)')
+    } as unknown as DataverseService;
+    return { servico: new FornecedoresService(dataverse), atualizados, criados };
+  };
+
+  it('um anexo novo não substitui o anterior; os demais tipos continuam substituindo', async () => {
+    const avulso = montar();
+    await avulso.servico.registrarDocumento(forn(), {
+      tipo: tipoAvulso, titulo: 'Proposta comercial 2026', emissao: '2026-12-10', vencimento: '', observacoes: '',
+      linkArquivo: 'https://exemplo.sharepoint.com/proposta.pdf'
+    }, [vigente('d1', 't-av'), vigente('d2', 't-av')], 'Analista');
+    expect(avulso.atualizados).toEqual([]);
+    const doc = avulso.criados.filter(c => c.tabela === 'dgt_fornecedordocumento')[0];
+    expect(doc.dados.dgt_name).toBe('Proposta comercial 2026');
+    const hist = avulso.criados.filter(c => c.tabela === 'dgt_fornecedorhistorico')[0];
+    expect(hist.dados.dgt_name).toBe('Anexo adicionado');
+
+    const comum = montar();
+    await comum.servico.registrarDocumento(forn(), {
+      tipo: tipoComum, titulo: 'Contrato social', emissao: '2026-12-10', vencimento: '', observacoes: '',
+      linkArquivo: 'https://exemplo.sharepoint.com/cs.pdf'
+    }, [vigente('d3', 't-cs')], 'Analista');
+    expect(comum.atualizados).toEqual([{ id: 'd3', dados: { dgt_situacao: 'Substituído' } }]);
   });
 });

@@ -162,6 +162,9 @@ const NovoFornecedorModal: React.FC<{
       if (r.cnpj && !r.cnpj.ok) {
         aviso += ` CNPJ: ${r.cnpj.mensagem}`;
       }
+      if (r.avisos && r.avisos.length > 0) {
+        aviso += ` ${r.avisos.join(' ')}`;
+      }
     } catch (e) {
       aviso += ` As consultas automáticas não rodaram (${String((e as Error)?.message || e)}). Use "Consultar agora" no cadastro.`;
     }

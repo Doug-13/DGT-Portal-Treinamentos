@@ -515,7 +515,7 @@ New-TextoLongo  $T 'dgt_Declaracoes'          'Declarações (JSON)' 1000
 # Assinatura no Clicksign (data, envelope, documento e link) cabe no JSON das declarações.
 Set-TamanhoMemo $T 'dgt_declaracoes' 4000
 # Representante legal da ficha x QSA da Receita: só o resultado (Consta / Não consta / Sem QSA), sem nomes.
-New-Texto       $T 'dgt_RepresentanteQsa'     'Representante legal no QSA (Consta/Não consta/Sem QSA)' 20
+New-Texto       $T 'dgt_RepresentanteQsa'     'Representante legal no QSA (Consta/Não consta/Sem QSA/Conferir/Conferido)' 20
 New-Texto       $T 'dgt_ClassificacaoRisco'   'Classificação de risco' 20
 New-Texto       $T 'dgt_ResultadoHomologacao' 'Resultado da homologação' 50
 New-TextoLongo  $T 'dgt_Ressalvas'            'Ressalvas / mitigação / parecer' 4000
@@ -643,6 +643,9 @@ $T = 'dgt_fornecedoracesso'
 New-Texto       $T 'dgt_UsuarioId'            'Usuário do portal (id de dgt_usuario)' 36
 New-Texto       $T 'dgt_NivelColaboradores'   'Colaboradores dos terceiros (nenhum/semCpf/completo)' 20
 New-Texto       $T 'dgt_AlteradoPor'          'Alterado por' 200
+# Permissões extras sem ser administrador (lista JSON): "tiposDocumento"
+# (Gerencia tipos de documento) e "consultasManuais" (Executa consultas manuais).
+New-Texto       $T 'dgt_Permissoes'           'Permissões extras (JSON: tiposDocumento, consultasManuais)' 500
 
 # Fila padrão de e-mails do portal (dgt_implemail, criada pelo script das
 # Implantações): os e-mails do módulo gravam dgt_remetente = "fornecedores".
@@ -702,12 +705,13 @@ function New-TipoDocumento {
 New-TipoDocumento 'ASO' 'Colaborador' $true $true 365 10 'Atestado de Saúde Ocupacional. Obrigatório para todos os colaboradores.'
 New-TipoDocumento 'NR aplicável' 'Colaborador' $false $true $null 90 'Treinamento na NR que se aplica ao colaborador (informe qual, ex.: NR-10). Prefira cadastrar cada NR como tipo próprio quando for exigida de todos.'
 New-TipoDocumento 'Relatório de homologação' 'Empresa' $false $false $null 105 'PDF final do ciclo de homologação, gerado pelo portal na conclusão.'
+New-TipoDocumento 'Outros anexos' 'Empresa' $false $false $null 200 'Anexos avulsos que não se encaixam em outro tipo (proposta, apresentação, e-mail salvo). Aceita vários arquivos: um não substitui o outro.'
 # Ficha assinada no Clicksign (ação receberFichaAssinada). Se o tipo da sugestão antiga já existe, ele é usado.
 $fichaAntiga = Invoke-Dv -Metodo 'GET' -Caminho "dgt_tipodocumentofornecedors?`$select=dgt_name&`$filter=dgt_name eq 'Ficha de Cadastro SUP-CPL-01 assinada'"
 if ($fichaAntiga.value.Count -gt 0) {
   Write-Host "  = tipo 'Ficha de Cadastro SUP-CPL-01 assinada' já existe (usado pela ficha assinada)"
 } else {
-  New-TipoDocumento 'Ficha cadastral assinada (SUP-CPL-01)' 'Empresa' $false $false $null 100 'Ficha consolidada com as declarações do item 8, assinada no Clicksign pelo representante legal e por Suprimentos. Registrada automaticamente.'
+  New-TipoDocumento 'Ficha cadastral assinada (SUP-CPL-01)' 'Empresa' $true $false $null 100 'Ficha consolidada com as declarações do item 8, assinada no Clicksign pelo representante legal. Registrada automaticamente.'
 }
 # Exigido só quando o representante legal da ficha não consta no QSA da Receita.
 New-TipoDocumento 'Procuração / instrumento de poderes' 'Empresa' $false $false $null 19 'Exigida quando o representante legal que assina a ficha não consta no QSA da Receita (sócio ou administrador).'
