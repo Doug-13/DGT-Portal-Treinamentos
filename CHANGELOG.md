@@ -8,6 +8,7 @@ começando por "- Novo:", "- Melhoria:" ou "- Correção:". No próximo
 
 ## [Não publicado]
 
+- Correção: campo de usuário dentro de tabela — a lista de usuários ficava cortada pela rolagem da tabela (com uma linha só, não aparecia). Agora ela abre flutuando sobre a página, logo abaixo da célula.
 ## [1.4.45] - 2026-12-22
 
 - Melhoria: ajustes e correções internas.

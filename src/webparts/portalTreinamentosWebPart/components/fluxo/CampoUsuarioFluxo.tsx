@@ -1,4 +1,5 @@
 import * as React from 'react';
+import * as ReactDOM from 'react-dom';
 
 import {
   DataverseService
@@ -44,6 +45,10 @@ export interface ICampoUsuarioFluxoProps {
   usuarios?: IValorUsuario[];
 
   placeholder?: string;
+
+  // A lista abre "flutuando" sobre a página (fora da caixa), para não
+  // ser cortada por um contêiner com rolagem — ex.: célula de tabela.
+  listaFlutuante?: boolean;
 }
 
 const COR = {
@@ -134,6 +139,37 @@ const CampoUsuarioFluxo: React.FC<ICampoUsuarioFluxoProps> = (props) => {
   const caixaRef =
     React.useRef<HTMLDivElement>(null);
 
+  const listaRef =
+    React.useRef<HTMLUListElement>(null);
+
+  // Posição da lista flutuante (na tela), refeita ao rolar/redimensionar.
+  const [posicao, setPosicao] =
+    React.useState<{ top: number; left: number; width: number } | undefined>(undefined);
+
+  React.useEffect(
+    () => {
+      if (!aberto || !props.listaFlutuante) {
+        return;
+      }
+      const medir = (): void => {
+        const caixa = caixaRef.current;
+        const entrada = caixa ? caixa.querySelector('input') : null;
+        if (entrada) {
+          const r = entrada.getBoundingClientRect();
+          setPosicao({ top: r.bottom + 4, left: r.left, width: Math.max(r.width, 240) });
+        }
+      };
+      medir();
+      window.addEventListener('scroll', medir, true);
+      window.addEventListener('resize', medir);
+      return () => {
+        window.removeEventListener('scroll', medir, true);
+        window.removeEventListener('resize', medir);
+      };
+    },
+    [aberto, props.listaFlutuante]
+  );
+
   // Carrega a lista (uma vez, quando não foi informada).
   React.useEffect(
     () => {
@@ -171,7 +207,8 @@ const CampoUsuarioFluxo: React.FC<ICampoUsuarioFluxoProps> = (props) => {
       }
 
       const aoClicar = (evento: MouseEvent): void => {
-        if (caixaRef.current && !caixaRef.current.contains(evento.target as Node)) {
+        const alvo = evento.target as Node;
+        if (caixaRef.current && !caixaRef.current.contains(alvo) && !(listaRef.current && listaRef.current.contains(alvo))) {
           setAberto(false);
         }
       };
@@ -298,55 +335,14 @@ const CampoUsuarioFluxo: React.FC<ICampoUsuarioFluxoProps> = (props) => {
     );
   }
 
-  return (
-    <div ref={caixaRef} style={{ position: 'relative' }}>
-      <input
-        id={props.id}
-        type="text"
-        role="combobox"
-        aria-expanded={aberto}
-        aria-autocomplete="list"
-        autoComplete="off"
-        value={busca}
-        disabled={props.desabilitado}
-        placeholder={
-          carregando
-            ? 'Carregando usuários...'
-            : props.placeholder || '🔍 Buscar usuário por nome ou e-mail...'
-        }
-        onChange={evento => { setBusca(evento.target.value); setAberto(true); setDestaque(0); }}
-        onFocus={() => setAberto(true)}
-        onKeyDown={aoTeclar}
-        style={{
-          width: '100%',
-          boxSizing: 'border-box',
-          minHeight: '38px',
-          border: `1px solid ${aberto ? COR.ciano : COR.borda}`,
-          borderRadius: '6px',
-          padding: '8px 10px',
-          fontFamily: 'inherit',
-          fontSize: '14px',
-          color: COR.azul,
-          background: props.desabilitado ? '#F2F2F2' : '#FFFFFF'
-        }}
-      />
-
-      {
-        erro &&
-        <div style={{ marginTop: '4px', fontSize: '12px', color: '#B42318' }}>{erro}</div>
-      }
-
-      {
-        aberto && !props.desabilitado &&
-        (
+  const listaUsuarios = (
           <ul
+            ref={listaRef}
             role="listbox"
             style={{
-              position: 'absolute',
-              zIndex: 20,
-              top: 'calc(100% + 4px)',
-              left: 0,
-              right: 0,
+              ...(posicao && props.listaFlutuante
+                ? { position: 'fixed' as const, zIndex: 10000, top: `${posicao.top}px`, left: `${posicao.left}px`, width: `${posicao.width}px`, boxSizing: 'border-box' as const }
+                : { position: 'absolute' as const, zIndex: 20, top: 'calc(100% + 4px)', left: 0, right: 0 }),
               margin: 0,
               padding: '4px',
               listStyle: 'none',
@@ -412,7 +408,49 @@ const CampoUsuarioFluxo: React.FC<ICampoUsuarioFluxoProps> = (props) => {
                   )
             }
           </ul>
-        )
+  );
+
+  return (
+    <div ref={caixaRef} style={{ position: 'relative' }}>
+      <input
+        id={props.id}
+        type="text"
+        role="combobox"
+        aria-expanded={aberto}
+        aria-autocomplete="list"
+        autoComplete="off"
+        value={busca}
+        disabled={props.desabilitado}
+        placeholder={
+          carregando
+            ? 'Carregando usuários...'
+            : props.placeholder || '🔍 Buscar usuário por nome ou e-mail...'
+        }
+        onChange={evento => { setBusca(evento.target.value); setAberto(true); setDestaque(0); }}
+        onFocus={() => setAberto(true)}
+        onKeyDown={aoTeclar}
+        style={{
+          width: '100%',
+          boxSizing: 'border-box',
+          minHeight: '38px',
+          border: `1px solid ${aberto ? COR.ciano : COR.borda}`,
+          borderRadius: '6px',
+          padding: '8px 10px',
+          fontFamily: 'inherit',
+          fontSize: '14px',
+          color: COR.azul,
+          background: props.desabilitado ? '#F2F2F2' : '#FFFFFF'
+        }}
+      />
+
+      {
+        erro &&
+        <div style={{ marginTop: '4px', fontSize: '12px', color: '#B42318' }}>{erro}</div>
+      }
+
+      {
+        aberto && !props.desabilitado && (!props.listaFlutuante || posicao) &&
+        (props.listaFlutuante ? ReactDOM.createPortal(listaUsuarios, document.body) : listaUsuarios)
       }
     </div>
   );
