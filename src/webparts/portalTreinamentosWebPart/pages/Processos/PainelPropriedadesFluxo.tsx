@@ -910,6 +910,37 @@ const PainelPropriedadesFluxo: React.FC<IPainelPropriedadesFluxoProps> = ({
     });
   };
 
+  // Campo inteiro "Somente leitura" e o usuário torna UMA coluna
+  // editável/obrigatória: o campo passa a Opcional e as demais colunas
+  // visíveis ficam "Somente leitura" — o resultado na tela é o mesmo de
+  // antes, com só essa coluna liberada.
+  const liberarColunaDeCampoLeitura = (
+    chaveCampo: string,
+    colunas: IColunaTabela[],
+    chaveColuna: string,
+    modoColuna: '' | ModoColunaEtapa
+  ): void => {
+    alterar({
+      campos: config.campos.map(item => {
+        if (item.chave !== chaveCampo) {
+          return item;
+        }
+        const anteriores = item.modoColunas || {};
+        const modos: Record<string, ModoColunaEtapa> = {};
+        colunas.forEach(coluna => {
+          if (coluna.chave === chaveColuna) {
+            if (modoColuna) {
+              modos[coluna.chave] = modoColuna;
+            }
+          } else {
+            modos[coluna.chave] = anteriores[coluna.chave] === 'oculta' ? 'oculta' : 'leitura';
+          }
+        });
+        return { ...item, somenteLeitura: undefined, obrigatorio: false, modoColunas: Object.keys(modos).length > 0 ? modos : undefined };
+      })
+    });
+  };
+
   // Modo de UMA coluna de tabela nesta etapa ('' = editável).
   const alterarModoColuna = (
     chaveCampo: string,
@@ -993,8 +1024,8 @@ const PainelPropriedadesFluxo: React.FC<IPainelPropriedadesFluxoProps> = ({
           <div style={{ marginTop: '6px', display: 'flex', flexDirection: 'column', gap: '4px' }}>
             {campoSoLeitura && (
               <div style={{ color: '#0F3D6E', background: '#EAF3FB', borderRadius: '4px', padding: '4px 6px' }}>
-                O campo está como <strong>Somente leitura</strong> nesta etapa, então a tabela inteira é só leitura e aqui só dá para exibir ou ocultar colunas.
-                Para ter colunas <strong>editáveis</strong> ou <strong>obrigatórias</strong>, mude o campo acima para <strong>Opcional</strong> ou <strong>Obrigatório</strong>.
+                O campo está como <strong>Somente leitura</strong>: todas as colunas só leitura. Ao tornar uma coluna <strong>Editável</strong> ou <strong>Obrigatória</strong>,
+                o campo passa a <strong>Opcional</strong> e as outras colunas continuam <strong>Somente leitura</strong>.
               </div>
             )}
             {colunas.map(coluna => {
@@ -1007,26 +1038,24 @@ const PainelPropriedadesFluxo: React.FC<IPainelPropriedadesFluxoProps> = ({
                   </span>
                   <select
                     aria-label={`Coluna ${coluna.rotulo} nesta etapa`}
-                    value={campoSoLeitura ? (modo === 'oculta' ? 'oculta' : 'leitura') : modo}
+                    value={modo}
                     disabled={!editavel}
-                    onChange={evento => alterarModoColuna(metadado.chave, coluna.chave, campoSoLeitura
-                      ? (evento.target.value === 'oculta' ? 'oculta' : (modos[coluna.chave] === 'oculta' ? '' : (modos[coluna.chave] || '')))
-                      : gravar(coluna, evento.target.value))}
+                    onChange={evento => {
+                      const escolha = evento.target.value;
+                      if (campoSoLeitura && (escolha === 'editavel' || escolha === 'obrigatoria')) {
+                        liberarColunaDeCampoLeitura(metadado.chave, colunas, coluna.chave, gravar(coluna, escolha));
+                      } else if (campoSoLeitura) {
+                        alterarModoColuna(metadado.chave, coluna.chave, escolha === 'oculta' ? 'oculta' : (modos[coluna.chave] === 'oculta' ? '' : (modos[coluna.chave] || '')));
+                      } else {
+                        alterarModoColuna(metadado.chave, coluna.chave, gravar(coluna, escolha));
+                      }
+                    }}
                     style={{ ...estiloEntradaPainel, minHeight: '28px', fontSize: '12px' }}
                   >
-                    {campoSoLeitura ? (
-                      <>
-                        <option value="leitura">Exibir (só leitura)</option>
-                        <option value="oculta">Não exibir</option>
-                      </>
-                    ) : (
-                      <>
-                        <option value="obrigatoria">Obrigatória</option>
-                        <option value="editavel">Editável</option>
-                        <option value="leitura">Somente leitura</option>
-                        <option value="oculta">Não exibir</option>
-                      </>
-                    )}
+                    <option value="obrigatoria">Obrigatória</option>
+                    <option value="editavel">Editável</option>
+                    <option value="leitura">Somente leitura</option>
+                    <option value="oculta">Não exibir</option>
                   </select>
                 </div>
               );
