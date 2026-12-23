@@ -1,6 +1,6 @@
 ---
 name: criador-ambiente-dgt
-description: Conduz uma entrevista guiada e só então gera o pacote JSON (dgt-portal/pacote-processo@1) de um AMBIENTE COMPLETO do Portal DGT — processo, metadados, fluxo com atividades, responsáveis, botões, decisões e prazos, a matriz de campos por atividade (não exibir, editável, obrigatório, somente leitura), regras de exibição e o ambiente no menu com visões, colunas e sequência. Use SEMPRE que o usuário pedir para "criar um ambiente", "montar um novo ambiente/módulo no portal", "criar o ambiente de X com fluxo", "quero um ambiente para controlar Y", ou descrever um processo de solicitação/registro que deva virar item no menu do portal — mesmo sem citar JSON. Não gera nada antes de a ficha estar completa e confirmada pelo usuário. Para processos de DOCUMENTO (POP, IT, revisão, publicação) use a skill criador-processos-dgt.
+description: Conduz uma entrevista guiada e só então gera o pacote JSON (dgt-portal/pacote-processo@1) de um AMBIENTE COMPLETO do Portal DGT — processo, metadados (com colunas calculadas e totais), fluxo com atividades, responsáveis, botões, decisões, prazos e subprocessos (um registro por linha de tabela, com retorno das respostas), a matriz de campos e colunas por atividade (não exibir, editável, obrigatório, somente leitura), regras de exibição e o ambiente no menu com visões, colunas, sequência, apresentação lista ou catálogo com cards e registros com revisão. Use SEMPRE que o usuário pedir para "criar um ambiente", "montar um novo ambiente/módulo no portal", "criar o ambiente de X com fluxo", "quero um ambiente para controlar Y", ou descrever um processo de solicitação/registro que deva virar item no menu do portal — mesmo sem citar JSON. Não gera nada antes de a ficha estar completa e confirmada pelo usuário. Para processos de DOCUMENTO (POP, IT, revisão, publicação) use a skill criador-processos-dgt.
 ---
 
 # Criador de ambiente completo — Portal DGT
@@ -10,7 +10,11 @@ seguem um fluxo) e, **somente quando tudo estiver definido e confirmado**, gera 
 que o portal importa em **Processos → Fluxos → Importar JSON** (ou **+ Adicionar ambiente →
 Importar JSON**), criando de uma vez: processo, metadados, fluxo publicado e ambiente com telas.
 
-Formato completo: `references/pacote-processo.md`. Exemplo completo: `references/exemplos/pacote-solicitacao-compra.json`.
+Formato completo: `references/pacote-processo.md`. Exemplos completos:
+`references/exemplos/pacote-solicitacao-compra.json` (aprovações e decisões) e
+`references/exemplos/pacote-plano-de-acao-nc.json` + `references/exemplos/pacote-nc-com-plano-de-acao.json`
+(uma ação do 5W2H por responsável: o pai abre um registro de Plano de ação por linha e as respostas voltam
+para o 5W2H).
 
 ## Regra central: entrevistar ANTES, criar DEPOIS
 
@@ -49,10 +53,17 @@ Só gere quando **todos** forem verdadeiros:
 - [ ] **Campos:** para cada campo: nome, tipo, opções (listas), colunas (tabelas), ajuda.
 - [ ] **Matriz campo × atividade** confirmada pelo usuário: em cada atividade, cada campo é
       **— (não exibir)**, **E (editável)**, **O (obrigatório)** ou **L (somente leitura)**.
-      Todo campo aparece em pelo menos uma atividade e é editável em alguma delas.
+      Todo campo aparece em pelo menos uma atividade e é editável em alguma delas (seções não
+      precisam). Nas tabelas, o modo de **cada coluna** por atividade (obrigatória / editável / só
+      leitura / oculta) quando difere dos metadados.
+- [ ] **Uma ação por pessoa** (se houver): vira **subprocesso** para um ambiente filho — tabela, coluna
+      da pessoa (tipo pessoa), valores levados, o fluxo do filho (executar/conferir/devolver) e os
+      **retornos** para a linha do pai.
+- [ ] **Colunas calculadas e totais** (se houver): fórmula A op B de cada uma e quais somam.
 - [ ] **Regras de exibição** ("só aparece quando…") definidas no campo, com campo e valor.
 - [ ] **Telas do ambiente:** visões (cards) com "Aguardando você", colunas da lista e rótulos
-      curtos da sequência de atividades.
+      curtos da sequência de atividades; apresentação **lista** ou **catálogo** (e, no catálogo, os
+      cards com cálculo e formato); **registros com revisão** sim/não (e onde abre/fecha).
 - [ ] **Extras** decididos (sim/não): anexos por atividade, notificações, script, assinatura,
       subprocesso para outro ambiente.
 - [ ] **Resumo final** (ver abaixo) apresentado e **confirmado** pelo usuário com um "pode gerar"
@@ -66,8 +77,11 @@ Apresente, numa única mensagem:
 2. **Fluxo em texto**, uma linha por atividade:
    `1. Solicitar — Solicitante — 1 d.u. — [Enviar] → Aprovação do gestor`
    e as decisões: `◆ Valor acima de R$ 50 mil? Sim → Diretoria · Não (padrão) → Compras`.
-3. **Matriz campo × atividade** (O / E / L / —), com as regras de exibição ao lado do campo.
-4. **Telas**: visões, colunas, rótulos da sequência.
+   Subprocesso: `3. ▣ Abrir planos de ação — um registro em "Planos de ação" por linha do 5W2H, em nome
+   do "Quem" — espera todos — volta: Status, Data, Evidência → Conferir implementação`.
+3. **Matriz campo × atividade** (O / E / L / —), com as regras de exibição ao lado do campo e,
+   abaixo, as colunas de tabela que mudam por atividade e as colunas calculadas/total.
+4. **Telas**: visões, colunas, rótulos da sequência, apresentação (cards do catálogo) e revisão.
 5. **Extras** e **o que fica para depois da importação** (ex.: liberar em Usuários e acessos).
 
 Pergunte: **"Posso gerar o pacote com isso?"**. Qualquer ajuste volta à fase correspondente e o
@@ -82,7 +96,16 @@ resumo é reapresentado só com o que mudou.
    - Em cada atividade, `campos` lista **só** os campos exibidos, na ordem dos metadados:
      O → `{ "chave": "x", "obrigatorio": true }`; L → `{ "chave": "x", "somenteLeitura": true }`;
      E → `{ "chave": "x" }`; — → o campo não entra. Para tabelas com colunas por atividade, use
-     `modoColunas` (`oculta` / `leitura`).
+     `modoColunas` (`oculta` / `leitura` / `obrigatoria` / `opcional`) — com colunas editáveis, o
+     campo da tabela não pode ser `somenteLeitura`.
+   - Seção do formulário: metadado `tipo: "titulo"` (`largura: "inteira"`), incluído nas atividades
+     onde o bloco aparece.
+   - Colunas `calculado` com `calculo: { a, operacao, b, casas }` e `total: true` onde somar
+     (só `numero`/`calculado`). Nunca marque coluna calculada como obrigatória.
+   - Uma ação por pessoa: elemento `subprocesso` com `autor: "coluna:<usuario>"`, `aguardar: "todos"`,
+     `mapeamentos` com `somenteLeitura: true` e `retornos` para colunas do pai (ocultas no
+     planejamento, leitura depois). Gere **dois pacotes**: o do ambiente filho primeiro (metadados
+     herdados com `"herdadoDoPai": true`) e o do pai. Ver `references/pacote-processo.md` › Subprocesso.
    - Responsáveis: prefira `autorRevisao`, `gestorArea`, `cargoArea` (`origemArea: "documento"`),
      `campoUsuario`; `area` (sigla) e `usuario` (e-mail) só com valores que o usuário deu.
    - Cada botão com `resultado` próprio e um caminho para cada um; devoluções com `"excecao": true`.
@@ -90,12 +113,18 @@ resumo é reapresentado só com o que mudou.
    - Sem `posicao`/`pontos` (o portal desenha sozinho).
    - Ambiente: `prefixoCodigo` 2–6 letras, `rotuloRegistro` no singular, `telas.visoes` (sempre
      "Aguardando você"), `telas.colunas`, `telas.etapas` com todas as atividades e rótulos curtos.
+     Catálogo → `telas.apresentacao: "catalogo"` + `telas.catalogo` (com `cards`). Revisão →
+     `telas.revisao: { "ativa": true }`, coluna `revisao` e elementos `eventoRevisao` com
+     `tipoRevisao` nos pontos combinados (ex.: `fechar` depois do cadastro; `novaRevisao` ao
+     entrar em "Revisar" e `fechar` ao concluir).
    - Extras: anexos → `anexoArquivo` na atividade (e lembrar de ligar "Permitir anexar arquivos"
      no ambiente); notificações → `notificacoes` na atividade (`references/notificacoes-fluxo.md`);
-     script → `references/scripts.md`; assinatura → `references/assinatura-digital.md`
+     script → `references/scripts.md` (pode preencher tabelas: devolve a lista de linhas, usando as
+     chaves das colunas); assinatura → `references/assinatura-digital.md`
      (`documento: "anexosRegistro"`); subprocesso → `subprocesso.fluxo` = código do processo de
-     **outro ambiente já existente**, com `autor: "coluna:<coluna usuário>"` quando cada linha
-     tiver um responsável.
+     **outro ambiente** (já existente ou gerado junto e importado antes), com
+     `autor: "coluna:<coluna usuário>"` quando cada linha tiver um responsável e `retornos` quando
+     as respostas precisarem voltar para a linha do pai.
 2. Salve como `<CODIGO>.pacote.json` e rode o validador:
 
    ```bash
@@ -109,7 +138,8 @@ resumo é reapresentado só com o que mudou.
    1. Processos → Fluxos → **Importar JSON** → escolher o arquivo → **Validar**.
    2. Conferir o resumo, marcar **Publicar** e **Criar o ambiente** → **Importar**.
    3. Liberar o ambiente em **Usuários e acessos** (se não ficou liberado para todos) e, se houver
-      anexos, ligar **Permitir anexar arquivos** em Editar ambiente.
+      anexos, ligar **Permitir anexar arquivos** em Editar ambiente. Com revisão, conferir
+      **Registros com revisão** marcado em Editar ambiente.
    4. Abrir um registro de teste e percorrer o fluxo.
 
 ## Ajustar um ambiente existente

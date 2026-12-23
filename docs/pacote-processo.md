@@ -291,6 +291,11 @@ Todo fluxo tem **um** `inicio` e ao menos um `fim`.
 | `autor` | `executor`, `autorPai` ou `coluna:<chave de coluna usuario>` |
 | `aguardar` | `nao` (segue) ou `todos` (espera todos os filhos concluírem) |
 | `mapeamentos` | `origem`: `coluna:x`, `campo:x`, `pai:referencia`, `pai:codigo`, `pai:titulo` → `destino`: chave de metadado do fluxo filho |
+| `retornos` | **ambientes**, com `aguardar: "todos"`: `[{ "origem": "situacao" \| "concluidoEm" \| "codigo" \| "campo:<chave do filho>", "destino": "<coluna da tabela de origem>" }]` — quando cada filho termina, o valor volta para a **linha de origem** (com `origem: "unico"`, `destino` é um campo do pai). As colunas de retorno não fazem a linha virar registro novo. |
+
+No ambiente, o pai segue sozinho quando o último filho termina (concluído ou cancelado). Exemplo de
+"uma ação por responsável": `docs/exemplos/pacote-plano-de-acao-nc.json` (filho — importe primeiro) e
+`docs/exemplos/pacote-nc-com-plano-de-acao.json` (pai, com retornos para o 5W2H).
 
 ## `fluxo.transicoes` (caminhos)
 

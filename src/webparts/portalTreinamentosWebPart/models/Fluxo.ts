@@ -492,6 +492,21 @@ export interface IConfigSubprocesso {
   //             todos os documentos criados tiverem o fluxo concluído
   //             (ex.: auditoria só fecha com as ações resolvidas).
   aguardar?: 'nao' | 'todos';
+
+  // RETORNO PARA O PAI (ambientes): quando cada filho termina, valores
+  // dele voltam para a LINHA de origem da tabela do pai (origem
+  // 'tabela') ou para um campo do pai (origem 'unico').
+  // Ex.: Status / Data da implementação / Evidência do Plano de ação →
+  // colunas do 5W2H da Não Conformidade.
+  retornos?: IRetornoSubprocesso[];
+}
+
+export interface IRetornoSubprocesso {
+  // 'campo:<chave do filho>' | 'codigo' | 'situacao' | 'concluidoEm'
+  origem: string;
+  // Origem 'tabela': chave da COLUNA da tabela do pai.
+  // Origem 'unico': chave do metadado do pai.
+  destino: string;
 }
 
 // Documento filho criado por um subprocesso.

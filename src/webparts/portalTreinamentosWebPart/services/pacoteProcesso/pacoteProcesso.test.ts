@@ -186,6 +186,25 @@ describe('Pacote de processo (JSON)', () => {
       });
   });
 
+  it('plano de ação por subprocesso: filho e pai (com retornos) são válidos', () => {
+    const refs = {
+      ...referencias,
+      areas: referencias.areas.concat({ id: 'a-pro', sigla: 'PRO', nome: 'Processos' }),
+      processos: referencias.processos.concat({ id: 'p-pa', codigo: 'PRO-PA', nome: 'Plano de ação' })
+    };
+    ['pacote-plano-de-acao-nc.json', 'pacote-nc-com-plano-de-acao.json'].forEach(nome => {
+      const resultado = interpretarPacote(exemplo(nome), refs);
+      expect({ nome, erros: resultado.erros, avisos: resultado.avisos, publicacao: resultado.errosPublicacao }).toEqual({ nome, erros: [], avisos: [], publicacao: [] });
+    });
+    const pai = interpretarPacote(exemplo('pacote-nc-com-plano-de-acao.json'), refs);
+    expect(JSON.stringify(pai.pacote)).toContain('"retornos"');
+    const ruim = JSON.parse(exemplo('pacote-nc-com-plano-de-acao.json'));
+    ruim.fluxo.elementos[3].subprocesso.retornos.push({ origem: 'xx', destino: 'naoExiste' });
+    const erros = interpretarPacote(ruim, refs).erros.join(' ');
+    expect(erros).toContain('retornos[5].origem');
+    expect(erros).toContain('não é coluna da tabela de origem');
+  });
+
   it('área não encontrada lista as siglas cadastradas', () => {
     const base = JSON.parse(exemplo('pacote-solicitacao-compra.json'));
     base.fluxo.elementos[5].responsaveis = [{ tipo: 'area', area: 'XPTO' }];

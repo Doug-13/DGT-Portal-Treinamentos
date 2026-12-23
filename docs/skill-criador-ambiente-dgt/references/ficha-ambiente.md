@@ -23,6 +23,8 @@ os itens em ✓.
 |---|---|---|---|---|---|---|
 | 1 | | | | | | ? |
 
+Subprocessos: ambiente filho · tabela · coluna da pessoa · valores levados (só leitura?) · retornos para o pai · aguardar.
+
 ## 3. Decisões
 
 | Decisão | Campo | Valor → destino | Padrão → destino | Situação |
@@ -35,6 +37,8 @@ os itens em ✓.
 |---|---|---|---|---|---|---|
 | | | | | | | ? |
 
+Colunas **calculadas** (A op B) e com **total**: …
+
 ## 5. Matriz campo × atividade
 
 | Campo | 1. … | 2. … | 3. … |
@@ -42,7 +46,7 @@ os itens em ✓.
 | | | | |
 
 Legenda: O obrigatório · E editável · L somente leitura · — não exibir.
-Colunas de tabela por atividade (oculta/leitura): …
+Colunas de tabela por atividade (obrigatória / editável / só leitura / oculta): …
 
 ## 6. Telas
 
@@ -52,6 +56,9 @@ Colunas de tabela por atividade (oculta/leitura): …
 | Colunas da lista | | ? |
 | Rótulos da sequência | | ? |
 | Todos veem todos? | | ? |
+| Apresentação (lista / catálogo) | | ? |
+| Cards do catálogo (nome · cálculo · formato · comparar · na lista) | | ? |
+| Registros com revisão (e onde abre/fecha) | | ? |
 
 ## 7. Extras
 

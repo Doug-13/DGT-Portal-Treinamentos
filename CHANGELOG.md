@@ -8,6 +8,8 @@ começando por "- Novo:", "- Melhoria:" ou "- Correção:". No próximo
 
 ## [Não publicado]
 
+- Novo: retorno do subprocesso para o pai (ambientes) — em Subprocesso › "Valores que voltam para este registro": quando cada registro criado termina, Situação, Data em que terminou, Código ou qualquer campo dele voltam para a linha de origem da tabela do pai (ex.: Status, Data da implementação, Evidência e Link nas colunas do 5W2H). O pai segue sozinho quando o último filho termina ou é cancelado. No pacote JSON: subprocesso.retornos. Exemplos: Plano de ação (docs/exemplos/pacote-plano-de-acao-nc.json) e NC com plano de ação (docs/exemplos/pacote-nc-com-plano-de-acao.json).
+- Melhoria: skill criador-ambiente-dgt — seção, colunas calculadas e total, modo de cada coluna por atividade, catálogo com cards, registros com revisão e "uma ação por pessoa" via subprocesso com retornos; validador confere retornos e aceita metadados herdados do pai.
 - Removido: atividade múltipla (paralela) — o caso "uma ação por responsável" passa a ser feito com subprocesso (um registro de Plano de ação por linha do 5W2H). Etapas que estavam marcadas como múltiplas voltam a ser tarefas comuns; nada é apagado do histórico.
 
 ## [1.4.46] - 2026-12-22

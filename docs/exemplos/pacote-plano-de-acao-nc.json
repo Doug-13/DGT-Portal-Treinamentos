@@ -1,0 +1,436 @@
+{
+  "formato": "dgt-portal/pacote-processo@1",
+  "processo": {
+    "codigo": "PRO-PA",
+    "nome": "Plano de ação",
+    "descricao": "Uma ação do plano 5W2H de uma Não Conformidade: o responsável implementa e Processos confere. Criado pelo subprocesso da NC (um registro por linha do 5W2H).",
+    "area": "PRO"
+  },
+  "metadados": [
+    {
+      "chave": "secaoAcao",
+      "rotulo": "AÇÃO DO PLANO (vem da Não Conformidade)",
+      "tipo": "titulo",
+      "largura": "inteira"
+    },
+    {
+      "chave": "identificadorAcao",
+      "rotulo": "Identificador da ação",
+      "tipo": "texto",
+      "largura": "metade",
+      "herdadoDoPai": true
+    },
+    {
+      "chave": "oQue",
+      "rotulo": "O quê",
+      "tipo": "texto",
+      "largura": "metade",
+      "herdadoDoPai": true
+    },
+    {
+      "chave": "porQue",
+      "rotulo": "Por quê",
+      "tipo": "texto",
+      "largura": "metade",
+      "herdadoDoPai": true
+    },
+    {
+      "chave": "quem",
+      "rotulo": "Quem (responsável)",
+      "tipo": "usuario",
+      "largura": "metade",
+      "herdadoDoPai": true
+    },
+    {
+      "chave": "quando",
+      "rotulo": "Quando (prazo)",
+      "tipo": "data",
+      "largura": "metade",
+      "herdadoDoPai": true
+    },
+    {
+      "chave": "onde",
+      "rotulo": "Onde",
+      "tipo": "texto",
+      "largura": "metade",
+      "herdadoDoPai": true
+    },
+    {
+      "chave": "como",
+      "rotulo": "Como",
+      "tipo": "textoLongo",
+      "herdadoDoPai": true
+    },
+    {
+      "chave": "quanto",
+      "rotulo": "Quanto",
+      "tipo": "texto",
+      "largura": "metade",
+      "herdadoDoPai": true
+    },
+    {
+      "chave": "tipoAcao",
+      "rotulo": "Tipo de ação",
+      "tipo": "lista",
+      "opcoes": [
+        "Corretiva",
+        "Preventiva",
+        "Melhoria"
+      ],
+      "largura": "metade",
+      "herdadoDoPai": true
+    },
+    {
+      "chave": "secaoImplementacao",
+      "rotulo": "IMPLEMENTAÇÃO",
+      "tipo": "titulo",
+      "largura": "inteira"
+    },
+    {
+      "chave": "dataImplementacao",
+      "rotulo": "Data da implementação",
+      "tipo": "data",
+      "largura": "metade"
+    },
+    {
+      "chave": "linkRegistro",
+      "rotulo": "Link do registro / evidência",
+      "tipo": "texto",
+      "largura": "metade",
+      "ajuda": "Endereço do documento, chamado ou registro que comprova a implementação."
+    },
+    {
+      "chave": "evidencia",
+      "rotulo": "Evidência da implementação",
+      "tipo": "textoLongo",
+      "ajuda": "O que foi feito, onde e como pode ser verificado."
+    },
+    {
+      "chave": "secaoConferencia",
+      "rotulo": "CONFERÊNCIA",
+      "tipo": "titulo",
+      "largura": "inteira"
+    },
+    {
+      "chave": "implementacaoConfirmada",
+      "rotulo": "Implementação confirmada?",
+      "tipo": "simNao"
+    },
+    {
+      "chave": "motivoDevolucao",
+      "rotulo": "O que falta (motivo da devolução)",
+      "tipo": "textoLongo",
+      "exibirQuando": {
+        "campo": "implementacaoConfirmada",
+        "valor": "nao"
+      }
+    }
+  ],
+  "fluxo": {
+    "elementos": [
+      {
+        "id": "inicio",
+        "tipo": "inicio",
+        "nome": "Início"
+      },
+      {
+        "id": "executar",
+        "tipo": "tarefaHumana",
+        "nome": "Executar ação",
+        "prazoDiasUteis": 10,
+        "instrucoes": "Implemente a ação descrita abaixo e registre a data, a evidência e o link do registro.",
+        "responsaveis": [
+          {
+            "tipo": "autorRevisao",
+            "descricao": "Responsável da ação (coluna Quem do 5W2H)"
+          }
+        ],
+        "acoes": [
+          {
+            "chave": "implementada",
+            "rotulo": "Ação implementada",
+            "resultado": "concluido",
+            "principal": true
+          }
+        ],
+        "campos": [
+          {
+            "chave": "secaoAcao"
+          },
+          {
+            "chave": "identificadorAcao",
+            "somenteLeitura": true
+          },
+          {
+            "chave": "oQue",
+            "somenteLeitura": true
+          },
+          {
+            "chave": "porQue",
+            "somenteLeitura": true
+          },
+          {
+            "chave": "quem",
+            "somenteLeitura": true
+          },
+          {
+            "chave": "quando",
+            "somenteLeitura": true
+          },
+          {
+            "chave": "onde",
+            "somenteLeitura": true
+          },
+          {
+            "chave": "como",
+            "somenteLeitura": true
+          },
+          {
+            "chave": "quanto",
+            "somenteLeitura": true
+          },
+          {
+            "chave": "tipoAcao",
+            "somenteLeitura": true
+          },
+          {
+            "chave": "secaoImplementacao"
+          },
+          {
+            "chave": "dataImplementacao",
+            "obrigatorio": true
+          },
+          {
+            "chave": "linkRegistro"
+          },
+          {
+            "chave": "evidencia",
+            "obrigatorio": true
+          },
+          {
+            "chave": "motivoDevolucao",
+            "somenteLeitura": true
+          }
+        ]
+      },
+      {
+        "id": "conferir",
+        "tipo": "tarefaHumana",
+        "nome": "Conferir ação",
+        "prazoDiasUteis": 3,
+        "instrucoes": "Confira a evidência. Se faltar algo, responda Não e explique: a ação volta só para o responsável dela.",
+        "responsaveis": [
+          {
+            "tipo": "area",
+            "area": "PRO",
+            "descricao": "Área de Processos"
+          }
+        ],
+        "acoes": [
+          {
+            "chave": "concluirConferencia",
+            "rotulo": "Concluir conferência",
+            "resultado": "concluido",
+            "principal": true
+          }
+        ],
+        "campos": [
+          {
+            "chave": "secaoAcao"
+          },
+          {
+            "chave": "identificadorAcao",
+            "somenteLeitura": true
+          },
+          {
+            "chave": "oQue",
+            "somenteLeitura": true
+          },
+          {
+            "chave": "porQue",
+            "somenteLeitura": true
+          },
+          {
+            "chave": "quem",
+            "somenteLeitura": true
+          },
+          {
+            "chave": "quando",
+            "somenteLeitura": true
+          },
+          {
+            "chave": "onde",
+            "somenteLeitura": true
+          },
+          {
+            "chave": "como",
+            "somenteLeitura": true
+          },
+          {
+            "chave": "quanto",
+            "somenteLeitura": true
+          },
+          {
+            "chave": "tipoAcao",
+            "somenteLeitura": true
+          },
+          {
+            "chave": "secaoImplementacao"
+          },
+          {
+            "chave": "dataImplementacao",
+            "somenteLeitura": true
+          },
+          {
+            "chave": "linkRegistro",
+            "somenteLeitura": true
+          },
+          {
+            "chave": "evidencia",
+            "somenteLeitura": true
+          },
+          {
+            "chave": "secaoConferencia"
+          },
+          {
+            "chave": "implementacaoConfirmada",
+            "obrigatorio": true
+          },
+          {
+            "chave": "motivoDevolucao",
+            "obrigatorio": true
+          }
+        ]
+      },
+      {
+        "id": "confirmada",
+        "tipo": "gateway",
+        "nome": "Confirmada?"
+      },
+      {
+        "id": "fim",
+        "tipo": "fim",
+        "nome": "Ação concluída"
+      }
+    ],
+    "transicoes": [
+      {
+        "de": "inicio",
+        "para": "executar"
+      },
+      {
+        "de": "executar",
+        "para": "conferir"
+      },
+      {
+        "de": "conferir",
+        "para": "confirmada"
+      },
+      {
+        "de": "confirmada",
+        "para": "executar",
+        "quando": {
+          "campo": "implementacaoConfirmada",
+          "valor": "nao"
+        },
+        "rotulo": "Não — devolver",
+        "excecao": true
+      },
+      {
+        "de": "confirmada",
+        "para": "fim",
+        "padrao": true,
+        "rotulo": "Sim"
+      }
+    ]
+  },
+  "ambiente": {
+    "nome": "Planos de ação",
+    "chave": "planos-de-acao",
+    "icone": "checkCircle",
+    "prefixoCodigo": "PA",
+    "rotuloRegistro": "Ação",
+    "subtitulo": "Ações dos planos 5W2H das Não Conformidades.",
+    "liberadoParaTodos": true,
+    "telas": {
+      "visoes": [
+        {
+          "nome": "Aguardando você",
+          "icone": "bell",
+          "cor": "#B45309",
+          "filtro": {
+            "tipo": "aguardandoVoce"
+          }
+        },
+        {
+          "nome": "Em execução",
+          "icone": "activity",
+          "cor": "#0F6CBD",
+          "filtro": {
+            "tipo": "etapas",
+            "etapas": [
+              "executar"
+            ]
+          }
+        },
+        {
+          "nome": "Em conferência",
+          "icone": "checkCircle",
+          "cor": "#6B4FBB",
+          "filtro": {
+            "tipo": "etapas",
+            "etapas": [
+              "conferir"
+            ]
+          }
+        },
+        {
+          "nome": "Atrasadas",
+          "icone": "clock",
+          "cor": "#B42318",
+          "filtro": {
+            "tipo": "atrasados"
+          }
+        },
+        {
+          "nome": "Concluídas",
+          "icone": "checkCircle",
+          "cor": "#107C10",
+          "filtro": {
+            "tipo": "situacao",
+            "situacoes": [
+              "concluido"
+            ]
+          }
+        }
+      ],
+      "colunas": [
+        "codigo",
+        "titulo",
+        "campo:quem",
+        "campo:quando",
+        "etapa",
+        "prazo",
+        "situacao"
+      ],
+      "etapas": [
+        {
+          "id": "executar",
+          "rotulo": "Execução"
+        },
+        {
+          "id": "conferir",
+          "rotulo": "Conferência"
+        }
+      ],
+      "registro": {
+        "mostrarDados": true,
+        "mostrarDiagrama": false,
+        "mostrarHistorico": true
+      },
+      "lista": {
+        "todosVeemTodos": false
+      }
+    }
+  }
+}

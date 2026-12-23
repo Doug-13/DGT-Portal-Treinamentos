@@ -1,4 +1,8 @@
 import {
+  aplicarRetornosSubprocesso
+} from '../fluxo/subprocesso/regrasSubprocesso';
+
+import {
   NotificacaoFluxoService
 } from '../notificacoes/NotificacaoFluxoService';
 
@@ -734,9 +738,38 @@ export class AmbienteFluxoService {
       if (aviso) {
         avisos.push(aviso);
       }
+      // Registro criado por subprocesso que terminou: o pai recebe o
+      // retorno e, se era o último, segue no fluxo.
+      if (depois.instancia.status !== 'emAndamento' && depois.instancia.origemSubprocesso) {
+        (await this.avisarPaiDoFilho(depois.instancia.origemSubprocesso.documentoId, contexto)).forEach(item => avisos.push(item));
+      }
     }
 
     return { ok: true, erros: [], avisos };
+  }
+
+  // O pai (que aguarda este filho) confere os filhos: aplica o retorno
+  // para o pai e segue se todos terminaram. Falha aqui não desfaz a ação
+  // do filho: o pai confere de novo quando for aberto.
+  private async avisarPaiDoFilho(
+    paiId: string,
+    contexto: IContextoAcesso
+  ): Promise<string[]> {
+    try {
+      const ambientes = new AmbienteService(this.dataverse);
+      const [pai] = await ambientes.obterRegistrosPorId([paiId]);
+      if (!pai) {
+        return [];
+      }
+      const ambiente = (await ambientes.listar()).ambientes.find(item => guid(item.id) === guid(pai.ambienteId));
+      if (!ambiente) {
+        return [];
+      }
+      const resultado = await this.conferirSubprocesso(ambiente, pai, contexto);
+      return resultado.ok ? [`${pai.codigo}: todos os registros terminaram e o fluxo seguiu.`] : [];
+    } catch (erro) {
+      return [`O registro de origem será atualizado quando for aberto (${mensagem(erro)}).`];
+    }
   }
 
   // Executa uma ação da etapa atual NO LUGAR do responsável. Só o
@@ -899,16 +932,31 @@ export class AmbienteFluxoService {
       resultado = await this.fluxo.retomarSubprocesso(
         registro.id,
         await this.ator(estado.definicao, registro, contexto, estado.instancia),
-        async pedido => {
+        async (pedido, instanciaPai) => {
           const ids = pedido.filhos.filter(item => !idDoFilhoBom(item.documentoId)).map(item => guid(item.documentoId)).filter(item => !!item);
           const situacoes: Record<string, SituacaoRegistroAmbiente | undefined> = {};
+          // Retorno para o pai: valores dos filhos que terminaram.
+          const elementoSub = estado.definicao.elementos.find(item => item.id === pedido.elementoId);
+          const configSub = elementoSub ? elementoSub.subprocesso : undefined;
+          const comRetorno = !!configSub && (configSub.retornos || []).length > 0;
+          const dadosFilhos: Record<string, { codigo: string; valores: Record<string, string> }> = {};
           if (ids.length > 0) {
             const linhas = await this.dataverse.listarRegistros(
               TABELAS_AMBIENTE.registro,
-              `$select=${REGISTRO.id},${REGISTRO.situacao}&$filter=${ids.map(id => `${REGISTRO.id} eq ${id}`).join(' or ')}`
+              `$select=${REGISTRO.id},${REGISTRO.situacao},${REGISTRO.codigo}${comRetorno ? `,${REGISTRO.fluxoEstado}` : ''}` +
+              `&$filter=${ids.map(id => `${REGISTRO.id} eq ${id}`).join(' or ')}`
             );
             linhas.forEach(linha => {
-              situacoes[guid(String(linha[REGISTRO.id]))] = String(linha[REGISTRO.situacao] || '') as SituacaoRegistroAmbiente;
+              const id = guid(String(linha[REGISTRO.id]));
+              situacoes[id] = String(linha[REGISTRO.situacao] || '') as SituacaoRegistroAmbiente;
+              let valores: Record<string, string> = {};
+              try {
+                const lido = JSON.parse(String(linha[REGISTRO.fluxoEstado] || '{}'));
+                valores = lido && lido.valores ? lido.valores : {};
+              } catch {
+                valores = {};
+              }
+              dadosFilhos[id] = { codigo: String(linha[REGISTRO.codigo] || ''), valores };
             });
           }
           // Filhos que são B.O.M.: Aprovado = concluído; NO-GO = cancelado.
@@ -928,7 +976,22 @@ export class AmbienteFluxoService {
               situacoes[filho.documentoId] = situacao;
             }
           });
-          return avaliarFilhosAmbiente(pedido, situacoes);
+          const todos = avaliarFilhosAmbiente(pedido, situacoes);
+          if (comRetorno && configSub) {
+            const terminados = pedido.filhos
+              .filter(filho => filho.concluido && !!dadosFilhos[guid(filho.documentoId)])
+              .map(filho => ({
+                filho,
+                codigo: dadosFilhos[guid(filho.documentoId)].codigo,
+                situacao: String(situacoes[guid(filho.documentoId)] || ''),
+                valores: dadosFilhos[guid(filho.documentoId)].valores
+              }));
+            const mudancas = aplicarRetornosSubprocesso(configSub, instanciaPai.valores || {}, terminados);
+            if (Object.keys(mudancas).length > 0) {
+              instanciaPai.valores = { ...(instanciaPai.valores || {}), ...mudancas };
+            }
+          }
+          return todos;
         },
         this.contextoExecucao(ambiente, registro, { id: guid(contexto.usuarioId), nome: contexto.nome }),
         motivo
@@ -1121,7 +1184,11 @@ export class AmbienteFluxoService {
       return { ok: false, erros: [mensagem(erro)], avisos: [] };
     }
 
-    return { ok: true, erros: [], avisos: [] };
+    // Filho de subprocesso cancelado: o pai confere (pode seguir).
+    const origemPai = estado && estado.instancia.origemSubprocesso;
+    const avisosPai = origemPai ? await this.avisarPaiDoFilho(origemPai.documentoId, contexto) : [];
+
+    return { ok: true, erros: [], avisos: avisosPai };
   }
 
   // Grava no registro a situação, a etapa atual, o prazo e os

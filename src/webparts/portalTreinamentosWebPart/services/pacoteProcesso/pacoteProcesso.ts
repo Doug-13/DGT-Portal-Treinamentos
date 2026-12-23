@@ -882,8 +882,29 @@ export const interpretarPacote = (
         autor: texto(sub.autor) || 'executor',
         mapeamentos: sub.mapeamentos || [],
         aguardar: sub.aguardar === 'todos' ? 'todos' : 'nao',
-        filtroLinhas: sub.filtroLinhas
+        filtroLinhas: sub.filtroLinhas,
+        ...(Array.isArray(sub.retornos) && sub.retornos.length > 0
+          ? { retornos: sub.retornos.map(item => ({ origem: texto(item.origem), destino: texto(item.destino) })) }
+          : {})
       };
+      // Retorno para o pai: destinos precisam existir (coluna da tabela / campo).
+      const configSub = elemento.subprocesso;
+      const tabelaOrigem = metadados.find(meta => meta.chave === configSub.campoTabela);
+      (configSub.retornos || []).forEach((retorno, r) => {
+        const okOrigem = ['situacao', 'concluidoEm', 'codigo'].indexOf(retorno.origem) >= 0 || retorno.origem.indexOf('campo:') === 0;
+        if (!okOrigem) {
+          erros.push(`${onde} (${idOriginal}).subprocesso.retornos[${r}].origem: use "situacao", "concluidoEm", "codigo" ou "campo:<chave do filho>".`);
+        }
+        const okDestino = configSub.origem === 'tabela'
+          ? !!tabelaOrigem && (tabelaOrigem.colunas || []).some(coluna => coluna.chave === retorno.destino)
+          : metadados.some(meta => meta.chave === retorno.destino);
+        if (!okDestino) {
+          erros.push(`${onde} (${idOriginal}).subprocesso.retornos[${r}].destino "${retorno.destino}": ${configSub.origem === 'tabela' ? 'não é coluna da tabela de origem' : 'não é metadado deste processo'}.`);
+        }
+      });
+      if ((configSub.retornos || []).length > 0 && configSub.aguardar !== 'todos') {
+        avisos.push(`${onde} (${idOriginal}): subprocesso com "retornos" funciona com aguardar "todos" (o pai confere os filhos enquanto espera).`);
+      }
     }
 
     elementos.push(elemento);
@@ -1195,7 +1216,8 @@ export const exportarPacote = (
           autor: sub.autor,
           mapeamentos: sub.mapeamentos,
           aguardar: sub.aguardar,
-          filtroLinhas: sub.filtroLinhas
+          filtroLinhas: sub.filtroLinhas,
+          ...(sub.retornos && sub.retornos.length > 0 ? { retornos: sub.retornos } : {})
         };
       }
       saida.posicao = { x: el.posicao.x, y: el.posicao.y, largura: el.posicao.largura, altura: el.posicao.altura };

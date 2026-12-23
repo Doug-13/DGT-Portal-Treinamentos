@@ -18,7 +18,12 @@ acrescenta as regras de COMPLETUDE desta skill:
     atividade;
   - campo usado em decisao, em "exibirQuando" ou como responsavel
     (campoUsuario) e preenchido ANTES de ser usado;
-  - ambiente completo: visoes (com "Aguardando voce"), colunas e etapas.
+  - ambiente completo: visoes (com "Aguardando voce"), colunas e etapas;
+  - colunas calculadas (A op B) e total; modoColunas com
+    oculta/leitura/obrigatoria/opcional;
+  - subprocesso com retornos (destinos existem; aguardar 'todos');
+  - metadado "herdadoDoPai" (preenchido pelo subprocesso do pai) pode ser so leitura;
+  - catalogo (cards) e registros com revisao.
 """
 import json
 import re
@@ -26,10 +31,16 @@ import sys
 from collections import deque
 
 TIPOS_CAMPO = {"texto", "textoLongo", "numero", "data", "simNao", "lista", "usuario",
-               "area", "documento", "documentos", "tabela", "avaliacao", "componente"}
+               "area", "documento", "documentos", "tabela", "avaliacao", "componente", "titulo"}
+# Campos que nao se preenchem (secao do formulario / tela propria).
+TIPOS_SEM_VALOR = {"titulo"}
 TIPOS_CONDICAO = {"simNao", "lista", "texto", "numero", "data", "avaliacao"}
 TIPOS_COLUNA = {"texto", "textoLongo", "numero", "data", "simNao", "lista", "usuario",
-                "documento", "documentos", "area"}
+                "documento", "documentos", "area", "calculado"}
+OPERACOES = {"-", "+", "*", "/"}
+MODOS_COLUNA = {"oculta", "leitura", "obrigatoria", "opcional"}
+CALCULOS_CARD = {"campo", "somaColuna", "somaProduto", "contagem", "cards"}
+FORMATOS_CARD = {"moeda", "numero", "percentual", "data", "texto"}
 TIPOS_ELEMENTO = {"inicio", "fim", "tarefaHumana", "tarefaSistema", "gateway",
                   "eventoRevisao", "eventoNotificacao", "subprocesso"}
 TIPOS_RESP = {"autorRevisao", "gestorArea", "area", "cargoArea", "nivelHierarquico",
@@ -38,7 +49,7 @@ ICONES = {"workflow", "gavel", "fileText", "folder", "building", "package", "wal
           "users", "checkCircle", "barChart", "grid", "layers", "settings", "search",
           "megaphone", "activity", "bell", "clock", "alertTriangle"}
 FILTROS = {"todos", "aguardandoVoce", "meus", "atrasados", "etapas", "situacao", "campo"}
-COLUNAS_BASE = {"codigo", "titulo", "etapa", "prazo", "situacao", "solicitante", "area", "criadoEm"}
+COLUNAS_BASE = {"codigo", "titulo", "etapa", "prazo", "situacao", "solicitante", "area", "criadoEm", "revisao"}
 CAMEL = re.compile(r"^[a-z][A-Za-z0-9]*$")
 
 erros, avisos = [], []
@@ -98,6 +109,9 @@ def validar(p):
                     erro(f"{onde}: coluna '{c.get('chave')}' com tipo invalido '{c.get('tipo')}'.")
                 if c.get("tipo") == "lista" and not c.get("opcoes"):
                     erro(f"{onde}: coluna lista '{c.get('chave')}' sem opcoes.")
+                if c.get("total") and c.get("tipo") not in ("numero", "calculado"):
+                    aviso(f"{onde}: coluna '{c.get('chave')}' com total, mas so Numero/Calculado somam.")
+            validar_calculadas(onde, cols)
         if m.get("tipo") == "avaliacao":
             av = m.get("avaliacao") or {}
             if not av.get("criterios"):
@@ -257,11 +271,12 @@ def validar(p):
         if not usos and ch not in preenchidos_por_sistema:
             erro(f"metadado '{ch}' nao aparece em nenhuma atividade (inclua numa etapa ou remova).")
         editavel = any(not c.get("somenteLeitura") for _, c in usos)
-        if usos and not editavel and ch not in preenchidos_por_sistema:
+        if usos and not editavel and ch not in preenchidos_por_sistema and m.get("tipo") not in TIPOS_SEM_VALOR and not m.get("herdadoDoPai"):
             erro(f"metadado '{ch}' so aparece como Somente leitura: ninguem consegue preencher.")
         if m.get("exibirQuando") and not preenchido_antes(m["exibirQuando"].get("campo"), None, els, pos):
             aviso(f"metadado '{ch}': a condicao de exibicao depende de '{m['exibirQuando'].get('campo')}', que nao e preenchido em nenhuma atividade.")
 
+    validar_retornos(els, metas)
     validar_ambiente(amb, els, metas, ordem)
     return ordem, els, metas
 
@@ -314,8 +329,66 @@ def validar_etapa(i, e, saidas, els, metas):
             for col, modo in mc.items():
                 if col not in cols:
                     erro(f"etapa {i}: modoColunas cita coluna inexistente '{col}' em '{ch}'.")
-                if modo not in ("oculta", "leitura"):
-                    erro(f"etapa {i}: modoColunas.{col} deve ser 'oculta' ou 'leitura'.")
+                if modo not in MODOS_COLUNA:
+                    erro(f"etapa {i}: modoColunas.{col} deve ser 'oculta', 'leitura', 'obrigatoria' ou 'opcional'.")
+
+
+def validar_calculadas(onde, cols):
+    """Colunas 'calculado': A (operacao) B da mesma linha."""
+    por_chave = {c.get("chave"): c for c in cols}
+    for c in cols:
+        if c.get("tipo") != "calculado":
+            continue
+        k = c.get("calculo") or {}
+        nome = f"{onde}: coluna calculada '{c.get('chave')}'"
+        if k.get("operacao") not in OPERACOES:
+            erro(f"{nome}: operacao deve ser -, +, * ou /.")
+        tipos = []
+        for lado in ("a", "b"):
+            alvo = por_chave.get(k.get(lado))
+            if not alvo:
+                erro(f"{nome}: calculo.{lado} '{k.get(lado)}' nao e coluna da tabela.")
+            elif alvo.get("chave") == c.get("chave"):
+                erro(f"{nome}: nao pode usar ela mesma.")
+            elif alvo.get("tipo") not in ("numero", "data", "calculado"):
+                erro(f"{nome}: calculo.{lado} precisa ser coluna numero, data ou calculado.")
+            else:
+                tipos.append(alvo.get("tipo"))
+        if "data" in tipos and not (tipos == ["data", "data"] and k.get("operacao") == "-"):
+            erro(f"{nome}: datas so podem ser subtraidas de outra data (resultado em dias).")
+        if c.get("obrigatoria"):
+            aviso(f"{nome}: 'obrigatoria' e ignorado (o portal preenche).")
+
+
+def validar_cards(cards, metas):
+    ids = [c.get("id") for c in cards]
+    for c in cards:
+        nome = f"telas.catalogo.cards '{c.get('id')}'"
+        calc = c.get("calculo")
+        if calc not in CALCULOS_CARD:
+            erro(f"{nome}: calculo invalido '{calc}'.")
+        if c.get("formato") not in FORMATOS_CARD:
+            erro(f"{nome}: formato invalido '{c.get('formato')}'.")
+        if calc == "cards":
+            for k in ("cardA", "cardB"):
+                if c.get(k) not in ids or c.get(k) == c.get("id"):
+                    erro(f"{nome}: {k} deve ser o id de outro card.")
+            if c.get("operacao", "-") not in OPERACOES:
+                erro(f"{nome}: operacao deve ser -, +, * ou /.")
+        elif calc in CALCULOS_CARD:
+            m = metas.get(c.get("campo"))
+            if not m:
+                erro(f"{nome}: campo '{c.get('campo')}' nao existe em metadados.")
+            elif calc != "campo" and m.get("tipo") != "tabela":
+                erro(f"{nome}: '{m['chave']}' precisa ser tabela.")
+            elif calc in ("somaColuna", "somaProduto"):
+                cols = {x.get("chave") for x in m.get("colunas") or []}
+                exig = ["colunaA", "colunaB"] if calc == "somaProduto" else ["colunaA"]
+                for k in exig + (["colunaASeVazia"] if c.get("colunaASeVazia") else []):
+                    if c.get(k) not in cols:
+                        erro(f"{nome}: {k} '{c.get(k)}' nao e coluna de '{m['chave']}'.")
+        if c.get("compararCom") and c["compararCom"] not in ids:
+            erro(f"{nome}: compararCom aponta para card inexistente.")
 
 
 def campos_preenchidos_por_sistema(els):
@@ -332,6 +405,8 @@ def campos_preenchidos_por_sistema(els):
             sub = e.get("subprocesso") or {}
             if sub.get("campoReferencias"):
                 s.add(sub["campoReferencias"])
+            if sub.get("origem") == "unico":
+                s.update(r.get("destino") for r in sub.get("retornos") or [] if r.get("destino"))
     return s
 
 
@@ -380,12 +455,22 @@ def validar_ambiente(amb, els, metas, ordem):
             erro(f"visao '{v.get('nome')}': filtro invalido '{f.get('tipo')}'.")
         if f.get("tipo") == "etapas" and els:
             for x in f.get("etapas") or []:
-                if x not in humanas:
+                # Atividades humanas e subprocessos que aguardam (o registro fica parado neles).
+                if x not in humanas and not (els.get(x) or {}).get("tipo") == "subprocesso":
                     erro(f"visao '{v.get('nome')}': etapa '{x}' nao e atividade do fluxo.")
         if f.get("tipo") == "campo":
             m = metas.get(f.get("campo"))
             if not m or m["tipo"] not in ("lista", "simNao", "avaliacao"):
                 erro(f"visao '{v.get('nome')}': filtro por campo exige campo lista/simNao/avaliacao.")
+    rev = telas.get("revisao") or {}
+    if "revisao" in (telas.get("colunas") or []) and not rev.get("ativa"):
+        aviso("telas.colunas usa 'revisao', mas telas.revisao.ativa nao esta ligado (coluna fica vazia).")
+    if rev.get("ativa") and not any(e.get("tipo") == "eventoRevisao" for e in els.values()):
+        aviso("telas.revisao.ativa sem nenhum eventoRevisao no fluxo: o registro fica sempre na Rev.00A.")
+    if telas.get("apresentacao") not in (None, "lista", "catalogo"):
+        erro("telas.apresentacao deve ser 'lista' ou 'catalogo'.")
+    if telas.get("apresentacao") == "catalogo":
+        validar_cards((telas.get("catalogo") or {}).get("cards") or [], metas)
     for c in telas.get("colunas") or []:
         if c.startswith("campo:"):
             if metas and c[6:] not in metas:
@@ -424,11 +509,39 @@ def matriz(ordem, els, metas):
             extra.append(f"só se {m['exibirQuando']['campo']}={m['exibirQuando']['valor']}")
         if ch in sistema:
             extra.append("preenchido pelo sistema")
+        if m.get("tipo") == "titulo":
+            extra.append("seção")
         nome = f"{m.get('rotulo')} (`{ch}`, {m.get('tipo')})" + (f" — {'; '.join(extra)}" if extra else "")
         linhas.append(f"| {nome} | " + " | ".join(cel) + " |")
     linhas.append("")
     linhas.append("Legenda: O = obrigatório · E = editável (opcional) · L = somente leitura · — = não exibir")
     return "\n".join(linhas)
+
+
+def validar_retornos(els, metas):
+    """subprocesso.retornos: valores do filho que voltam para o pai."""
+    for i, e in els.items():
+        if e.get("tipo") != "subprocesso":
+            continue
+        sub = e.get("subprocesso") or {}
+        rets = sub.get("retornos") or []
+        if not rets:
+            continue
+        if sub.get("aguardar") != "todos":
+            aviso(f"subprocesso {i}: 'retornos' so e aplicado com aguardar 'todos'.")
+        if sub.get("origem", "tabela") == "tabela":
+            t = metas.get(sub.get("campoTabela")) or {}
+            validos = {c.get("chave") for c in t.get("colunas") or []}
+            onde = f"coluna da tabela '{sub.get('campoTabela')}'"
+        else:
+            validos = set(metas.keys())
+            onde = "metadado deste processo"
+        for r, ret in enumerate(rets):
+            o = ret.get("origem") or ""
+            if o not in ("situacao", "concluidoEm", "codigo") and not o.startswith("campo:"):
+                erro(f"subprocesso {i}: retornos[{r}].origem deve ser situacao, concluidoEm, codigo ou campo:<chave do filho>.")
+            if ret.get("destino") not in validos:
+                erro(f"subprocesso {i}: retornos[{r}].destino '{ret.get('destino')}' nao e {onde}.")
 
 
 def main():
@@ -455,3 +568,4 @@ def main():
 
 if __name__ == "__main__":
     main()
+

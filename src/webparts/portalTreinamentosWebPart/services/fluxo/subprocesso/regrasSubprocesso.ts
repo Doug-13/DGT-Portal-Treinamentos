@@ -9,6 +9,7 @@ import {
 
 import {
   LinhaTabela,
+  gravarLinhasTabela,
   lerLinhasTabela,
   linhasPreenchidas
 } from '../valoresTabela';
@@ -176,6 +177,26 @@ export const linhaAtendeFiltro = (
   return (filtro.valores || []).some(item => (item || '').trim().toLowerCase() === valor);
 };
 
+// Colunas que o RETORNO preenche não entram na assinatura da linha:
+// a resposta do filho voltar para a linha não a transforma em "linha
+// nova" numa próxima passagem pelo subprocesso.
+export const assinaturaDaLinhaSubprocesso = (
+  config: IConfigSubprocesso,
+  linha: LinhaTabela
+): string => {
+  const destinos = (config.retornos || []).map(item => item.destino);
+  if (destinos.length === 0) {
+    return assinaturaLinha(linha);
+  }
+  const base: LinhaTabela = {};
+  Object.keys(linha).forEach(chave => {
+    if (destinos.indexOf(chave) < 0) {
+      base[chave] = linha[chave];
+    }
+  });
+  return assinaturaLinha(base);
+};
+
 export const linhasDoSubprocesso = (
   config: IConfigSubprocesso,
   valores: Record<string, string>
@@ -192,9 +213,102 @@ export const linhasDoSubprocesso = (
     .map((linha, indice) => ({
       numero: indice + 1,
       linha,
-      assinatura: assinaturaLinha(linha)
+      assinatura: assinaturaDaLinhaSubprocesso(config, linha)
     }))
     .filter(item => linhaAtendeFiltro(item.linha, config.filtroLinhas));
+};
+
+// ------------------------------------------------------------
+// RETORNO PARA O PAI
+// ------------------------------------------------------------
+
+export interface IDadosFilhoRetorno {
+  filho: ISubprocessoFilho;
+  codigo: string;
+  // 'emAndamento' | 'concluido' | 'cancelado'
+  situacao: string;
+  valores: Record<string, string>;
+}
+
+export const ROTULO_SITUACAO_FILHO: Record<string, string> = {
+  emAndamento: 'Em andamento',
+  concluido: 'Concluído',
+  cancelado: 'Cancelado'
+};
+
+// Valor de uma origem do retorno para um filho ('' = sem valor).
+export const valorRetorno = (
+  origem: string,
+  dados: IDadosFilhoRetorno
+): string => {
+  if (origem === 'codigo') {
+    return dados.codigo || '';
+  }
+  if (origem === 'situacao') {
+    return ROTULO_SITUACAO_FILHO[dados.situacao] || dados.situacao || '';
+  }
+  if (origem === 'concluidoEm') {
+    return dados.filho.concluidoEm ? dados.filho.concluidoEm.substring(0, 10) : '';
+  }
+  if (origem.indexOf('campo:') === 0) {
+    return dados.valores[origem.substring('campo:'.length)] || '';
+  }
+  return '';
+};
+
+// Aplica os retornos dos filhos nos valores do pai. Devolve só o que
+// mudou (vazio = nada a gravar). Origem 'tabela': cada filho volta
+// para a linha com a mesma assinatura (ou, se a linha mudou, a de mesmo
+// número); origem 'unico': o campo do pai.
+export const aplicarRetornosSubprocesso = (
+  config: IConfigSubprocesso,
+  valoresPai: Record<string, string>,
+  filhos: IDadosFilhoRetorno[]
+): Record<string, string> => {
+  const retornos = (config.retornos || []).filter(item => !!item.origem && !!item.destino);
+  if (retornos.length === 0 || filhos.length === 0) {
+    return {};
+  }
+
+  if (config.origem !== 'tabela') {
+    const mudancas: Record<string, string> = {};
+    const dados = filhos[filhos.length - 1];
+    retornos.forEach(retorno => {
+      const valor = valorRetorno(retorno.origem, dados);
+      if (valor !== (valoresPai[retorno.destino] || '')) {
+        mudancas[retorno.destino] = valor;
+      }
+    });
+    return mudancas;
+  }
+
+  const chave = config.campoTabela || '';
+  const linhas = lerLinhasTabela(valoresPai[chave] || '');
+  // Posição (entre as preenchidas, como {n}) → índice real na tabela.
+  const preenchidas: number[] = [];
+  linhas.forEach((linha, indice) => {
+    if (linhasPreenchidas([linha]).length > 0) {
+      preenchidas.push(indice);
+    }
+  });
+  let mudou = false;
+  filhos.forEach(dados => {
+    let indice = linhas.findIndex(linha => assinaturaDaLinhaSubprocesso(config, linha) === dados.filho.assinatura);
+    if (indice < 0 && dados.filho.linha && preenchidas[dados.filho.linha - 1] !== undefined) {
+      indice = preenchidas[dados.filho.linha - 1];
+    }
+    if (indice < 0) {
+      return;
+    }
+    retornos.forEach(retorno => {
+      const valor = valorRetorno(retorno.origem, dados);
+      if ((linhas[indice][retorno.destino] || '') !== valor) {
+        linhas[indice] = { ...linhas[indice], [retorno.destino]: valor };
+        mudou = true;
+      }
+    });
+  });
+  return mudou ? { [chave]: gravarLinhasTabela(linhas) } : {};
 };
 
 // Assinaturas já transformadas em documento por ESTE elemento (em
