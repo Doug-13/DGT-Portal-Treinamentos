@@ -1,9 +1,4 @@
 import {
-  papeisDeInstanciaDoUsuario,
-  tarefasMultiplasPendentes
-} from '../fluxo/multiploFluxo';
-
-import {
   NotificacaoFluxoService
 } from '../notificacoes/NotificacaoFluxoService';
 
@@ -88,7 +83,7 @@ import {
 
 import {
   subprocessoAguardando,
-  atorPodeAgirNaEtapa,
+  atorPodeExecutar,
   obterElementoAtual,
   tarefaPendente
 } from '../fluxo/FluxoEngine';
@@ -409,8 +404,6 @@ export class AmbienteFluxoService {
       id: guid(contexto.usuarioId),
       nome: contexto.nome,
       papeisTeste: papeisDoUsuario(definicao, contexto, this.dadosResponsaveis(registro, instancia), await this.vinculos())
-        // Atividade múltipla: as instâncias pendentes deste usuário.
-        .concat(instancia ? papeisDeInstanciaDoUsuario(instancia, contexto.usuarioId) : [])
     };
   }
 
@@ -619,7 +612,7 @@ export class AmbienteFluxoService {
       return false;
     }
     const elemento = obterElementoAtual(estado.definicao, estado.instancia);
-    return atorPodeAgirNaEtapa(elemento, estado.instancia, await this.ator(estado.definicao, registro, contexto, estado.instancia));
+    return atorPodeExecutar(elemento, await this.ator(estado.definicao, registro, contexto, estado.instancia));
   }
 
   // ----------------------------------------------------------
@@ -1208,17 +1201,14 @@ export class AmbienteFluxoService {
     for (const registro of registros.filter(item => item.situacao === 'emAndamento')) {
       try {
         const estado = await this.carregar(registro);
-        if (!estado) {
+        const tarefa = estado ? tarefaPendente(estado.instancia) : undefined;
+        if (!estado || !tarefa) {
           continue;
         }
-        // Atividade múltipla: cada instância pendente tem o seu responsável.
-        const multiplas = tarefasMultiplasPendentes(estado.instancia);
-        const candidatas = multiplas.length > 0 ? multiplas : [tarefaPendente(estado.instancia)];
-        const tarefa = candidatas.find(item => !!item && (
-          item.responsaveisResolvidos ||
-          resolverResponsaveis(item.responsaveis, this.dadosResponsaveis(registro, estado.instancia))
-        ).some(resolvido => usuarioAtende(resolvido, contexto.usuarioId, vinculos)));
-        if (tarefa) {
+        const resolvidos =
+          tarefa.responsaveisResolvidos ||
+          resolverResponsaveis(tarefa.responsaveis, this.dadosResponsaveis(registro, estado.instancia));
+        if (resolvidos.some(item => usuarioAtende(item, contexto.usuarioId, vinculos))) {
           resultado.push({ registro, estado, tarefa });
         }
       } catch {

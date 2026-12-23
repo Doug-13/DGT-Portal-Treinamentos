@@ -65,7 +65,7 @@ export interface IBpmnSnapshot {
 // Configuração de negócio de uma etapa (o que não está no desenho).
 export type IConfigElemento = Pick<
   IFluxoElemento,
-  'subtitulo' | 'instrucoes' | 'prazoDiasUteis' | 'responsaveis' | 'acoes' | 'campos' | 'acaoSistema' | 'statusDocumento' | 'tipoRevisao' | 'retreinamentoAoPublicar' | 'removerArquivo' | 'anexoArquivo' | 'permiteEditarDocumento' | 'subprocesso' | 'script' | 'assinatura' | 'notificacoes' | 'multiplo'
+  'subtitulo' | 'instrucoes' | 'prazoDiasUteis' | 'responsaveis' | 'acoes' | 'campos' | 'acaoSistema' | 'statusDocumento' | 'tipoRevisao' | 'retreinamentoAoPublicar' | 'removerArquivo' | 'anexoArquivo' | 'permiteEditarDocumento' | 'subprocesso' | 'script' | 'assinatura' | 'notificacoes'
 >;
 
 // Evento intermediário COM definição de mensagem (círculo com carta)
@@ -333,8 +333,7 @@ export const configDoElemento = (
   subprocesso: elemento.subprocesso,
   script: elemento.script,
   assinatura: elemento.assinatura,
-  notificacoes: elemento.notificacoes,
-  multiplo: elemento.multiplo
+  notificacoes: elemento.notificacoes
 });
 
 export const configDaTransicao = (
@@ -424,10 +423,6 @@ export const definicaoParaBpmnXml = (
         // Evento de notificação: círculo com carta (evento de mensagem).
         ...(elemento.tipo === 'eventoNotificacao'
           ? [`      <bpmn:messageEventDefinition id="${escaparXml(elemento.id)}_msg" />`]
-          : []),
-        // Atividade múltipla: marcador de instâncias paralelas (|||).
-        ...(elemento.tipo === 'tarefaHumana' && elemento.multiplo
-          ? [`      <bpmn:multiInstanceLoopCharacteristics id="${escaparXml(elemento.id)}_multi" />`]
           : []),
         `    </${tag}>`
       );
@@ -702,8 +697,6 @@ export const montarDefinicao = (
           anexoArquivo: humana && config.anexoArquivo && config.anexoArquivo !== 'nao' ? config.anexoArquivo : undefined,
           permiteEditarDocumento: humana && typeof config.permiteEditarDocumento === 'boolean' ? config.permiteEditarDocumento : undefined,
           notificacoes: notificacoesDoElemento(tipo, config.notificacoes),
-          // Atividade múltipla (uma instância por linha da tabela).
-          multiplo: humana && config.multiplo && config.multiplo.tabela ? { ...config.multiplo, visao: config.multiplo.visao === 'propria' ? 'propria' : 'todas' } : undefined,
           posicao: mover({ x: forma.x, y: forma.y, largura: forma.largura, altura: forma.altura }),
           rotuloPosicao: forma.rotulo ? mover(forma.rotulo) : undefined
         };

@@ -1,15 +1,5 @@
 import * as React from 'react';
 
-import PainelInstanciasMultiplas from './PainelInstanciasMultiplas';
-
-import {
-  CHAVE_INSTANCIA_EXECUCAO,
-  lerRespostasMultiplo,
-  tabelaDoResponsavel,
-  tarefasMultiplasDaEtapa,
-  tarefasMultiplasPendentes
-} from '../../services/fluxo/multiploFluxo';
-
 import {
   controlaRevisao,
   revisaoDoRegistro
@@ -121,8 +111,6 @@ export interface IRegistroAmbienteProps {
   estado?: IEstadoFluxoRegistro;
   carregando: boolean;
   podeAgir: boolean;
-  // Usuário atual (atividade múltipla: quais instâncias são dele).
-  usuarioAtualId?: string;
   processando: boolean;
   podeCancelar: boolean;
   podeIniciar: boolean;
@@ -370,60 +358,12 @@ const RegistroAmbiente: React.FC<IRegistroAmbienteProps> = (props) => {
     onCancelarEdicaoAdmin: () => setModoAdmin(false)
   };
 
-  // ---------------- Atividade múltipla ----------------
-  const elementoMultiplo = definicao && instancia ? obterElementoAtual(definicao, instancia) : undefined;
-  const multiploAtivo =
-    !!elementoMultiplo && !!elementoMultiplo.multiplo && !!instancia && instancia.status !== 'concluido' &&
-    tarefasMultiplasDaEtapa(instancia, elementoMultiplo.id).length > 0;
-  const ehDoUsuario = (id: string): boolean =>
-    !!props.usuarioAtualId && id.replace(/[{}]/g, '').toLowerCase() === props.usuarioAtualId.replace(/[{}]/g, '').toLowerCase();
-  const minhasInstancias = multiploAtivo && instancia && elementoMultiplo
-    ? tarefasMultiplasPendentes(instancia, elementoMultiplo.id)
-      .filter(tarefa => !!tarefa.instancia && ehDoUsuario(tarefa.instancia.responsavelId))
-      .map(tarefa => (tarefa.instancia as { chave: string }).chave)
-    : [];
-  const [instanciaEscolhida, setInstanciaEscolhida] = React.useState<string | undefined>(undefined);
-  const instanciaSelecionada =
-    instanciaEscolhida && minhasInstancias.indexOf(instanciaEscolhida) >= 0 ? instanciaEscolhida : minhasInstancias[0];
-  // Estado mostrado no painel: visão "só a sua" filtra a tabela; a
-  // resposta já dada na instância escolhida aparece no formulário.
-  const estadoPainel: IEstadoFluxoRegistro | undefined = estado && multiploAtivo && instancia && elementoMultiplo && elementoMultiplo.multiplo
-    ? {
-      ...estado,
-      instancia: {
-        ...instancia,
-        valores: {
-          ...instancia.valores,
-          ...(elementoMultiplo.multiplo.visao === 'propria' && !props.podeAdministrarSistema && props.usuarioAtualId
-            ? { [elementoMultiplo.multiplo.tabela]: tabelaDoResponsavel(elementoMultiplo.multiplo, instancia.valores[elementoMultiplo.multiplo.tabela] || '', props.usuarioAtualId) }
-            : {}),
-          ...(instanciaSelecionada ? lerRespostasMultiplo(instancia.valores, elementoMultiplo.id)[instanciaSelecionada] || {} : {})
-        }
-      }
-    }
-    : estado;
-  const painelMultiplo = multiploAtivo && instancia && elementoMultiplo ? (
-    <PainelInstanciasMultiplas
-      elemento={elementoMultiplo}
-      instancia={instancia}
-      minhas={minhasInstancias}
-      usuarioId={props.usuarioAtualId}
-      selecionada={instanciaSelecionada}
-      onSelecionar={setInstanciaEscolhida}
-      veTudo={!!props.podeAdministrarSistema}
-    />
-  ) : null;
-
   const execucaoAdmin =
     modoExecucaoAdmin && !edicaoAdmin && !!props.podeAdministrarSistema && !!props.onExecutarComoAdministrador && registro.situacao === 'emAndamento';
   // No modo administrativo os botões da etapa ficam liberados e a ação
   // vai para onExecutarComoAdministrador (justificativa obrigatória).
   const podeAgirPainel = props.podeAgir || execucaoAdmin;
-  const onExecutarPainel = async (acaoChave: string, comentario: string, valoresTela: Record<string, string>): Promise<string[]> => {
-    // Atividade múltipla: diz ao motor qual instância está sendo respondida.
-    const valores = multiploAtivo && instanciaSelecionada
-      ? { ...valoresTela, [CHAVE_INSTANCIA_EXECUCAO]: instanciaSelecionada }
-      : valoresTela;
+  const onExecutarPainel = async (acaoChave: string, comentario: string, valores: Record<string, string>): Promise<string[]> => {
     if (execucaoAdmin && !props.podeAgir && props.onExecutarComoAdministrador) {
       if (!(comentario || '').trim()) {
         return ['Informe no comentário a justificativa da ação executada como administrador.'];
@@ -879,10 +819,9 @@ const RegistroAmbiente: React.FC<IRegistroAmbienteProps> = (props) => {
               {props.assinatura && <div style={{ marginBottom: '10px' }}><PainelAssinatura {...props.assinatura} /></div>}
               {props.subprocesso && <div style={{ marginBottom: '10px' }}><PainelSubprocessoAmbiente {...props.subprocesso} /></div>}
               {avisoExecucaoAdmin}
-              {painelMultiplo}
               <PainelFluxoOrcamento
                 {...propsEdicaoAdmin}
-                estado={(estadoPainel || estado) as IEstadoFluxoRegistro}
+                estado={estado}
                 dadosResponsaveis={props.dadosResponsaveis}
                 vinculos={props.vinculos}
                 usuarios={props.usuarios}
@@ -916,12 +855,10 @@ const RegistroAmbiente: React.FC<IRegistroAmbienteProps> = (props) => {
 
       {!props.carregando && estado && mostrarPainel && !duasColunas && avisoExecucaoAdmin}
 
-      {!props.carregando && estado && mostrarPainel && !duasColunas && painelMultiplo}
-
       {!props.carregando && estado && mostrarPainel && !duasColunas && (
         <PainelFluxoOrcamento
                 {...propsEdicaoAdmin}
-          estado={(estadoPainel || estado) as IEstadoFluxoRegistro}
+          estado={estado}
           dadosResponsaveis={props.dadosResponsaveis}
           vinculos={props.vinculos}
           usuarios={props.usuarios}

@@ -16,10 +16,6 @@ import {
   statusVisualElemento
 } from '../../services/fluxo/FluxoEngine';
 
-import {
-  tarefasMultiplasDaEtapa
-} from '../../services/fluxo/multiploFluxo';
-
 // ============================================================
 // DIAGRAMA DO FLUXO (somente leitura)
 //
@@ -256,9 +252,7 @@ const rotuloExterno = (
 const renderizarElemento = (
   elemento: IFluxoElemento,
   status: StatusVisualElemento,
-  destacado: boolean,
-  // Atividade múltipla em andamento: "2 de 3 concluídas".
-  progressoMultiplo?: string
+  destacado: boolean
 ): React.ReactElement => {
 
   const { x, y, largura, altura } =
@@ -463,15 +457,6 @@ const renderizarElemento = (
         strokeDasharray={estilo.tracejado}
       />
       {
-        // Atividade múltipla: marcador BPMN de instâncias paralelas (|||).
-        elemento.tipo === 'tarefaHumana' && elemento.multiplo && (
-          <g aria-label="Atividade múltipla (uma instância por linha)">
-            <title>{`Atividade múltipla: uma instância por linha da tabela${progressoMultiplo ? ` · ${progressoMultiplo}` : ''}`}</title>
-            <path d={`M${x + largura / 2 - 5} ${y + altura - 15}v11M${x + largura / 2} ${y + altura - 15}v11M${x + largura / 2 + 5} ${y + altura - 15}v11`} stroke={estilo.contorno} strokeWidth={2} />
-          </g>
-        )
-      }
-      {
         subprocesso && (
           <g>
             <rect x={x + largura / 2 - 7} y={y + altura - 16} width={14} height={14} fill="none" stroke={estilo.contorno} strokeWidth={1.5} />
@@ -505,11 +490,6 @@ const renderizarElemento = (
           {
             elemento.subtitulo && (
               <span>{elemento.subtitulo}</span>
-            )
-          }
-          {
-            progressoMultiplo && (
-              <span style={{ marginTop: '2px', fontSize: '10.5px', fontWeight: 700 }}>{progressoMultiplo}</span>
             )
           }
           {
@@ -562,17 +542,6 @@ const FluxoDiagrama: React.FC<IFluxoDiagramaProps> = ({
     instancia
       ? instancia.transicoesPercorridas.indexOf(transicaoId) >= 0
       : true;
-
-  // Atividade múltipla na etapa atual: quantas instâncias concluídas.
-  const progresso = (elemento: IFluxoElemento): string | undefined => {
-    if (!instancia || !elemento.multiplo || instancia.elementoAtualId !== elemento.id || instancia.status === 'concluido') {
-      return undefined;
-    }
-    const daEtapa = tarefasMultiplasDaEtapa(instancia, elemento.id);
-    return daEtapa.length > 0
-      ? `${daEtapa.filter(tarefa => tarefa.status === 'concluida').length} de ${daEtapa.length} concluídas`
-      : undefined;
-  };
 
   const status = (
     elementoId: string
@@ -673,8 +642,7 @@ const FluxoDiagrama: React.FC<IFluxoDiagramaProps> = ({
                       renderizarElemento(
                         elemento,
                         status(elemento.id),
-                        elemento.id === elementoDestacadoId,
-                        progresso(elemento)
+                        elemento.id === elementoDestacadoId
                       )
                     }
                   </g>
@@ -682,8 +650,7 @@ const FluxoDiagrama: React.FC<IFluxoDiagramaProps> = ({
                 : renderizarElemento(
                   elemento,
                   status(elemento.id),
-                  elemento.id === elementoDestacadoId,
-                  progresso(elemento)
+                  elemento.id === elementoDestacadoId
                 )
           )
         }

@@ -81,31 +81,6 @@ O fluxo do ambiente pode ser trocado depois em **Configuração → Trocar fluxo
 | `avaliacao` | matriz de critérios com nota, peso e faixas (Go/No-Go) | `avaliacao` (obrigatório) |
 | `componente` | tela personalizada: nativa (ex.: Montador de B.O.M.) ou HTML isolado | `componente` (obrigatório) — ver `docs/componentes.md` |
 
-### Atividade múltipla (`multiplo` na `tarefaHumana`)
-
-Uma instância da atividade por linha de uma tabela, cada uma para o usuário
-da coluna `colunaResponsavel` (tipo `usuario`). Cada responsável responde os
-`campos` da etapa na sua instância; a etapa segue quando todas forem
-concluídas (o resultado da última ação escolhe o caminho). Sem linhas com
-responsável, vira uma tarefa comum (para os `responsaveis` da etapa).
-
-```json
-{ "id": "executarPlano", "tipo": "tarefaHumana", "nome": "Executar plano de ação",
-  "responsaveis": [{ "tipo": "autorRevisao" }],
-  "multiplo": { "tabela": "planoDeAcao5w2h", "colunaResponsavel": "quem",
-                "colunaIdentificador": "identificadorDaAcao", "colunaDescricao": "oQue",
-                "visao": "todas" },
-  "campos": [
-    { "chave": "planoDeAcao5w2h", "somenteLeitura": true },
-    { "chave": "evidencia", "obrigatorio": true }
-  ],
-  "acoes": [{ "chave": "concluir", "rotulo": "Ação implementada", "resultado": "concluido", "principal": true }] }
-```
-
-`visao`: `"todas"` (vê o plano inteiro e as respostas dos outros, só leitura)
-ou `"propria"` (só a sua linha e a sua resposta). Ações de devolução não são
-aceitas por instância.
-
 ### Coluna calculada (tabela)
 
 Numa `tabela`, a coluna `tipo: "calculado"` é preenchida pelo portal a

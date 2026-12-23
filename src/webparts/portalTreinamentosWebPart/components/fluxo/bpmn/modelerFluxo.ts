@@ -586,19 +586,6 @@ export const criarModelerFluxo = (
       }
     },
 
-    marcarMultiplo(id: string, ativo: boolean): void {
-      const elemento = servico('elementRegistry').get(id);
-      const negocio = elemento && elemento.businessObject;
-      if (!negocio || !!negocio.loopCharacteristics === ativo) {
-        return;
-      }
-      servico('modeling').updateProperties(elemento, {
-        loopCharacteristics: ativo
-          ? servico('bpmnFactory').create('bpmn:MultiInstanceLoopCharacteristics')
-          : undefined
-      });
-    },
-
     selecionar(id: string): void {
       const elemento = servico('elementRegistry').get(id);
 

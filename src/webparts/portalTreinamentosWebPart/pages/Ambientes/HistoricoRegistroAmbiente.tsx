@@ -133,9 +133,6 @@ const HistoricoRegistroAmbiente: React.FC<IHistoricoRegistroAmbienteProps> = ({ 
                     </div>
                     <div style={{ fontWeight: 700, fontSize: '14px', color: estilo.cor, marginTop: '2px' }}>
                       {passo.acaoRotulo}
-                      {passo.instanciaRotulo && (
-                        <span style={{ marginLeft: '6px', fontSize: '12px', fontWeight: 600, color: '#0F3D6E' }}>· ||| {passo.instanciaRotulo}</span>
-                      )}
                     </div>
                     <div style={{ fontSize: '12.5px', color: '#334155' }}>
                       {passo.sistema

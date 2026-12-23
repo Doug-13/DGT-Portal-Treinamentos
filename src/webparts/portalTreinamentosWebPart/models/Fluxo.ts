@@ -625,37 +625,6 @@ export interface IFluxoElemento {
   // tarefaHumana: aba "Notificações" (ao começar / ao concluir).
   // eventoNotificacao: as notificações enviadas ao passar pelo evento.
   notificacoes?: IConfigNotificacao[];
-
-  // tarefaHumana MÚLTIPLA (paralela): uma instância da atividade por
-  // linha de uma tabela (ex.: cada ação do plano 5W2H), cada uma para o
-  // usuário da coluna escolhida. Cada responsável responde os campos da
-  // atividade na SUA instância; a etapa só segue quando todas forem
-  // concluídas. Ver services/fluxo/multiploFluxo.ts.
-  multiplo?: IConfigMultiplo;
-}
-
-export interface IConfigMultiplo {
-  // Chave do campo do tipo tabela que gera as instâncias.
-  tabela: string;
-  // Coluna (tipo Usuário) com o responsável de cada linha.
-  colunaResponsavel: string;
-  // Coluna que identifica a instância (ex.: "A1"); vazio = nº da linha.
-  colunaIdentificador?: string;
-  // Coluna com a descrição curta (ex.: "O quê").
-  colunaDescricao?: string;
-  // O que cada responsável vê: 'todas' = o plano inteiro e as respostas
-  // dos outros (só leitura); 'propria' = só a sua linha e a sua resposta.
-  visao: 'todas' | 'propria';
-}
-
-// Instância de uma atividade múltipla (uma por linha da tabela).
-export interface IInstanciaTarefa {
-  chave: string;
-  rotulo: string;
-  descricao?: string;
-  linha: number;
-  responsavelId: string;
-  responsavelNome: string;
 }
 
 export type TipoCondicaoTransicao =
@@ -786,9 +755,6 @@ export interface IFluxoHistorico {
   // "Aguardando CRM"): id do recebimento (dgt_integracaoentrada) que a
   // autorizou. Conferido no servidor (ValidarAcaoAdministrativaRegistroPlugin).
   pelaIntegracao?: string;
-
-  // Atividade múltipla: a instância (ex.: "A1 · Incluir no POP...").
-  instanciaRotulo?: string;
 }
 
 export interface IFluxoTarefa {
@@ -812,9 +778,6 @@ export interface IFluxoTarefa {
   concluidaEm?: string;
 
   concluidaPorNome?: string;
-
-  // Atividade múltipla: a instância desta tarefa.
-  instancia?: IInstanciaTarefa;
 }
 
 // Estado do fluxo de UMA revisão.

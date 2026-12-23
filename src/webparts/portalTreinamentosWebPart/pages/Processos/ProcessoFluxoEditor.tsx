@@ -1250,10 +1250,6 @@ const ProcessoFluxoEditor: React.FC<IProcessoFluxoEditorProps> = ({
             ...edicao,
             configsElementos: { ...edicao.configsElementos, [selecionado.id]: config }
           });
-          // Atividade múltipla: marcador ||| no desenho.
-          if (editorRef.current) {
-            editorRef.current.marcarMultiplo(selecionado.id, !!(config.multiplo && config.multiplo.tabela));
-          }
           setAlterado(true);
         }}
         configTransicao={

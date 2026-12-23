@@ -984,7 +984,6 @@ const AmbientePage: React.FC<IAmbientePageProps> = (props) => {
       estado={estado}
       carregando={carregandoRegistro}
       podeAgir={podeAgir}
-      usuarioAtualId={contexto ? contexto.usuarioId : undefined}
       onResolverReferencias={resolverReferencias}
       onAbrirReferencia={abrirReferencia}
       destinoArquivos={

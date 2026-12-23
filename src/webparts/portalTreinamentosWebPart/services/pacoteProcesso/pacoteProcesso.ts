@@ -1,12 +1,4 @@
 import {
-  conferirConfigMultiplo
-} from '../fluxo/multiploFluxo';
-
-import {
-  IConfigMultiplo
-} from '../../models/Fluxo';
-
-import {
   IConfigNotificacao
 } from '../fluxo/notificacaoFluxo';
 
@@ -162,8 +154,6 @@ export interface IPacoteElemento {
   statusDocumento?: string;
   anexoArquivo?: string;
   permiteEditarDocumento?: boolean;
-  // tarefaHumana múltipla: uma instância por linha da tabela.
-  multiplo?: IConfigMultiplo;
   acaoSistema?: string;
   // tarefaSistema com acaoSistema "executarScript".
   script?: IConfigScript;
@@ -785,17 +775,6 @@ export const interpretarPacote = (
       if (item.permiteEditarDocumento !== undefined) {
         elemento.permiteEditarDocumento = !!item.permiteEditarDocumento;
       }
-      if (item.multiplo) {
-        const multiplo: IConfigMultiplo = {
-          tabela: String(item.multiplo.tabela || ''),
-          colunaResponsavel: String(item.multiplo.colunaResponsavel || ''),
-          ...(item.multiplo.colunaIdentificador ? { colunaIdentificador: String(item.multiplo.colunaIdentificador) } : {}),
-          ...(item.multiplo.colunaDescricao ? { colunaDescricao: String(item.multiplo.colunaDescricao) } : {}),
-          visao: item.multiplo.visao === 'propria' ? 'propria' : 'todas'
-        };
-        conferirConfigMultiplo(`${onde} (${idOriginal})`, multiplo, metadados).forEach(erro => erros.push(erro));
-        elemento.multiplo = multiplo;
-      }
     }
 
     if (tipo === 'tarefaSistema') {
@@ -1184,7 +1163,6 @@ export const exportarPacote = (
         if (el.statusDocumento) { saida.statusDocumento = el.statusDocumento; }
         if (el.anexoArquivo) { saida.anexoArquivo = el.anexoArquivo; }
         if (el.permiteEditarDocumento !== undefined) { saida.permiteEditarDocumento = el.permiteEditarDocumento; }
-        if (el.multiplo) { saida.multiplo = el.multiplo; }
       }
       if (el.tipo === 'tarefaSistema' && el.acaoSistema) { saida.acaoSistema = el.acaoSistema; }
       if (el.tipo === 'tarefaSistema' && el.script) { saida.script = el.script; }
