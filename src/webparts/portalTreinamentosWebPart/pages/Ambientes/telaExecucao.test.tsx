@@ -134,6 +134,12 @@ const clicarMenu = (rotulo: string): void => {
 
 describe('Tela de execução da atividade', () => {
 
+  // A seta ‹ / › guarda o painel recolhido no navegador: cada teste começa aberto.
+  beforeEach(() => {
+    try { window.localStorage.removeItem('dgt-registro-painel-recolhido'); } catch { /* sem armazenamento */ }
+  });
+
+
   it('menu do painel esquerdo: Dados do documento → Histórico (com contador) → Ver fluxo; começa em Dados', () => {
     const instancia = instanciaNaSegunda('0001');
     renderizar(ambiente(), registro('0001'), instancia);
@@ -141,6 +147,22 @@ describe('Tela de execução da atividade', () => {
     expect(menu.map(rotuloMenu)).toEqual(['Dados do documento', 'Histórico', 'Ver fluxo']);
     expect(contadorMenu(menu[1])).toBe(String(instancia.historico.length));
     expect(menu.map(botao => botao.getAttribute('aria-pressed'))).toEqual(['true', 'false', 'false']);
+  });
+
+  it('seta ‹ recolhe o painel esquerdo (só ícones) e › expande de novo', () => {
+    try { window.localStorage.removeItem('dgt-registro-painel-recolhido'); } catch { /* sem armazenamento */ }
+    renderizar(ambiente(), registro('0001'), instanciaNaSegunda('0001'));
+    const seta = (): HTMLButtonElement => raiz.querySelector('nav[aria-label="Seções do registro"] button[aria-expanded]') as HTMLButtonElement;
+    expect(seta().textContent).toBe('‹');
+    expect(raiz.textContent).toMatch(/Aberto por/);
+    act(() => { seta().dispatchEvent(new MouseEvent('click', { bubbles: true })); });
+    expect(seta().getAttribute('aria-expanded')).toBe('false');
+    expect(seta().textContent).toBe('›');
+    expect(raiz.textContent).not.toMatch(/Aberto por/);
+    expect(itensMenu().map(botao => botao.getAttribute('aria-label'))).toEqual(['Dados do documento', 'Histórico', 'Ver fluxo']);
+    act(() => { seta().dispatchEvent(new MouseEvent('click', { bubbles: true })); });
+    expect(seta().getAttribute('aria-expanded')).toBe('true');
+    expect(raiz.textContent).toMatch(/Aberto por/);
   });
 
   it('"Ver fluxo" abre o fluxo à direita, "Dados do documento" volta e outro registro reabre em Dados', () => {
