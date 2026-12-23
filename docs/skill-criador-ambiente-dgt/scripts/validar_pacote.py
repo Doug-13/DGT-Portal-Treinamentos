@@ -38,6 +38,8 @@ TIPOS_CONDICAO = {"simNao", "lista", "texto", "numero", "data", "avaliacao"}
 TIPOS_COLUNA = {"texto", "textoLongo", "numero", "data", "simNao", "lista", "usuario",
                 "documento", "documentos", "area", "calculado"}
 OPERACOES = {"-", "+", "*", "/"}
+# Metadados com "herdadoDoPai": preenchidos pelo subprocesso que cria o registro.
+HERDADOS = set()
 MODOS_COLUNA = {"oculta", "leitura", "obrigatoria", "opcional"}
 CALCULOS_CARD = {"campo", "somaColuna", "somaProduto", "contagem", "cards"}
 FORMATOS_CARD = {"moeda", "numero", "percentual", "data", "texto"}
@@ -69,6 +71,8 @@ def carregar(caminho):
 
 
 def validar(p):
+    HERDADOS.clear()
+    HERDADOS.update(m.get("chave") for m in p.get("metadados") or [] if m.get("herdadoDoPai"))
     if p.get("formato") != "dgt-portal/pacote-processo@1":
         erro('"formato" deve ser "dgt-portal/pacote-processo@1".')
 
@@ -412,7 +416,7 @@ def campos_preenchidos_por_sistema(els):
 
 def preenchido_antes(campo, elemento_id, els, pos, incluir_proprio=True):
     limite = pos.get(elemento_id, 10 ** 6) if elemento_id else 10 ** 6
-    sistema = campos_preenchidos_por_sistema(els)
+    sistema = campos_preenchidos_por_sistema(els) | HERDADOS
     if campo in sistema:
         return True
     for i, e in els.items():
