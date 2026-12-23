@@ -31,10 +31,6 @@ import {
 } from '../../services/ambientes/layoutAmbiente';
 
 import {
-  formatarValorCampo
-} from '../../services/fluxo/FluxoEngine';
-
-import {
   IDadosRevisaoResponsaveis
 } from '../../services/fluxo/ResolvedorResponsaveis';
 
@@ -42,7 +38,9 @@ import {
   DataverseService
 } from '../../services/DataverseService';
 
-import PainelFluxoOrcamento from
+import PainelFluxoOrcamento, {
+  CamposLeituraFluxo
+} from
   '../Orcamento/PainelFluxoOrcamento';
 
 import PainelAssinatura, {
@@ -172,7 +170,6 @@ const ESCURO = {
 };
 
 const rotuloInfo: React.CSSProperties = { fontSize: '11.5px', color: COR.texto2, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '.03em' };
-const valorInfo: React.CSSProperties = { fontSize: '13.5px', color: COR.azul, whiteSpace: 'pre-line', wordBreak: 'break-word' };
 
 // ------------------------------------------------------------
 // Subprocesso aguardando os registros filhos
@@ -446,30 +443,17 @@ const RegistroAmbiente: React.FC<IRegistroAmbienteProps> = (props) => {
     return passo ? { nome: passo.executadoPorNome, data: passo.data } : undefined;
   };
 
-  const camposDaEtapa = (elemento: IFluxoElemento): React.ReactNode => {
-    const campos = elemento.campos || [];
-    if (campos.length === 0) {
-      return <div style={{ fontSize: '13px', color: COR.texto2 }}>Esta etapa não tem campos.</div>;
-    }
-    return (
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(240px, 1fr))', gap: '10px' }}>
-        {campos.map(campo => {
-          const texto = formatarValorCampo(campo.tipo, (instancia && instancia.valores[campo.chave]) || '') || '—';
-          const ehLink = /^https?:\/\//i.test(texto.trim());
-          return (
-            <div key={campo.chave} style={{ padding: '8px 10px', background: '#F7F9FB', border: `1px solid ${COR.borda}`, borderRadius: '8px', minWidth: 0 }}>
-              <div style={{ ...rotuloInfo, lineHeight: '15px' }}>{campo.rotulo}</div>
-              <div style={{ ...valorInfo, marginTop: '4px', overflowWrap: 'anywhere' }}>
-                {ehLink
-                  ? <a href={texto.trim()} target="_blank" rel="noopener noreferrer" style={{ color: '#0874CE', fontWeight: 600 }}>Abrir link ↗</a>
-                  : texto}
-              </div>
-            </div>
-          );
-        })}
-      </div>
-    );
-  };
+  // Etapa já concluída (ou ainda não alcançada): os campos como na tela
+  // de preenchimento — mesma largura e ordem —, só que somente leitura.
+  const camposDaEtapa = (elemento: IFluxoElemento): React.ReactNode => (
+    <CamposLeituraFluxo
+      campos={elemento.campos || []}
+      valores={(instancia && instancia.valores) || {}}
+      usuarios={props.usuarios}
+      dataverseService={props.dataverseService}
+      idPrefixo={`etapa-${elemento.id}`}
+    />
+  );
 
   // FIM: metadados configurados no evento de fim (somente consulta).
   // Com mais de um Fim, usa o alcançado (o último passo no histórico
@@ -520,14 +504,13 @@ const RegistroAmbiente: React.FC<IRegistroAmbienteProps> = (props) => {
   const quadroCamposFim = camposFim.length > 0 && instancia ? (
     <div data-campos-fim="sim" style={{ marginBottom: '12px' }}>
       <div style={{ ...rotuloInfo, marginBottom: '8px' }}>Dados do registro (somente consulta)</div>
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(220px, 1fr))', gap: '12px' }}>
-        {camposFim.map(campo => (
-          <div key={campo.chave} style={{ padding: '8px 10px', background: '#F7F9FB', border: `1px solid ${COR.borda}`, borderRadius: '8px' }}>
-            <div style={rotuloInfo}>{campo.rotulo}</div>
-            <div style={{ ...valorInfo, marginTop: '3px' }}>{formatarValorCampo(campo.tipo, instancia.valores[campo.chave] || '') || '—'}</div>
-          </div>
-        ))}
-      </div>
+      <CamposLeituraFluxo
+        campos={camposFim}
+        valores={instancia.valores}
+        usuarios={props.usuarios}
+        dataverseService={props.dataverseService}
+        idPrefixo="fim"
+      />
     </div>
   ) : null;
 

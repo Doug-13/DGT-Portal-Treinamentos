@@ -8,6 +8,10 @@ começando por "- Novo:", "- Melhoria:" ou "- Correção:". No próximo
 
 ## [Não publicado]
 
+## [1.4.51] - 2026-12-23
+
+- Melhoria: ao abrir uma atividade anterior do registro (barra de etapas) e no quadro do Fim, os metadados aparecem como na tela de preenchimento — rótulo em cima, valor numa caixa de campo, a largura configurada no metadado (linha inteira, metade, 1/3...), títulos de seção e regras de exibição —, só que somente leitura. Tabelas aparecem como tabela travada.
+
 ## [1.4.50] - 2026-12-23
 
 - Corrigido: registro encerrado passa a mostrar os "Metadados exibidos no fim" da versão publicada do fluxo, mesmo que o registro tenha começado numa versão anterior (antes, campos marcados no Fim depois do início do registro não apareciam e a tela mostrava só "Fluxo encerrado").
