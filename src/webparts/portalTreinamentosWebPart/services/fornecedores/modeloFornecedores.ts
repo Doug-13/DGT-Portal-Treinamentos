@@ -143,7 +143,17 @@ export const PREVISOES_MUDANCA_REGIME: string[] = ['', 'Sim', 'Não', 'Em análi
 
 export type RespostaQuestionario = '' | 'Sim' | 'Não' | 'Não se aplica / Não sei';
 
-export const RESPOSTAS_QUESTIONARIO: RespostaQuestionario[] = ['', 'Sim', 'Não', 'Não se aplica / Não sei'];
+// Respostas oferecidas na edição: só Sim/Não (reunião com Suprimentos).
+// "Não se aplica / Não sei" continua aceito na leitura de fichas antigas.
+export const RESPOSTAS_QUESTIONARIO: RespostaQuestionario[] = ['', 'Sim', 'Não'];
+
+// Opções do seletor de uma pergunta: as atuais mais o valor já gravado,
+// se for um valor antigo (ex.: "Não se aplica / Não sei"), para não
+// apagá-lo sem querer ao salvar outra resposta.
+export const opcoesRespostaQuestionario = (atual?: string): string[] =>
+  atual && RESPOSTAS_QUESTIONARIO.indexOf(atual as RespostaQuestionario) < 0
+    ? [...RESPOSTAS_QUESTIONARIO, atual]
+    : [...RESPOSTAS_QUESTIONARIO];
 
 // Item 6. "Sim" não reprova: destaca para análise. Nas perguntas 6.8 e
 // 6.9 (programa de integridade, LGPD) o ponto de atenção é o "Não".
@@ -306,6 +316,7 @@ export type EtapaHomologacao =
   | 'Documentos pendentes'
   | 'Em análise'
   | 'Aguardando Jurídico'
+  | 'Integrações'
   | 'Concluído';
 
 export const ETAPAS_HOMOLOGACAO: Array<{ id: EtapaHomologacao; rotulo: string }> = [
@@ -313,6 +324,9 @@ export const ETAPAS_HOMOLOGACAO: Array<{ id: EtapaHomologacao; rotulo: string }>
   { id: 'Documentos pendentes', rotulo: 'Documentos pendentes' },
   { id: 'Em análise', rotulo: 'Em análise (Suprimentos)' },
   { id: 'Aguardando Jurídico', rotulo: 'Aguardando Jurídico' },
+  // Opcional: só quando Suprimentos responde "Sim" em "Encaminhar para
+  // Integrações?" (fluxo SUP-HOM). Quem conclui é a área SEG.
+  { id: 'Integrações', rotulo: 'Integrações' },
   { id: 'Concluído', rotulo: 'Homologado / Reprovado' }
 ];
 
@@ -462,7 +476,8 @@ export interface IFornecedor {
   detalhamentoPositivas: string;
   declaracoes?: IDeclaracoesFicha;
   // Representante legal da ficha x QSA da Receita (plugin, consulta CNPJ):
-  // "Consta" | "Não consta" | "Sem QSA" | "" (sem nomes gravados).
+  // "Consta" | "Não consta" | "Sem QSA" | "Conferir" (nome parecido) |
+  // "Conferido" (marcado pelo analista) | "" (sem nomes gravados).
   representanteQsa?: string;
 
   // Item 9
@@ -503,6 +518,9 @@ export interface ITipoDocumentoFornecedor {
   ativo: boolean;
   // Certidão que o plugin emite e registra sozinho neste tipo (vazio = manual).
   codigoConsulta?: CodigoCertidao | '';
+  // Documento feito pela DGT (ex.: código de ética e conduta): continua no
+  // checklist, mas não vai nos e-mails de pedido ao fornecedor.
+  providenciadoDgt?: boolean;
 }
 
 // "A conferir": arquivo recebido por e-mail (Fluxo 2/2b), ainda sem tipo
@@ -561,6 +579,14 @@ export interface IRelatorioEmitido {
 // Tipo de documento (Empresa) do relatório final; criado pelo script.
 export const NOME_TIPO_RELATORIO_HOMOLOGACAO = 'Relatório de homologação';
 
+// Anexos avulsos (proposta, apresentação, e-mail salvo): tipo comum,
+// identificado pelo nome. Diferente dos outros tipos, um arquivo novo
+// NÃO substitui o anterior: todos ficam vigentes e aparecem na lista.
+export const NOME_TIPO_OUTROS_ANEXOS = 'Outros anexos';
+
+export const ehTipoOutrosAnexos = (nome: string): boolean =>
+  (nome || '').trim().toLowerCase() === NOME_TIPO_OUTROS_ANEXOS.toLowerCase();
+
 // Antecedência dos avisos de vencimento (Power Automate, docs/fornecedores.md):
 // documentos manuais ao fornecedor e contratos para Suprimentos.
 export const DIAS_AVISO_VENCIMENTO = 15;
@@ -583,7 +609,9 @@ export interface IDocumentoFornecedor {
 
 export type TipoConsulta =
   | 'CNPJ' | 'CEIS' | 'CNEP' | 'CEPIM' | 'LENIENCIA'
-  | 'CND_FEDERAL' | 'FGTS' | 'CNDT' | 'CND_ESTADUAL' | 'CND_MUNICIPAL' | 'CEAT' | 'CNJ_IMPROBIDADE';
+  | 'CND_FEDERAL' | 'FGTS' | 'CNDT' | 'CND_ESTADUAL' | 'CND_MUNICIPAL' | 'CEAT' | 'CNJ_IMPROBIDADE'
+  | 'PGFN_DEVEDORES' | 'DIVIDA_ATIVA' | 'SINTEGRA' | 'COMPROT' | 'MTE_PROCESSOS' | 'MTE_SALARIAL'
+  | 'ANTECEDENTES_PF';
 
 export const ROTULO_CONSULTA: Record<TipoConsulta, string> = {
   CNPJ: 'Receita (CNPJ)',
@@ -597,8 +625,75 @@ export const ROTULO_CONSULTA: Record<TipoConsulta, string> = {
   CND_ESTADUAL: 'CND Estadual',
   CND_MUNICIPAL: 'CND Municipal',
   CEAT: 'CEAT (ações trabalhistas — TRT)',
-  CNJ_IMPROBIDADE: 'Improbidade administrativa (CNJ)'
+  CNJ_IMPROBIDADE: 'Improbidade administrativa (CNJ)',
+  PGFN_DEVEDORES: 'PGFN — lista de devedores',
+  DIVIDA_ATIVA: 'Dívida ativa estadual',
+  SINTEGRA: 'Sintegra — inscrição estadual',
+  COMPROT: 'Comprot — processos no Ministério da Fazenda',
+  MTE_PROCESSOS: 'MTE — processos por empregador',
+  MTE_SALARIAL: 'MTE — transparência salarial',
+  ANTECEDENTES_PF: 'Antecedentes criminais (Polícia Federal)'
 };
+
+// Consultas complementares (Infosimples, por CNPJ): só resumo, sem
+// documento. Rotas e cobertura no plugin (docs/fornecedores.md).
+export type CodigoComplementar = 'pgfn_devedores' | 'divida_ativa' | 'sintegra' | 'comprot' | 'mte_processos' | 'mte_salarial';
+
+export const CONSULTAS_COMPLEMENTARES: Array<{ codigo: CodigoComplementar; tipo: TipoConsulta; rotulo: string }> = [
+  { codigo: 'pgfn_devedores', tipo: 'PGFN_DEVEDORES', rotulo: 'PGFN devedores' },
+  { codigo: 'divida_ativa', tipo: 'DIVIDA_ATIVA', rotulo: 'Dívida ativa estadual' },
+  { codigo: 'sintegra', tipo: 'SINTEGRA', rotulo: 'Sintegra' },
+  { codigo: 'comprot', tipo: 'COMPROT', rotulo: 'Comprot' },
+  { codigo: 'mte_processos', tipo: 'MTE_PROCESSOS', rotulo: 'MTE processos' },
+  { codigo: 'mte_salarial', tipo: 'MTE_SALARIAL', rotulo: 'MTE transparência salarial' }
+];
+
+// Resultado que pede atenção (destaque na aba Consultas).
+export const consultaEmAtencao = (resultado: string): boolean =>
+  /^consta\b|^atenção|^verificar|não emitida|com registro|erro|situação:|em vigor|irregular/i.test((resultado || '').trim());
+
+// ------------------------------------------------------------
+// Consultas MANUAIS (permissão "Executa consultas manuais"). Lista
+// preparada para outras consultas: código (o plugin só aceita códigos
+// que conhece), parâmetros digitados. Nada vem preenchido do QSA.
+// ------------------------------------------------------------
+
+export interface IParametroConsultaManual {
+  chave: string;
+  rotulo: string;
+  tipo: 'texto' | 'data' | 'cpf';
+  ajuda?: string;
+}
+
+export interface IConsultaManualDef {
+  codigo: string;
+  tipo: TipoConsulta;
+  rotulo: string;
+  parametros: IParametroConsultaManual[];
+}
+
+export const TEXTO_LEGAL_CONSULTA_CRIMINAL =
+  'Consulta de dado pessoal de natureza criminal. Use só para sócios/representantes do fornecedor em homologação, com a base legal validada pelo Jurídico.';
+
+export const CONSULTAS_MANUAIS: IConsultaManualDef[] = [
+  {
+    codigo: 'antecedentes_pf',
+    tipo: 'ANTECEDENTES_PF',
+    rotulo: 'Antecedentes criminais — Polícia Federal',
+    parametros: [
+      { chave: 'nome', rotulo: 'Nome completo', tipo: 'texto' },
+      { chave: 'nascimento', rotulo: 'Data de nascimento', tipo: 'data', ajuda: 'Exigida pela Polícia Federal. Não é gravada.' },
+      { chave: 'cpf', rotulo: 'CPF', tipo: 'cpf', ajuda: 'Só trafega na consulta. Fica gravado apenas mascarado (***.456.789-**).' }
+    ]
+  }
+];
+
+// Tipos de consulta restritos (só quem tem a permissão vê).
+export const TIPOS_CONSULTA_RESTRITA: TipoConsulta[] = CONSULTAS_MANUAIS.map(c => c.tipo);
+
+// Subpasta (dentro da pasta do fornecedor) do PDF das consultas manuais.
+// Precisa de permissão própria no SharePoint (o PDF contém o CPF).
+export const SUBPASTA_CONSULTAS_RESTRITAS = 'Consultas restritas';
 
 export interface IConsultaFornecedor {
   id: string;
@@ -667,7 +762,48 @@ export interface IResultadoConsulta {
     mensagem: string;
   }>>;
   resultadoCertidoes?: ResultadoCertidoes;
+  complementares?: Partial<Record<CodigoComplementar, {
+    ok: boolean;
+    atencao?: boolean;
+    pulada?: boolean;
+    semCobertura?: boolean;
+    mensagem: string;
+  }>>;
+  // Avisos do plugin (ex.: Configuração não segura com JSON inválido).
+  avisos?: string[];
 }
+
+// Retorno da consulta manual (o PDF já salvo pelo portal na pasta restrita).
+export interface IResultadoConsultaManual {
+  ok: boolean;
+  resultado: string;
+  mensagem: string;
+  arquivoUrl: string;
+  avisos: string[];
+}
+
+// Tipo da ficha assinada no Clicksign (nome atual e o da sugestão antiga;
+// mesmos nomes de FichaFornecedorClicksign.NomesTipoFichaAssinada no
+// plugin). É obrigatório, mas o fornecedor não o ENVIA: chega sozinho
+// quando a assinatura termina. Por isso fica fora dos e-mails de pedido.
+export const NOMES_TIPO_FICHA_ASSINADA = ['Ficha cadastral assinada (SUP-CPL-01)', 'Ficha de Cadastro SUP-CPL-01 assinada'];
+
+export const ehTipoFichaAssinada = (nome: string): boolean =>
+  NOMES_TIPO_FICHA_ASSINADA.some(n => n.toLowerCase() === (nome || '').trim().toLowerCase());
+
+// Fica fora dos e-mails de pedido ao fornecedor: a ficha assinada (vem do
+// Clicksign) e os tipos marcados "Providenciado pela DGT".
+export const naoPedirAoFornecedor = (tipo: Pick<ITipoDocumentoFornecedor, 'nome' | 'providenciadoDgt'>): boolean =>
+  tipo.providenciadoDgt === true || ehTipoFichaAssinada(tipo.nome);
+
+// "Criar sugestões": o tipo existente corresponde à sugestão? Mesmo nome,
+// ou os dois são a ficha assinada (nome atual x antigo) — senão a
+// sugestão criaria um segundo tipo de ficha assinada.
+export const mesmoTipoSugerido = (nomeExistente: string, nomeSugerido: string): boolean => {
+  const a = (nomeExistente || '').trim().toLowerCase();
+  const b = (nomeSugerido || '').trim().toLowerCase();
+  return a === b || (ehTipoFichaAssinada(a) && ehTipoFichaAssinada(b));
+};
 
 // Sugestões de tipos de documento (Ficha SUP-CPL-01, item 7). O
 // Administrador do módulo confirma e ajusta. Os nomes das certidões são
@@ -686,15 +822,16 @@ export const TIPOS_SUGERIDOS: Array<Omit<ITipoDocumentoFornecedor, 'id' | 'ativo
   { nome: 'Certidão de improbidade administrativa (CNJ)', descricao: 'Cadastro Nacional de Condenações Cíveis por Ato de Improbidade (CNJ), consultado pelo CNPJ. Emitida automaticamente (Infosimples).', categorias: [], obrigatorio: false, exigeValidade: true, validadeDias: 30, visibilidade: 'Interno', ordem: 47, codigoConsulta: 'cnj_improbidade' },
   { nome: 'Certidão de regularidade estadual', descricao: 'Da sede da empresa. Automática quando a UF tem rota configurada no plugin.', categorias: [], obrigatorio: true, exigeValidade: true, visibilidade: 'Interno', ordem: 50, codigoConsulta: 'cnd_estadual' },
   { nome: 'Certidão de regularidade municipal', descricao: 'Da sede da empresa. Automática quando o município tem rota configurada no plugin.', categorias: [], obrigatorio: true, exigeValidade: true, visibilidade: 'Interno', ordem: 60, codigoConsulta: 'cnd_municipal' },
-  { nome: 'Comprovante dos dados bancários', descricao: 'Cabeçalho de extrato ou declaração do banco, em nome do CNPJ cadastrado.', categorias: [], obrigatorio: true, exigeValidade: false, visibilidade: 'Interno', ordem: 65 },
+  { nome: 'Comprovante dos dados bancários', descricao: 'Cabeçalho de extrato ou declaração do banco, em nome do CNPJ cadastrado.', categorias: [], obrigatorio: false, exigeValidade: false, visibilidade: 'Interno', ordem: 65 },
   { nome: 'Consulta consolidada de pessoa jurídica (TCU)', descricao: 'TCU, CNJ, CEIS e CNEP num só documento. Emitida no site do TCU.', categorias: [], obrigatorio: false, exigeValidade: true, visibilidade: 'Interno', ordem: 70 },
   { nome: 'Balanço / DRE do último exercício', descricao: 'Conforme risco: e relatório de auditoria, se houver.', categorias: [], obrigatorio: false, exigeValidade: false, visibilidade: 'Interno', ordem: 90 },
   { nome: 'Relação de processos judiciais', descricao: 'Conforme risco: empresa e sócios com poderes de administração.', categorias: [], obrigatorio: false, exigeValidade: false, visibilidade: 'Interno', ordem: 92 },
   { nome: 'Documentação do programa de integridade', descricao: 'Conforme risco: preferencialmente o Relatório de Conformidade do Programa (RCP — Portaria CGU nº 909/2015).', categorias: [], obrigatorio: false, exigeValidade: false, visibilidade: 'Interno', ordem: 94 },
   { nome: 'Certificações (ISO, Empresa Pró-Ética e outras)', descricao: 'Conforme risco.', categorias: [], obrigatorio: false, exigeValidade: true, visibilidade: 'Interno', ordem: 96 },
   { nome: 'Licenças ambientais', descricao: 'Quando a atividade exigir (pergunta 6.11).', categorias: [], obrigatorio: false, exigeValidade: true, visibilidade: 'Interno', ordem: 98 },
-  { nome: 'Ficha cadastral assinada (SUP-CPL-01)', descricao: 'Ficha consolidada com as declarações do item 8, assinada no Clicksign pelo representante legal e por Suprimentos. Registrada automaticamente.', categorias: [], obrigatorio: false, exigeValidade: false, visibilidade: 'Interno', ordem: 100 },
+  { nome: 'Ficha cadastral assinada (SUP-CPL-01)', descricao: 'Ficha consolidada com as declarações do item 8, assinada no Clicksign pelo representante legal. Registrada automaticamente.', categorias: [], obrigatorio: true, exigeValidade: false, visibilidade: 'Interno', ordem: 100 },
+  { nome: 'Outros anexos', descricao: 'Anexos avulsos que não se encaixam em outro tipo (proposta, apresentação, e-mail salvo). Aceita vários arquivos: um não substitui o outro.', categorias: [], obrigatorio: false, exigeValidade: false, visibilidade: 'Interno', ordem: 200 },
   { nome: 'PGR da empresa', descricao: 'Programa de Gerenciamento de Riscos.', categorias: ['Terceirizado em campo'], obrigatorio: true, exigeValidade: true, visibilidade: 'Interno', ordem: 110 },
-  { nome: 'PCMSO da empresa', descricao: 'Programa de Controle Médico de Saúde Ocupacional (documento da empresa, sem dados de colaboradores).', categorias: ['Terceirizado em campo'], obrigatorio: true, exigeValidade: true, visibilidade: 'Interno', ordem: 120 },
+  { nome: 'PCMSO da empresa', descricao: 'Programa de Controle Médico de Saúde Ocupacional (documento da empresa, sem dados de prestadores terceiros).', categorias: ['Terceirizado em campo'], obrigatorio: true, exigeValidade: true, visibilidade: 'Interno', ordem: 120 },
   { nome: 'Nota fiscal de serviço', descricao: 'Exemplo de documento externo (o fornecedor verá no portal futuro).', categorias: [], obrigatorio: false, exigeValidade: false, visibilidade: 'Externo', ordem: 200 }
 ];

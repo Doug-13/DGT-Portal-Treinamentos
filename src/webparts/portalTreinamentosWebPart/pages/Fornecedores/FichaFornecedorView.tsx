@@ -19,14 +19,15 @@ import {
   PREVISOES_MUDANCA_REGIME,
   QUESTOES_INTEGRIDADE,
   REGIMES_TRIBUTARIOS,
-  RESPOSTAS_QUESTIONARIO,
+  opcoesRespostaQuestionario,
   RespostaQuestionario,
   TIPOS_SOLICITACAO
 } from '../../services/fornecedores/modeloFornecedores';
 
 import {
   destinatarioPedido,
-  emailValido
+  emailValido,
+  sugestoesEmailPedidos
 } from '../../services/fornecedores/pedidoDocumentos';
 
 import {
@@ -38,9 +39,13 @@ import {
 } from '../../services/fornecedores/homologacao';
 
 import {
+  ALERTA_CONFERIR_QSA,
   ALERTA_PROCURACAO,
   exigeProcuracao,
   MOTIVO_SEM_ENVIO,
+  podeMarcarPoderesConferidos,
+  poderesConferidos,
+  qsaPedeConferencia,
   recebeEnvios,
   situacaoDeclaracoes
 } from '../../services/fornecedores/regrasCadastro';
@@ -163,7 +168,7 @@ const QuestionarioModal: React.FC<{
           <div style={{ flex: '1 1 380px', fontSize: '13.5px' }}><strong>{q.id}</strong> {q.texto}</div>
           <select aria-label={`Resposta ${q.id}`} style={{ ...campo, width: '200px' }} value={respostas[q.id] || ''}
             onChange={e => setRespostas(r => ({ ...r, [q.id]: e.target.value as RespostaQuestionario }))}>
-            {RESPOSTAS_QUESTIONARIO.map(r => <option key={r} value={r}>{r || 'Sem resposta'}</option>)}
+            {opcoesRespostaQuestionario(respostas[q.id]).map(r => <option key={r} value={r}>{r || 'Sem resposta'}</option>)}
           </select>
         </div>
       ))}
@@ -482,6 +487,124 @@ const DadosFichaModal: React.FC<{
   );
 };
 
+// Administrador do módulo: corrige só o "E-mail para pedidos / NF" (ex.:
+// o fornecedor informou o site no lugar do e-mail). Depois de salvar,
+// oferece na hora os dois envios que dependem desse e-mail.
+const MOTIVOS_EMAIL = ['Fornecedor informou o site no lugar do e-mail', 'E-mail informado com erro', 'Fornecedor pediu a troca do e-mail'];
+
+const AlterarEmailModal: React.FC<{
+  fornecedor: IFornecedor;
+  podeEnviar: boolean;
+  fechar: () => void;
+  salvar: (email: string, motivo: string) => Promise<void>;
+  solicitarDocumentos: () => void;
+  enviarAssinatura: () => void;
+}> = ({ fornecedor, podeEnviar, fechar, salvar, solicitarDocumentos, enviarAssinatura }) => {
+  const atual = destinatarioPedido(fornecedor);
+  const sugestoes = sugestoesEmailPedidos(fornecedor);
+  const [email, setEmail] = React.useState(emailValido(atual) ? atual : '');
+  const [motivo, setMotivo] = React.useState(atual && !emailValido(atual) ? MOTIVOS_EMAIL[0] : '');
+  const [gravando, setGravando] = React.useState(false);
+  const [erro, setErro] = React.useState('');
+  const [salvo, setSalvo] = React.useState('');
+
+  const emailOk = emailValido(email);
+  const igual = email.trim().toLowerCase() === atual.toLowerCase();
+  const pode = !gravando && emailOk && !igual && !!motivo.trim();
+
+  const confirmar = async (): Promise<void> => {
+    setGravando(true);
+    setErro('');
+    try {
+      await salvar(email.trim(), motivo.trim());
+      setSalvo(email.trim());
+    } catch (e) {
+      setErro(String((e as Error)?.message || e));
+    }
+    setGravando(false);
+  };
+
+  if (salvo) {
+    return (
+      <Modal
+        titulo="E-mail alterado"
+        subtitulo="A alteração ficou no histórico. Envie agora o que o fornecedor não recebeu."
+        aoFechar={fechar}
+        largura={600}
+        rodape={<button type="button" style={botao('secundario')} onClick={fechar}>Concluir</button>}
+      >
+        <Linha titulo="E-mail para pedidos / NF">{salvo}</Linha>
+        {!podeEnviar && <Aviso tipo="info">{MOTIVO_SEM_ENVIO}</Aviso>}
+        <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', marginTop: '14px' }}>
+          <button type="button" style={botao('principal', !podeEnviar)} disabled={!podeEnviar} onClick={solicitarDocumentos}>
+            Enviar solicitação de documentos
+          </button>
+          <button type="button" style={botao('principal', !podeEnviar)} disabled={!podeEnviar} onClick={enviarAssinatura}>
+            Enviar documento para assinatura
+          </button>
+        </div>
+        <div style={ajuda}>
+          A solicitação sai de {EMAIL_DOCUMENTOS_FORNECEDORES} para o novo e-mail. A assinatura gera a ficha de novo no Clicksign
+          (o e-mail do signatário começa com o novo e-mail e pode ser trocado pelo do representante).
+        </div>
+      </Modal>
+    );
+  }
+
+  return (
+    <Modal
+      titulo="Alterar e-mail para pedidos / NF"
+      subtitulo="É para este e-mail que vão a solicitação de documentos e, por padrão, a ficha para assinatura."
+      aoFechar={() => { if (!gravando) { fechar(); } }}
+      largura={600}
+      rodape={(
+        <>
+          <button type="button" style={botao('secundario', gravando)} disabled={gravando} onClick={fechar}>Cancelar</button>
+          <button type="button" style={botao('principal', !pode)} disabled={!pode} onClick={() => { confirmar().catch(() => undefined); }}>
+            {gravando ? 'Salvando…' : 'Salvar e-mail'}
+          </button>
+        </>
+      )}
+    >
+      {erro && <Aviso tipo="alerta">{erro}</Aviso>}
+
+      <Linha titulo="Atual">
+        {atual
+          ? <>{atual}{!emailValido(atual) && <> <Selo tom="indigo">! não é um e-mail válido</Selo></>}</>
+          : ''}
+      </Linha>
+
+      <label style={rotulo} htmlFor="ae-email">Novo e-mail</label>
+      <input id="ae-email" type="email" style={campo} value={email} onChange={e => setEmail(e.target.value)} disabled={gravando} autoFocus />
+      {email && !emailOk && <div style={{ ...ajuda, color: COR.indigo, fontWeight: 600 }}>E-mail inválido.</div>}
+      {email && emailOk && igual && <div style={ajuda}>É o mesmo e-mail de hoje.</div>}
+
+      {sugestoes.length > 0 && (
+        <div style={{ marginTop: '8px' }}>
+          <div style={ajuda}>E-mails dos contatos da ficha:</div>
+          <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', marginTop: '4px' }}>
+            {sugestoes.map(s => (
+              <button key={s.email} type="button" style={botao('discreto', gravando)} disabled={gravando}
+                title={s.papel} onClick={() => setEmail(s.email)}>
+                {s.email} <span style={{ color: COR.texto2 }}>({s.papel})</span>
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+
+      <label style={rotulo} htmlFor="ae-motivo">Motivo (vai para o histórico, com o antes e o depois)</label>
+      <select id="ae-motivo-sugestao" style={{ ...campo, marginBottom: '6px' }} value="" disabled={gravando}
+        onChange={e => { if (e.target.value) { setMotivo(e.target.value); } }}>
+        <option value="">Escolher um motivo comum…</option>
+        {MOTIVOS_EMAIL.map(m => <option key={m} value={m}>{m}</option>)}
+      </select>
+      <textarea id="ae-motivo" style={{ ...campo, resize: 'vertical' }} rows={2} value={motivo} onChange={e => setMotivo(e.target.value)} disabled={gravando} />
+      <div style={ajuda}>Não escreva CPF, CNPJ ou dados bancários.</div>
+    </Modal>
+  );
+};
+
 // Administrador do módulo: novo pedido de documentos por e-mail (o
 // primeiro pedido é o do Fluxo 1, quando a ficha chega).
 const SolicitarDocumentosModal: React.FC<{
@@ -538,7 +661,7 @@ const SolicitarDocumentosModal: React.FC<{
       <Linha titulo="De">{EMAIL_DOCUMENTOS_FORNECEDORES}</Linha>
       <Linha titulo="Para (E-mail para pedidos / NF)">{destinatario}</Linha>
       {!emailValido(destinatario) && (
-        <Aviso tipo="alerta">O &quot;E-mail para pedidos / NF&quot; da ficha está vazio ou inválido. Corrija em &quot;Editar dados da ficha&quot; antes de enviar.</Aviso>
+        <Aviso tipo="alerta">O &quot;E-mail para pedidos / NF&quot; da ficha está vazio ou inválido. Corrija em &quot;Alterar e-mail&quot; (item 1 da ficha) antes de enviar.</Aviso>
       )}
 
       <div style={{ ...rotulo, marginTop: '12px' }}>Documentos pendentes</div>
@@ -565,16 +688,17 @@ const SolicitarDocumentosModal: React.FC<{
 // (recusa, e-mail errado ou dado corrigido em "Editar dados da ficha").
 // O e-mail do representante não é guardado no portal: começa com o
 // "E-mail para pedidos / NF" e vai só nesta chamada.
-const MOTIVOS_REENVIO = ['Recusa da assinatura', 'Dado corrigido na ficha', 'E-mail do signatário errado'];
+const MOTIVOS_REENVIO = ['Recusa da assinatura', 'Dado corrigido na ficha', 'E-mail do signatário errado', 'E-mail para pedidos / NF corrigido'];
 
 const ReenviarAssinaturaModal: React.FC<{
   fornecedor: IFornecedor;
+  motivoInicial?: string;
   fechar: () => void;
   enviar: (nome: string, email: string, motivo: string) => Promise<void>;
-}> = ({ fornecedor, fechar, enviar }) => {
+}> = ({ fornecedor, motivoInicial, fechar, enviar }) => {
   const [nome, setNome] = React.useState((fornecedor.declaracoes && fornecedor.declaracoes.representante) || '');
   const [email, setEmail] = React.useState(destinatarioPedido(fornecedor));
-  const [motivo, setMotivo] = React.useState('');
+  const [motivo, setMotivo] = React.useState(motivoInicial || '');
   const [confirmado, setConfirmado] = React.useState(false);
   const [gravando, setGravando] = React.useState(false);
   const [erro, setErro] = React.useState('');
@@ -595,15 +719,15 @@ const ReenviarAssinaturaModal: React.FC<{
 
   return (
     <Modal
-      titulo="Reenviar a ficha para assinatura"
-      subtitulo="Gera a ficha de novo pelo modelo do Clicksign, com os dados atuais do cadastro, e envia ao representante e a Suprimentos."
+      titulo="Enviar a ficha para assinatura"
+      subtitulo="Gera a ficha de novo pelo modelo do Clicksign, com os dados atuais do cadastro, e envia ao representante legal."
       aoFechar={() => { if (!gravando) { fechar(); } }}
       largura={640}
       rodape={(
         <>
           <button type="button" style={botao('secundario', gravando)} disabled={gravando} onClick={fechar}>Cancelar</button>
           <button type="button" style={botao('principal', !pode)} disabled={!pode} onClick={() => { confirmar().catch(() => undefined); }}>
-            {gravando ? 'Enviando…' : 'Reenviar para assinatura'}
+            {gravando ? 'Enviando…' : 'Enviar para assinatura'}
           </button>
         </>
       )}
@@ -637,6 +761,50 @@ const ReenviarAssinaturaModal: React.FC<{
   );
 };
 
+// "Conferido: tem poderes": Suprimentos conferiu, no contrato social ou em
+// outro documento, que quem assina tem poderes. Observação opcional.
+const PoderesConferidosModal: React.FC<{
+  fechar: () => void;
+  salvar: (observacao: string) => Promise<void>;
+}> = ({ fechar, salvar }) => {
+  const [observacao, setObservacao] = React.useState('');
+  const [gravando, setGravando] = React.useState(false);
+  const [erro, setErro] = React.useState('');
+  const confirmar = async (): Promise<void> => {
+    setGravando(true);
+    setErro('');
+    try {
+      await salvar(observacao);
+    } catch (e) {
+      setErro(String((e as Error)?.message || e));
+      setGravando(false);
+    }
+  };
+  return (
+    <Modal
+      titulo="Conferido: tem poderes"
+      subtitulo="Confirme só depois de conferir, no contrato social ou em outro documento, que o representante legal da ficha tem poderes para assinar. A exigência de procuração sai e o histórico registra quem e quando."
+      aoFechar={() => { if (!gravando) { fechar(); } }}
+      largura={620}
+      rodape={(
+        <>
+          <button type="button" style={botao('secundario', gravando)} disabled={gravando} onClick={fechar}>Cancelar</button>
+          <button type="button" style={botao('principal', gravando)} disabled={gravando} onClick={() => { confirmar().catch(() => undefined); }}>
+            {gravando ? 'Salvando…' : 'Confirmar: tem poderes'}
+          </button>
+        </>
+      )}
+    >
+      {erro && <Aviso tipo="alerta">{erro}</Aviso>}
+      <label style={rotulo} htmlFor="pc-obs">Observação (opcional)</label>
+      <textarea id="pc-obs" style={{ ...campo, minHeight: '70px' }} value={observacao} disabled={gravando}
+        placeholder="Ex.: sócio-administrador conforme cláusula 7ª do contrato social consolidado"
+        onChange={e => setObservacao(e.target.value)} />
+      <div style={ajuda}>Não escreva o nome completo, CPF ou outros dados pessoais aqui.</div>
+    </Modal>
+  );
+};
+
 // ------------------------------------------------------------
 // Ficha
 // ------------------------------------------------------------
@@ -651,7 +819,9 @@ const FichaFornecedorView: React.FC<{
   aoAlterar: (aviso?: string) => Promise<void>;
 }> = ({ servico, fornecedor, usuarioNome, administra, documentosPendentes, aoAlterar }) => {
 
-  const [editar, setEditar] = React.useState<'' | 'questionario' | 'quadro' | 'bancario' | 'dados' | 'pedido' | 'reenvio'>('');
+  const [editar, setEditar] = React.useState<'' | 'questionario' | 'quadro' | 'bancario' | 'dados' | 'pedido' | 'reenvio' | 'email' | 'poderes'>('');
+  // A assinatura foi aberta logo depois de "Alterar e-mail".
+  const [assinaturaAposEmail, setAssinaturaAposEmail] = React.useState(false);
   const [mostrarCpf, setMostrarCpf] = React.useState(false);
   const [mostrarConta, setMostrarConta] = React.useState(false);
 
@@ -673,6 +843,12 @@ const FichaFornecedorView: React.FC<{
             onClick={() => setEditar('pedido')}>Solicitar documentos</button>
         </div>
       )}
+      {administra && !emailValido(f.emailPedidos) && (!!f.emailPedidos || !!f.fichaRecebidaEm) && (
+        <Aviso tipo="alerta">
+          O &quot;E-mail para pedidos / NF&quot; está vazio ou não é um e-mail válido (o fornecedor pode ter informado o site). Sem ele, a solicitação de
+          documentos não sai. Use &quot;Alterar e-mail&quot; no item 1.
+        </Aviso>
+      )}
       {administra && !recebeEnvios(f) && (
         <Aviso tipo="info">Fornecedor {f.ativo === false ? 'inativo' : 'suspenso'}: não recebe pedido de documentos, consultas nem abertura de ciclo até ser reativado.</Aviso>
       )}
@@ -681,7 +857,22 @@ const FichaFornecedorView: React.FC<{
         <Aviso tipo="alerta">
           {ALERTA_PROCURACAO}. O representante legal informado na ficha não aparece como sócio ou administrador no QSA da Receita
           (consulta CNPJ). A pendência &quot;Procuração / instrumento de poderes&quot; entra nos documentos do fornecedor.
+          {administra && <> Se ele tem poderes (confira no contrato social), use &quot;Conferido: tem poderes&quot;.</>}
         </Aviso>
+      )}
+      {qsaPedeConferencia(f) && (
+        <Aviso tipo="alerta">
+          {ALERTA_CONFERIR_QSA}. O nome digitado na ficha é parecido, mas não igual, a um nome do QSA da Receita (por exemplo, um
+          sobrenome a mais ou a menos). A procuração não é exigida automaticamente: confira no contrato social se quem assina tem poderes.
+        </Aviso>
+      )}
+      {poderesConferidos(f) && (
+        <Aviso tipo="info">Poderes do representante legal conferidos por Suprimentos (ver histórico). A procuração não é exigida.</Aviso>
+      )}
+      {administra && podeMarcarPoderesConferidos(f) && (
+        <div style={{ display: 'flex', justifyContent: 'flex-end', margin: '-4px 0 10px' }}>
+          <button type="button" style={botao('secundario')} onClick={() => setEditar('poderes')}>Conferido: tem poderes</button>
+        </div>
       )}
 
       {!f.fichaRecebidaEm && (
@@ -707,7 +898,24 @@ const FichaFornecedorView: React.FC<{
         </Linha>
         <Linha titulo="Telefone geral">{f.telefone}</Linha>
         <Linha titulo="Site">{f.site}</Linha>
-        <Linha titulo="E-mail para pedidos / NF">{f.emailPedidos}</Linha>
+        <Linha titulo="E-mail para pedidos / NF">
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+            <span>{f.emailPedidos || '—'}</span>
+            {!!f.emailPedidos && !emailValido(f.emailPedidos) && <Selo tom="indigo">! não é um e-mail válido</Selo>}
+            {administra && (
+              <>
+                <button type="button" style={botao('discreto')} onClick={() => setEditar('email')}>Alterar e-mail</button>
+                <button type="button" style={botao('secundario', !recebeEnvios(f) || !emailValido(f.emailPedidos))}
+                  disabled={!recebeEnvios(f) || !emailValido(f.emailPedidos)}
+                  title={!recebeEnvios(f) ? MOTIVO_SEM_ENVIO : emailValido(f.emailPedidos) ? undefined : 'Corrija o e-mail antes de enviar'}
+                  onClick={() => setEditar('pedido')}>Enviar solicitação de documentos</button>
+                <button type="button" style={botao('secundario', !recebeEnvios(f))} disabled={!recebeEnvios(f)}
+                  title={recebeEnvios(f) ? 'Gera a ficha de novo no Clicksign e envia ao representante legal' : MOTIVO_SEM_ENVIO}
+                  onClick={() => { setAssinaturaAposEmail(false); setEditar('reenvio'); }}>Enviar documento para assinatura</button>
+              </>
+            )}
+          </div>
+        </Linha>
         <Linha titulo="CEP">{f.cep}</Linha>
         <div style={ajuda}>Razão social, endereço, CNAE, natureza e inscrições estão na aba Dados. Para corrigir, use Editar na aba Dados.</div>
       </Bloco>
@@ -837,8 +1045,8 @@ const FichaFornecedorView: React.FC<{
         titulo="Declarações e compromissos"
         acao={administra && (
           <button type="button" style={botao('secundario', !recebeEnvios(f))} disabled={!recebeEnvios(f)}
-            title={recebeEnvios(f) ? 'Gera a ficha de novo no Clicksign e envia ao representante e a Suprimentos' : MOTIVO_SEM_ENVIO}
-            onClick={() => setEditar('reenvio')}>Reenviar para assinatura</button>
+            title={recebeEnvios(f) ? 'Gera a ficha de novo no Clicksign e envia ao representante legal' : MOTIVO_SEM_ENVIO}
+            onClick={() => { setAssinaturaAposEmail(false); setEditar('reenvio'); }}>Reenviar para assinatura</button>
         )}
       >
         {!f.declaracoes
@@ -856,7 +1064,7 @@ const FichaFornecedorView: React.FC<{
                         <a href={sd.documentoUrl} target="_blank" rel="noopener noreferrer" style={{ color: COR.azul, fontSize: '13px' }}>abrir a ficha assinada</a>
                       )}
                       {sd.estado === 'aguardando' && (
-                        <span style={{ fontSize: '12.5px', color: COR.texto2 }}>o Clicksign envia a ficha ao representante e a Suprimentos; ao assinar, o documento entra sozinho</span>
+                        <span style={{ fontSize: '12.5px', color: COR.texto2 }}>o Clicksign envia a ficha ao representante legal; ao assinar, o documento entra sozinho</span>
                       )}
                     </>
                   );
@@ -932,9 +1140,35 @@ const FichaFornecedorView: React.FC<{
         />
       )}
 
+      {editar === 'email' && administra && (
+        <AlterarEmailModal
+          fornecedor={f}
+          podeEnviar={recebeEnvios(f)}
+          fechar={() => setEditar('')}
+          salvar={async (email, motivo) => {
+            await servico.atualizarFornecedor({ ...f, emailPedidos: email }, f, motivo, usuarioNome);
+            await aoAlterar('E-mail para pedidos / NF alterado (registrado no histórico).');
+          }}
+          solicitarDocumentos={() => setEditar('pedido')}
+          enviarAssinatura={() => { setAssinaturaAposEmail(true); setEditar('reenvio'); }}
+        />
+      )}
+
+      {editar === 'poderes' && administra && (
+        <PoderesConferidosModal
+          fechar={() => setEditar('')}
+          salvar={async observacao => {
+            await servico.marcarPoderesConferidos(f, observacao, usuarioNome);
+            setEditar('');
+            await aoAlterar('Poderes do representante marcados como conferidos (registrado no histórico).');
+          }}
+        />
+      )}
+
       {editar === 'reenvio' && administra && (
         <ReenviarAssinaturaModal
           fornecedor={f}
+          motivoInicial={assinaturaAposEmail ? 'E-mail para pedidos / NF corrigido' : undefined}
           fechar={() => setEditar('')}
           enviar={async (nome, email, motivo) => {
             const r = await servico.reenviarFichaAssinatura(f, { nome, email }, motivo);

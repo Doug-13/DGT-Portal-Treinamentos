@@ -113,7 +113,7 @@ const ColaboradorModal: React.FC<{
 
   return (
     <Modal
-      titulo={colaborador ? 'Editar colaborador' : 'Novo colaborador'}
+      titulo={colaborador ? 'Editar prestador terceiro' : 'Novo prestador terceiro'}
       subtitulo={verCpf
         ? 'Sem e-mail e sem telefone. O CPF fica numa coluna protegida e nunca vai para o histórico.'
         : 'Sem e-mail e sem telefone. O CPF não aparece no seu acesso (definido pelo administrador do módulo).'}
@@ -150,7 +150,7 @@ const ColaboradorModal: React.FC<{
       {colaborador && (
         <label style={{ display: 'flex', alignItems: 'center', gap: '8px', marginTop: '12px', fontSize: '13.5px' }}>
           <input type="checkbox" checked={d.ativo} onChange={e => setD({ ...d, ativo: e.target.checked })} />
-          Colaborador ativo (desmarque quando deixar de atuar; nada é apagado)
+          Prestador terceiro ativo (desmarque quando deixar de atuar; nada é apagado)
         </label>
       )}
     </Modal>
@@ -197,7 +197,7 @@ const DocumentoColaboradorModal: React.FC<{
   return (
     <Modal
       titulo={`${tipo.nome} — ${colaborador.nome}`}
-      subtitulo={tipo.descricao || (tipo.obrigatorio ? 'Obrigatório para todos os colaboradores.' : undefined)}
+      subtitulo={tipo.descricao || (tipo.obrigatorio ? 'Obrigatório para todos os prestadores terceiros.' : undefined)}
       aoFechar={() => { if (!gravando) { fechar(); } }}
       largura={600}
       rodape={(
@@ -213,7 +213,7 @@ const DocumentoColaboradorModal: React.FC<{
 
       {exigeNorma && (
         <div style={{ marginBottom: '6px' }}>
-          <label style={rotulo} htmlFor="docc-norma">Qual NR se aplica a este colaborador</label>
+          <label style={rotulo} htmlFor="docc-norma">Qual NR se aplica a este prestador terceiro</label>
           <input id="docc-norma" style={campo} list="docc-normas" value={norma} onChange={e => setNorma(e.target.value)} placeholder="Ex.: NR-10 (eletricidade), NR-35 (altura)" />
           <datalist id="docc-normas">{NORMAS_COMUNS.map(n => <option key={n} value={n} />)}</datalist>
           <div style={ajuda}>Varia por atividade: informe a norma do treinamento deste documento.</div>
@@ -238,7 +238,7 @@ const DocumentoColaboradorModal: React.FC<{
         <input id="docc-arquivo" type="file" disabled={!envioDisponivel} onChange={e => setArquivo(e.target.files && e.target.files[0] ? e.target.files[0] : undefined)} />
         <div style={ajuda}>
           {envioDisponivel
-            ? 'Vai para Fornecedores › pasta do fornecedor › Colaboradores, no site Gestão de Fornecedores.'
+            ? 'Vai para Fornecedores › pasta do fornecedor › pasta Colaboradores, no site Gestão de Fornecedores.'
             : 'Envio indisponível nesta página: informe o link do arquivo abaixo.'}
         </div>
       </div>
@@ -318,7 +318,7 @@ const ColaboradoresFornecedorView: React.FC<{
       <div style={{ display: 'flex', alignItems: 'flex-start', gap: '12px', flexWrap: 'wrap', marginBottom: '12px' }}>
         <button type="button" style={botao('discreto')} onClick={voltar}>← {fornecedor.razaoSocial}</button>
         <div style={{ flex: 1, minWidth: '240px' }}>
-          <div style={{ fontSize: '19px', fontWeight: 700 }}>Colaboradores</div>
+          <div style={{ fontSize: '19px', fontWeight: 700 }}>Prestadores terceiros</div>
           <div style={{ fontSize: '13px', color: COR.texto2 }}>
             Quem atua para a DGT por este prestador. Documentos conforme os tipos cadastrados (obrigatórios para todos ou opcionais).
           </div>
@@ -331,22 +331,22 @@ const ColaboradoresFornecedorView: React.FC<{
 
       {!disponivel && (
         <Aviso tipo="info">
-          As tabelas de colaboradores ainda não existem no Dataverse. Rode de novo scripts/dataverse/criar-tabelas-fornecedores.ps1 e recarregue a página.
+          As tabelas de prestadores terceiros ainda não existem no Dataverse. Rode de novo scripts/dataverse/criar-tabelas-fornecedores.ps1 e recarregue a página.
         </Aviso>
       )}
 
-      {disponivel && !colaboradores && !erro && <div style={{ padding: '20px', color: COR.texto2 }}>Carregando colaboradores…</div>}
+      {disponivel && !colaboradores && !erro && <div style={{ padding: '20px', color: COR.texto2 }}>Carregando prestadores terceiros…</div>}
 
       {disponivel && colaboradores && tiposAtivos.length === 0 && (
         <Aviso tipo="info">
-          Nenhum tipo de documento de colaborador cadastrado. O administrador do módulo cadastra em Tipos de documento › Colaborador (ex.: ASO, Integração, NR-35).
+          Nenhum tipo de documento de prestador terceiro cadastrado. O administrador do módulo cadastra em Tipos de documento › Prestador terceiro (ex.: ASO, Integração, NR-35).
         </Aviso>
       )}
 
       {disponivel && colaboradores && (
         <>
           <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap', alignItems: 'center', marginBottom: '10px' }}>
-            <button type="button" style={botao('principal')} onClick={() => setEditando('novo')}>Novo colaborador</button>
+            <button type="button" style={botao('principal')} onClick={() => setEditando('novo')}>Novo prestador terceiro</button>
             {verCpf && <button type="button" style={botao('discreto')} onClick={() => setMostrarCpf(!mostrarCpf)}>{mostrarCpf ? 'Ocultar CPF' : 'Mostrar CPF'}</button>}
             <label style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '13px' }}>
               <input type="checkbox" checked={mostrarInativos} onChange={e => setMostrarInativos(e.target.checked)} />
@@ -355,14 +355,14 @@ const ColaboradoresFornecedorView: React.FC<{
             <span style={{ fontSize: '12.5px', color: COR.texto2 }}>{colaboradores.filter(c => c.ativo).length} ativo(s)</span>
           </div>
 
-          {visiveis.length === 0 && <Aviso tipo="info">Nenhum colaborador cadastrado para este fornecedor.</Aviso>}
+          {visiveis.length === 0 && <Aviso tipo="info">Nenhum prestador terceiro cadastrado para este fornecedor.</Aviso>}
 
           {visiveis.length > 0 && (
             <div style={{ overflowX: 'auto', border: `1px solid ${COR.cinzaClaro}`, borderRadius: '10px' }}>
               <table style={{ width: '100%', borderCollapse: 'collapse', background: COR.branco }}>
                 <thead>
                   <tr>
-                    <th style={celulaCabecalho}>Colaborador</th>
+                    <th style={celulaCabecalho}>Prestador terceiro</th>
                     {verCpf && <th style={celulaCabecalho}>CPF</th>}
                     <th style={celulaCabecalho}>Documentos</th>
                     <th style={celulaCabecalho} />

@@ -21,6 +21,8 @@ import {
 
 import {
   exigeProcuracao,
+  poderesConferidos,
+  qsaPedeConferencia,
   situacaoDeclaracoes
 } from './regrasCadastro';
 
@@ -135,6 +137,8 @@ export const montarConteudoRelatorio = (d: IDadosRelatorio): IConteudoRelatorio 
   // Ficha SUP-CPL-01 e declarações (item 8): assinatura no Clicksign.
   pares.push(['Ficha e declarações (item 8)', situacaoDeclaracoes(f.declaracoes).texto]);
   if (exigeProcuracao(f)) { pares.push(['Poderes de quem assina', 'Representante não consta no QSA da Receita: procuração exigida']); }
+  else if (qsaPedeConferencia(f)) { pares.push(['Poderes de quem assina', 'Nome parecido com um nome do QSA da Receita: conferir os poderes']); }
+  else if (poderesConferidos(f)) { pares.push(['Poderes de quem assina', 'Conferidos por Suprimentos (ver histórico)']); }
 
   // 2. Checklist do item 9 — SEM a verificação bancária.
   const sugestoes = sugerirVerificacoes(f, d.situacao);

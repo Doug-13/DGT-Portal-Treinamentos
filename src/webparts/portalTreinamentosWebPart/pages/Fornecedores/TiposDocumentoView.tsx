@@ -10,6 +10,7 @@ import {
   CERTIDOES,
   CodigoCertidao,
   ITipoDocumentoFornecedor,
+  mesmoTipoSugerido,
   TIPOS_SUGERIDOS,
   VISIBILIDADES,
   Visibilidade
@@ -79,7 +80,7 @@ const EditarTipoModal: React.FC<{
 
   return (
     <Modal
-      titulo={`${tipo.id ? 'Editar' : 'Novo'} tipo de documento ${deColaborador ? 'de colaborador' : 'da empresa'}`}
+      titulo={`${tipo.id ? 'Editar' : 'Novo'} tipo de documento ${deColaborador ? 'de prestador terceiro' : 'da empresa'}`}
       aoFechar={() => { if (!gravando) { fechar(); } }}
       largura={640}
       rodape={(
@@ -116,14 +117,22 @@ const EditarTipoModal: React.FC<{
       )}
 
       <div style={{ display: 'flex', gap: '20px', flexWrap: 'wrap', marginTop: '14px' }}>
-        <Interruptor marcado={t.obrigatorio} aoMudar={v => mudar({ obrigatorio: v })} texto={deColaborador ? 'Obrigatório para todos os colaboradores' : 'Obrigatório'} />
+        <Interruptor marcado={t.obrigatorio} aoMudar={v => mudar({ obrigatorio: v })} texto={deColaborador ? 'Obrigatório para todos os prestadores terceiros' : 'Obrigatório'} />
         <Interruptor marcado={t.exigeValidade} aoMudar={v => mudar({ exigeValidade: v })} texto="Exige validade" />
         <Interruptor marcado={t.ativo} aoMudar={v => mudar({ ativo: v })} texto="Ativo" />
+        {!deColaborador && (
+          <Interruptor marcado={t.providenciadoDgt === true} aoMudar={v => mudar({ providenciadoDgt: v })} texto="Providenciado pela DGT" />
+        )}
       </div>
+      {!deColaborador && (
+        <div style={{ ...ajuda, marginTop: '6px' }}>
+          Providenciado pela DGT (ex.: código de ética e conduta): continua no checklist, mas não vai nos e-mails de pedido de documentos ao fornecedor.
+        </div>
+      )}
 
       {deColaborador && t.obrigatorio && !tipo.obrigatorio && (
         <div style={{ ...ajuda, color: COR.indigo, marginTop: '8px' }}>
-          Vale na hora para todos os colaboradores ativos: quem ainda não tem este documento passa a aparecer com pendência.
+          Vale na hora para todos os prestadores terceiros ativos: quem ainda não tem este documento passa a aparecer com pendência.
         </div>
       )}
 
@@ -179,7 +188,7 @@ const TiposDocumentoView: React.FC<{
   const [erro, setErro] = React.useState('');
 
   const faltamSugeridos = deColaborador ? 0 : TIPOS_SUGERIDOS.filter(s => {
-    const existente = tiposEmpresa.filter(t => t.nome.trim().toLowerCase() === s.nome.trim().toLowerCase())[0];
+    const existente = tiposEmpresa.filter(t => mesmoTipoSugerido(t.nome, s.nome))[0];
     return !existente || (!!s.codigoConsulta && !existente.codigoConsulta);
   }).length;
 
@@ -204,7 +213,7 @@ const TiposDocumentoView: React.FC<{
       <div role="tablist" aria-label="Tipos de documento de" style={{ display: 'flex', gap: '6px', marginBottom: '12px' }}>
         {(['Empresa', 'Colaborador'] as AplicaATipo[]).map(a => (
           <button key={a} type="button" role="tab" aria-selected={aplicaA === a} style={botao(aplicaA === a ? 'principal' : 'secundario')} onClick={() => setAplicaA(a)}>
-            {a === 'Empresa' ? `Empresa (${tiposEmpresa.length})` : `Colaborador (${tiposColaborador.length})`}
+            {a === 'Empresa' ? `Empresa (${tiposEmpresa.length})` : `Prestador terceiro (${tiposColaborador.length})`}
           </button>
         ))}
       </div>
@@ -212,7 +221,7 @@ const TiposDocumentoView: React.FC<{
       <div style={{ display: 'flex', gap: '10px', alignItems: 'center', flexWrap: 'wrap', marginBottom: '12px' }}>
         <div style={{ flex: 1, minWidth: '240px', fontSize: '13.5px', color: COR.texto2, lineHeight: 1.5 }}>
           {deColaborador
-            ? 'Documentos de cada colaborador do prestador (ASO, Integração, NRs, ficha de EPI…). Obrigatório = para todos os colaboradores; opcional só gera pendência quando vence.'
+            ? 'Documentos de cada prestador terceiro do fornecedor (ASO, Integração, NRs, ficha de EPI…). Obrigatório = para todos os prestadores terceiros; opcional só gera pendência quando vence.'
             : 'O que se exige de cada categoria de fornecedor. As pendências da Visão geral saem daqui.'}
         </div>
         {podeEditar && faltamSugeridos > 0 && (
@@ -253,7 +262,7 @@ const TiposDocumentoView: React.FC<{
                     </td>
                     {!deColaborador && <td style={celula}>{t.categorias.length === 0 ? 'Todas' : t.categorias.join(', ')}</td>}
                     <td style={celula}>
-                      {t.obrigatorio ? (deColaborador ? 'Obrigatório para todos' : 'Obrigatório') : 'Opcional'}{t.exigeValidade ? ' · com validade' : ''}
+                      {t.obrigatorio ? (deColaborador ? 'Obrigatório para todos' : 'Obrigatório') : 'Opcional'}{t.exigeValidade ? ' · com validade' : ''}{t.providenciadoDgt ? ' · providenciado pela DGT' : ''}
                       {t.codigoConsulta && <div><Selo tom="ciano">automática</Selo></div>}
                     </td>
                     <td style={celula}>{t.validadeDias ? `${t.validadeDias} dias` : '—'}</td>
@@ -279,7 +288,7 @@ const TiposDocumentoView: React.FC<{
             await servico.salvarTipo(t);
             setEditando(undefined);
             await aoAlterar(passouAObrigatorio
-              ? `Tipo "${t.nome}" salvo. É obrigatório para todos os colaboradores ativos: quem ainda não tem este documento passa a aparecer com pendência.`
+              ? `Tipo "${t.nome}" salvo. É obrigatório para todos os prestadores terceiros ativos: quem ainda não tem este documento passa a aparecer com pendência.`
               : `Tipo "${t.nome}" salvo.`);
           }}
         />

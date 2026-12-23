@@ -82,7 +82,7 @@ namespace DGT.Treinamentos.Plugins
     //       Portal (administrador do módulo): reenvia a ficha para
     //       assinatura no Clicksign (API v3) — cancela o envelope anterior
     //       em andamento, gera a ficha pelo modelo (60 variáveis, sem CPF),
-    //       signatários representante + Suprimentos, ativa e notifica.
+    //       signatário: só o representante legal; ativa e notifica.
     //       Token: registro CLICKSIGN em Integrações (lido como sistema).
     //       Grava dgt_assinaturaid / dgt_assinaturastatus = "Enviada" e
     //       volta as declarações para "Aguardando assinatura".
@@ -126,8 +126,6 @@ namespace DGT.Treinamentos.Plugins
     //         "areaSuprimentos": "SUY",           (sigla da área da 1ª etapa da homologação)
     //         "linkPortal": "https://...",        (link no e-mail "Ficha recebida"; opcional)
     //         "clicksignModelo": "<uuid do modelo da ficha>",       (reenvio da ficha)
-    //         "clicksignSignatarioDgtNome": "<nome de quem assina por Suprimentos>",
-    //         "clicksignSignatarioDgtEmail": "<e-mail de quem assina por Suprimentos>",
     //         "iaConferenciaDocumentos": false,    (sugestão da IA no Conferir; padrão desligada)
     //         "iaConferenciaModelo": "claude-opus-5-5",
     //         "iaConferenciaEsforco": "low" }      (low | medium | high)
@@ -234,10 +232,21 @@ namespace DGT.Treinamentos.Plugins
         };
         // Certidão de improbidade (CNJ): rota da Infosimples, consultada só por CNPJ.
         private readonly string _rotaCnjImprobidade = "cnj/improbidade";
-        // Reenvio da ficha (Clicksign): modelo e quem assina por Suprimentos.
+        // CND estadual para UF sem rota própria (ex.: "sefaz/certidao-debitos?uf={uf}").
+        // Vazio = desligado. MG, PE, SP e SC nunca usam (ConsultasComplementares).
+        private readonly string _rotaEstadualPadrao = string.Empty;
+        // Consultas complementares (sem documento). Rota vazia = "Sem cobertura".
+        private readonly Dictionary<string, string> _rotasDividaAtiva = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        private readonly Dictionary<string, string> _rotasSintegra = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        private readonly Dictionary<string, string> _rotasComplementares = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        private readonly int _comprotAnos = 5;
+        // Consultas manuais (permissão "Executa consultas manuais"): código → rota.
+        private readonly Dictionary<string, string> _rotasConsultasManuais = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+        {
+            [ConsultasComplementares.AntecedentesPf] = ConsultasComplementares.Antecedentes.RotaPadrao
+        };
+        // Envio da ficha (Clicksign): modelo. Só o representante assina.
         private readonly string _clicksignModelo = string.Empty;
-        private readonly string _clicksignDgtNome = string.Empty;
-        private readonly string _clicksignDgtEmail = string.Empty;
         private const string UrlClicksignPadrao = "https://app.clicksign.com/api/v3";
         // Sugestão da IA na conferência: DESLIGADA por padrão (LGPD: os
         // documentos podem ter dados pessoais). Liga com
@@ -245,6 +254,7 @@ namespace DGT.Treinamentos.Plugins
         private readonly bool _iaConferencia;
         private readonly string _iaModelo = SugestaoDocumentoIa.ModeloPadrao;
         private readonly string _iaEsforco = SugestaoDocumentoIa.EsforcoPadrao;
+        private readonly ConfiguracaoNaoSegura _configuracao;
         private const string UrlClaude = "https://api.anthropic.com/v1/messages";
         private const string VersaoApiClaude = "2023-06-01";
 
@@ -273,11 +283,13 @@ namespace DGT.Treinamentos.Plugins
                 }
             }
 
-            if (!string.IsNullOrWhiteSpace(unsecureConfig))
+            // JSON inválido: padrões + trace + aviso (ConfiguracaoNaoSegura).
+            _configuracao = ConfiguracaoNaoSegura.Ler(unsecureConfig);
+            if (_configuracao.Config != null)
             {
                 try
                 {
-                    var config = JObject.Parse(unsecureConfig);
+                    var config = _configuracao.Config;
                     _urlCnpja = Texto(config["cnpjaUrl"], _urlCnpja).TrimEnd('/');
                     _parametrosCnpja = Texto(config["cnpjaParametros"], string.Empty).TrimStart('?');
                     _urlTransparencia = Texto(config["transparenciaUrl"], _urlTransparencia).TrimEnd('/');
@@ -293,9 +305,22 @@ namespace DGT.Treinamentos.Plugins
                     LerRotas(config["rotasMunicipais"] as JObject, _rotasMunicipais);
                     LerRotas(config["rotasTrt"] as JObject, _rotasTrt);
                     if (config["rotaCnjImprobidade"] != null) { _rotaCnjImprobidade = Texto(config["rotaCnjImprobidade"], string.Empty).Trim(); }
+                    _rotaEstadualPadrao = Texto(config["rotaEstadualPadrao"], string.Empty).Trim();
+                    LerRotas(config["rotasDividaAtiva"] as JObject, _rotasDividaAtiva);
+                    LerRotas(config["rotasSintegra"] as JObject, _rotasSintegra);
+                    // "rotasComplementares": { "pgfn_devedores": "", ... } ("" desliga)
+                    var complementares = config["rotasComplementares"] as JObject;
+                    if (complementares != null)
+                    {
+                        foreach (var p in complementares.Properties()) { _rotasComplementares[p.Name.Trim()] = Texto(p.Value, string.Empty).Trim(); }
+                    }
+                    _comprotAnos = Math.Min(20, Math.Max(1, (int?)config["comprotAnos"] ?? _comprotAnos));
+                    var manuais = config["rotasConsultasManuais"] as JObject;
+                    if (manuais != null)
+                    {
+                        foreach (var p in manuais.Properties()) { _rotasConsultasManuais[p.Name.Trim()] = Texto(p.Value, string.Empty).Trim(); }
+                    }
                     _clicksignModelo = Texto(config["clicksignModelo"], string.Empty).Trim();
-                    _clicksignDgtNome = Texto(config["clicksignSignatarioDgtNome"], string.Empty).Trim();
-                    _clicksignDgtEmail = Texto(config["clicksignSignatarioDgtEmail"], string.Empty).Trim();
                     _iaConferencia = (bool?)config["iaConferenciaDocumentos"] == true;
                     _iaModelo = Texto(config["iaConferenciaModelo"], _iaModelo).Trim();
                     _iaEsforco = SugestaoDocumentoIa.Esforco(Texto(config["iaConferenciaEsforco"], _iaEsforco));
@@ -331,6 +356,7 @@ namespace DGT.Treinamentos.Plugins
             ServicePointManager.SecurityProtocol |= SecurityProtocolType.Tls12;
 
             var acao = Texto(payload["acao"], string.Empty).ToLowerInvariant();
+            foreach (var linha in _configuracao.LinhasTrace()) { tracing?.Trace(linha); }
             var usuario = NomeUsuario(sistema, context.InitiatingUserId);
             var prazo = DateTime.UtcNow.AddSeconds(SegundosPorChamada);
             // Um limitador por execução (nunca campo do plugin: a instância é reaproveitada).
@@ -354,6 +380,15 @@ namespace DGT.Treinamentos.Plugins
 
                 case "lote":
                     var consultasLote = LerConsultas(payload);
+                    if (consultasLote.Any(ConsultasComplementares.EhComplementar))
+                    {
+                        if (consultasLote.Any(c => !ConsultasComplementares.EhComplementar(c)))
+                        {
+                            throw new InvalidPluginExecutionException("No lote, peça as consultas complementares (\"complementares\") separadamente.");
+                        }
+                        resultado = LoteComplementares(sistema, tracing, consultasLote, (int?)payload["limite"], usuario, prazo, limite);
+                        break;
+                    }
                     if (consultasLote.Any(EhCertidao) && consultasLote.Any(c => !EhCertidao(c)))
                     {
                         throw new InvalidPluginExecutionException("No lote, peça certidões separadamente de \"cnpj\"/\"sancoes\".");
@@ -391,9 +426,18 @@ namespace DGT.Treinamentos.Plugins
                     resultado = SugerirDocumentoIa(sistema, tracing, payload, context.InitiatingUserId);
                     break;
 
+                case "consultamanual":
+                    resultado = ConsultaManual(sistema, tracing, payload, context.InitiatingUserId, usuario, prazo);
+                    break;
+
                 default:
                     throw new InvalidPluginExecutionException(
-                        "acao deve ser \"previa\", \"consultar\", \"lote\", \"receberFicha\", \"localizarProtocolo\", \"receberDocumentos\", \"receberFichaAssinada\", \"enviarFichaAssinatura\", \"estadoIaConferencia\" ou \"sugerirDocumentoIa\".");
+                        "acao deve ser \"previa\", \"consultar\", \"lote\", \"receberFicha\", \"localizarProtocolo\", \"receberDocumentos\", \"receberFichaAssinada\", \"enviarFichaAssinatura\", \"estadoIaConferencia\", \"sugerirDocumentoIa\" ou \"consultaManual\".");
+            }
+
+            if (_configuracao.Invalida && ConfiguracaoNaoSegura.AcaoDoPortal(acao))
+            {
+                ConfiguracaoNaoSegura.AnexarAviso(resultado, ConfiguracaoNaoSegura.AvisoInvalida);
             }
 
             context.OutputParameters["ResultadoJson"] = resultado.ToString(Formatting.None);
@@ -532,6 +576,22 @@ namespace DGT.Treinamentos.Plugins
                 atualizacao["dgt_ultimaconsultacertidoes"] = DateTime.UtcNow;
                 ResumirCertidoes(sistema, id, atualizacao);
                 resultado["resultadoCertidoes"] = (string)atualizacao["dgt_resultadocertidoes"];
+            }
+
+            var complementares = ConsultasComplementares.Todas.Where(c => consultas.Contains(c.Codigo)).ToList();
+            if (complementares.Count > 0)
+            {
+                var itens = new JObject();
+                foreach (var complementar in complementares)
+                {
+                    if ((prazo - DateTime.UtcNow).TotalSeconds < 25)
+                    {
+                        itens[complementar.Codigo] = new JObject { ["ok"] = false, ["pulada"] = true, ["mensagem"] = "Não executada: o tempo desta chamada acabou. Consulte de novo." };
+                        continue;
+                    }
+                    itens[complementar.Codigo] = ExecutarComplementar(sistema, tracing, fornecedor, cnpj, complementar, usuario, prazo, emLote);
+                }
+                resultado["complementares"] = itens;
             }
 
             if (atualizacao.Attributes.Count > 0)
@@ -704,12 +764,17 @@ namespace DGT.Treinamentos.Plugins
             {
                 if (ColunaExiste(sistema, TabelaFornecedor, "dgt_representanteqsa"))
                 {
-                    var dec = FichaFornecedorClicksign.LerDeclaracoes(
-                        sistema.Retrieve(TabelaFornecedor, fornecedor.Id, new ColumnSet("dgt_declaracoes")).GetAttributeValue<string>("dgt_declaracoes"));
+                    var atual = sistema.Retrieve(TabelaFornecedor, fornecedor.Id, new ColumnSet("dgt_declaracoes", "dgt_representanteqsa"));
+                    var dec = FichaFornecedorClicksign.LerDeclaracoes(atual.GetAttributeValue<string>("dgt_declaracoes"));
                     var representante = dec["representante"]?.Type == JTokenType.String ? (string)dec["representante"] : string.Empty;
                     var qsa = FichaFornecedorClicksign.RepresentanteNoQsa(representante, FichaFornecedorClicksign.NomesDoQsa(office));
-                    atualizacao["dgt_representanteqsa"] = qsa;
+                    // "Conferido" foi marcado pelo analista: não sobrescreve.
+                    var conferido = string.Equals((atual.GetAttributeValue<string>("dgt_representanteqsa") ?? string.Empty).Trim(), FichaFornecedorClicksign.QsaConferido, StringComparison.Ordinal);
+                    if (conferido) { qsa = FichaFornecedorClicksign.QsaConferido; }
+                    else { atualizacao["dgt_representanteqsa"] = qsa; }
                     if (qsa == FichaFornecedorClicksign.QsaConsta) { resumo.AppendLine("Representante legal da ficha: consta no QSA da Receita."); }
+                    else if (qsa == FichaFornecedorClicksign.QsaConferido) { resumo.AppendLine("Representante legal da ficha: poderes conferidos por Suprimentos."); }
+                    else if (qsa == FichaFornecedorClicksign.QsaConferir) { resumo.AppendLine("ATENÇÃO: o nome do representante legal é parecido, mas não igual, a um nome do QSA da Receita: conferir os poderes no contrato social."); }
                     else if (qsa == FichaFornecedorClicksign.QsaNaoConsta) { resumo.AppendLine("ATENÇÃO: o representante legal da ficha não consta no QSA da Receita: exigir procuração."); }
                     else if (qsa == FichaFornecedorClicksign.QsaSemDados) { resumo.AppendLine("A Receita não devolveu o QSA: confira os poderes do representante pelo contrato social."); }
                 }
@@ -1437,6 +1502,362 @@ namespace DGT.Treinamentos.Plugins
             }
         }
 
+        // ------------------------------------------------------------
+        // Consultas complementares (PGFN devedores, dívida ativa estadual,
+        // Sintegra, Comprot, MTE). Só o resumo vai para dgt_fornecedorconsulta;
+        // nada vira documento. Regras em ConsultasComplementares.
+        // ------------------------------------------------------------
+
+        private static DateTime AgoraBrasilia() =>
+            DateTime.SpecifyKind(DateTime.UtcNow.AddHours(-3), DateTimeKind.Unspecified);
+
+        private string RotaDaComplementar(ConsultasComplementares.Consulta consulta, string uf)
+        {
+            string rota;
+            if (consulta.PorUf)
+            {
+                var mapa = consulta.Codigo == ConsultasComplementares.DividaAtiva ? _rotasDividaAtiva : _rotasSintegra;
+                return uf.Length > 0 && mapa.TryGetValue(uf, out rota) ? rota : string.Empty;
+            }
+            return _rotasComplementares.TryGetValue(consulta.Codigo, out rota) ? rota : consulta.RotaPadrao;
+        }
+
+        private bool Parou611(IOrganizationService sistema, Guid fornecedorId, string tipo)
+        {
+            var ultimas = new QueryExpression(TabelaConsulta) { ColumnSet = new ColumnSet("dgt_resultado", "dgt_resumo"), TopCount = FichaFornecedorClicksign.Max611Seguidos };
+            ultimas.Criteria.AddCondition("dgt_fornecedor", ConditionOperator.Equal, fornecedorId);
+            ultimas.Criteria.AddCondition("dgt_tipo", ConditionOperator.Equal, tipo);
+            ultimas.AddOrder("createdon", OrderType.Descending);
+            var historico = sistema.RetrieveMultiple(ultimas).Entities
+                .Select(e => new KeyValuePair<string, string>(e.GetAttributeValue<string>("dgt_resultado") ?? string.Empty, e.GetAttributeValue<string>("dgt_resumo") ?? string.Empty));
+            return FichaFornecedorClicksign.Pular611(historico);
+        }
+
+        private static string MensagemErroInfosimples(int codigo, JObject resposta)
+        {
+            var mensagem = Mascarar(Texto(resposta?["code_message"], "a fonte não respondeu"));
+            if (Regex.IsMatch(mensagem, "token|autentic", RegexOptions.IgnoreCase)) { mensagem += " (verifique o token na Configuração segura do passo)"; }
+            else if (codigo == 611) { mensagem = FichaFornecedorClicksign.Mensagem611; }
+            else if (CertidoesInfosimples.Transitorio(codigo)) { mensagem += " O site do órgão está instável agora: tente de novo mais tarde."; }
+            return Limitar($"Infosimples ({codigo}): {mensagem}", 1000);
+        }
+
+        private JObject ExecutarComplementar(IOrganizationService sistema, ITracingService tracing, Entity fornecedor, string cnpj, ConsultasComplementares.Consulta consulta, string usuario, DateTime prazo, bool emLote)
+        {
+            const string Fonte = "Infosimples";
+
+            if (emLote && Parou611(sistema, fornecedor.Id, consulta.Tipo))
+            {
+                return new JObject { ["ok"] = false, ["parado611"] = true, ["mensagem"] = $"{FichaFornecedorClicksign.Max611Seguidos} erros 611 seguidos: o lote não tenta de novo." };
+            }
+
+            // Comprot fora do horário: não chama (sem custo) e não grava linha.
+            if (consulta.Codigo == ConsultasComplementares.Comprot && !ConsultasComplementares.ComprotDisponivel(AgoraBrasilia()))
+            {
+                return new JObject { ["ok"] = false, ["pulada"] = true, ["mensagem"] = "O Comprot só atende de segunda a sexta, das 8h às 22h (Brasília): não consultado, sem custo." };
+            }
+
+            if (_chaveInfosimples.Length == 0)
+            {
+                RegistrarConsulta(sistema, fornecedor.Id, consulta.Tipo, "Não configurada", "Token da Infosimples ausente na Configuração segura do passo.", Fonte, usuario);
+                return new JObject { ["ok"] = false, ["mensagem"] = "Consulta à Infosimples não configurada." };
+            }
+
+            var uf = (fornecedor.GetAttributeValue<string>("dgt_uf") ?? string.Empty).Trim().ToUpperInvariant();
+            var rota = RotaDaComplementar(consulta, uf);
+            if (string.IsNullOrWhiteSpace(rota))
+            {
+                var onde = consulta.PorUf ? (uf.Length > 0 ? $"a UF {uf}" : "fornecedor sem UF no cadastro") : "esta consulta (rota vazia na configuração)";
+                RegistrarConsulta(sistema, fornecedor.Id, consulta.Tipo, "Sem cobertura", $"Não há rota da Infosimples configurada para {onde}.", Fonte, usuario);
+                return new JObject { ["ok"] = false, ["semCobertura"] = true, ["mensagem"] = $"Sem cobertura automática para {onde}." };
+            }
+            if (consulta.Codigo == ConsultasComplementares.Comprot)
+            {
+                rota += (rota.Contains("?") ? "&" : "?") + ConsultasComplementares.ParametrosComprot(HojeBrasilia(), _comprotAnos);
+            }
+
+            JObject resposta;
+            string erro;
+            if (!ChamarRotaCertidao(tracing, fornecedor, cnpj, rota, uf, prazo, out resposta, out erro))
+            {
+                RegistrarConsulta(sistema, fornecedor.Id, consulta.Tipo, "Erro", erro, Fonte, usuario);
+                return new JObject { ["ok"] = false, ["mensagem"] = erro };
+            }
+
+            var codigo = (int?)resposta["code"] ?? 0;
+            var analise = ConsultasComplementares.Analisar(consulta.Codigo, codigo, resposta, HojeBrasilia(), _comprotAnos);
+            if (analise == null)
+            {
+                erro = MensagemErroInfosimples(codigo, resposta);
+                tracing.Trace("{0}: Infosimples respondeu código {1}.", consulta.Tipo, codigo);
+                RegistrarConsulta(sistema, fornecedor.Id, consulta.Tipo, "Erro", erro, Fonte, usuario);
+                return new JObject { ["ok"] = false, ["mensagem"] = erro };
+            }
+
+            var resumo = analise.Resumo;
+            if (consulta.GuardaComprovante)
+            {
+                var comprovante = (resposta["site_receipts"] as JArray)?
+                    .Select(t => t.Type == JTokenType.String ? (string)t : string.Empty)
+                    .FirstOrDefault(u => u.StartsWith("https://", StringComparison.OrdinalIgnoreCase)) ?? string.Empty;
+                if (comprovante.Length > 0) { resumo += $"\nComprovante: {comprovante}"; }
+            }
+            // Nada do texto livre da fonte passa sem a máscara de CPF.
+            RegistrarConsulta(sistema, fornecedor.Id, consulta.Tipo, analise.Texto, Mascarar(resumo), Fonte, usuario);
+            if (analise.Atencao)
+            {
+                RegistrarHistorico(sistema, fornecedor.Id, "Consulta com ponto de atenção", $"{consulta.Nome}: {analise.Texto}. Veja a aba Consultas.", usuario);
+            }
+            return new JObject { ["ok"] = true, ["atencao"] = analise.Atencao, ["mensagem"] = analise.Texto };
+        }
+
+        // Lote das complementares: fornecedores ativos com alguma consulta
+        // pedida sem resultado nos últimos diasEntreConsultas dias. Roda só as
+        // que faltam; o Comprot fica de fora fora do horário dele.
+        private JObject LoteComplementares(IOrganizationService sistema, ITracingService tracing, string[] consultas, int? limiteInformado, string usuario, DateTime prazo, LimiteTransparencia limiteTransparencia)
+        {
+            var limite = Math.Min(_limiteLote, Math.Max(1, limiteInformado ?? _limiteLote));
+            var corte = DateTime.UtcNow.AddDays(-_diasEntreConsultas);
+            var comprotAgora = ConsultasComplementares.ComprotDisponivel(AgoraBrasilia());
+            var pedidas = ConsultasComplementares.Todas
+                .Where(c => consultas.Contains(c.Codigo))
+                .Where(c => c.Codigo != ConsultasComplementares.Comprot || comprotAgora)
+                .ToList();
+            if (pedidas.Count == 0)
+            {
+                return new JObject { ["processados"] = 0, ["atencao"] = 0, ["erros"] = 0, ["haMais"] = false, ["mensagem"] = "Nada a consultar agora (Comprot só de segunda a sexta, 8h–22h)." };
+            }
+
+            // Tipos já consultados no período, por fornecedor.
+            var recentes = new Dictionary<Guid, HashSet<string>>();
+            var q = new QueryExpression(TabelaConsulta) { ColumnSet = new ColumnSet("dgt_fornecedor", "dgt_tipo"), PageInfo = new PagingInfo { Count = 5000, PageNumber = 1 } };
+            q.Criteria.AddCondition("dgt_tipo", ConditionOperator.In, pedidas.Select(c => (object)c.Tipo).ToArray());
+            q.Criteria.AddCondition("createdon", ConditionOperator.GreaterEqual, corte);
+            while (true)
+            {
+                var pagina = sistema.RetrieveMultiple(q);
+                foreach (var e in pagina.Entities)
+                {
+                    var f = e.GetAttributeValue<EntityReference>("dgt_fornecedor");
+                    if (f == null) { continue; }
+                    HashSet<string> set;
+                    if (!recentes.TryGetValue(f.Id, out set)) { set = new HashSet<string>(); recentes[f.Id] = set; }
+                    set.Add(e.GetAttributeValue<string>("dgt_tipo") ?? string.Empty);
+                }
+                if (!pagina.MoreRecords) { break; }
+                q.PageInfo.PageNumber++;
+                q.PageInfo.PagingCookie = pagina.PagingCookie;
+            }
+
+            var qf = new QueryExpression(TabelaFornecedor) { ColumnSet = new ColumnSet(false), PageInfo = new PagingInfo { Count = 5000, PageNumber = 1 } };
+            qf.Criteria.AddCondition("dgt_ativo", ConditionOperator.Equal, true);
+            qf.Criteria.AddCondition("dgt_status", ConditionOperator.NotIn, "Suspenso", "Descredenciado", "Reprovado");
+            qf.AddOrder("createdon", OrderType.Ascending);
+            var devidos = new List<KeyValuePair<Guid, string[]>>();
+            while (true)
+            {
+                var pagina = sistema.RetrieveMultiple(qf);
+                foreach (var e in pagina.Entities)
+                {
+                    HashSet<string> feitos;
+                    recentes.TryGetValue(e.Id, out feitos);
+                    var faltam = pedidas.Where(c => feitos == null || !feitos.Contains(c.Tipo)).Select(c => c.Codigo).ToArray();
+                    if (faltam.Length > 0) { devidos.Add(new KeyValuePair<Guid, string[]>(e.Id, faltam)); }
+                }
+                if (!pagina.MoreRecords) { break; }
+                qf.PageInfo.PageNumber++;
+                qf.PageInfo.PagingCookie = pagina.PagingCookie;
+            }
+
+            int processados = 0, atencao = 0, erros = 0;
+            var haMais = devidos.Count > limite;
+            foreach (var item in devidos.Take(limite))
+            {
+                if ((prazo - DateTime.UtcNow).TotalSeconds < 30) { haMais = true; break; }
+                try
+                {
+                    processados++;
+                    var r = Consultar(sistema, tracing, item.Key, item.Value, usuario, prazo, limiteTransparencia, true);
+                    foreach (var c in ((JObject)r["complementares"] ?? new JObject()).Properties().Select(p => (JObject)p.Value))
+                    {
+                        if ((bool?)c["pulada"] == true) { haMais = haMais || (string)c["mensagem"] != null && ((string)c["mensagem"]).StartsWith("Não executada", StringComparison.Ordinal); }
+                        else if ((bool?)c["atencao"] == true) { atencao++; }
+                        else if ((bool?)c["ok"] != true && (bool?)c["semCobertura"] != true && (bool?)c["parado611"] != true) { erros++; }
+                    }
+                }
+                catch (Exception ex)
+                {
+                    erros++;
+                    tracing.Trace("Lote de consultas complementares: fornecedor {0} não consultado: {1}", item.Key, ex.GetType().Name);
+                }
+            }
+
+            return new JObject { ["processados"] = processados, ["atencao"] = atencao, ["erros"] = erros, ["haMais"] = haMais };
+        }
+
+        // ------------------------------------------------------------
+        // Consulta manual (antecedentes criminais da PF). Só para quem tem a
+        // permissão "consultasManuais" em dgt_fornecedoracesso. CPF, nome e
+        // data de nascimento só trafegam nesta chamada: nunca em log,
+        // rastreamento, histórico ou mensagem de erro. Grava só o resultado,
+        // nome e CPF mascarado. O PDF volta em base64 para o portal salvar na
+        // pasta restrita do SharePoint (o plugin não grava no SharePoint).
+        // ------------------------------------------------------------
+
+        private const string TabelaAcessoFornecedor = "dgt_fornecedoracesso";
+        private const int MaxBytesComprovante = 4 * 1024 * 1024;
+
+        private static Guid? UsuarioPortal(IOrganizationService sistema, Guid usuarioSistemaId)
+        {
+            var usuarioSistema = sistema.Retrieve("systemuser", usuarioSistemaId, new ColumnSet("azureactivedirectoryobjectid", "internalemailaddress", "domainname"));
+            var objectId = usuarioSistema.GetAttributeValue<Guid?>("azureactivedirectoryobjectid");
+            var email = usuarioSistema.GetAttributeValue<string>("internalemailaddress") ?? string.Empty;
+            var upn = usuarioSistema.GetAttributeValue<string>("domainname") ?? string.Empty;
+            var consulta = new QueryExpression("dgt_usuario") { ColumnSet = new ColumnSet(false), TopCount = 1 };
+            var filtro = new FilterExpression(LogicalOperator.Or);
+            if (objectId.HasValue) { filtro.AddCondition("dgt_entraobjectid", ConditionOperator.Equal, objectId.Value.ToString()); }
+            if (email.Length > 0) { filtro.AddCondition("dgt_email", ConditionOperator.Equal, email); }
+            if (upn.Length > 0) { filtro.AddCondition("dgt_upn", ConditionOperator.Equal, upn); }
+            if (filtro.Conditions.Count == 0) { return null; }
+            consulta.Criteria.AddFilter(filtro);
+            var usuario = sistema.RetrieveMultiple(consulta).Entities.FirstOrDefault();
+            return usuario?.Id;
+        }
+
+        // Permissão conferida no servidor (a tela também esconde).
+        private static bool TemPermissaoConsultaManual(IOrganizationService sistema, Guid usuarioSistemaId)
+        {
+            if (!ColunaExiste(sistema, TabelaAcessoFornecedor, "dgt_permissoes")) { return false; }
+            var usuario = UsuarioPortal(sistema, usuarioSistemaId);
+            if (!usuario.HasValue) { return false; }
+            var consulta = new QueryExpression(TabelaAcessoFornecedor) { ColumnSet = new ColumnSet("dgt_permissoes"), TopCount = 1 };
+            consulta.Criteria.AddCondition("dgt_usuarioid", ConditionOperator.Equal, usuario.Value.ToString());
+            consulta.AddOrder("modifiedon", OrderType.Descending);
+            var linha = sistema.RetrieveMultiple(consulta).Entities.FirstOrDefault();
+            if (linha == null) { return false; }
+            try
+            {
+                var lista = JArray.Parse(linha.GetAttributeValue<string>("dgt_permissoes") ?? "[]");
+                return lista.Any(t => t.Type == JTokenType.String && string.Equals(((string)t).Trim(), "consultasManuais", StringComparison.Ordinal));
+            }
+            catch (JsonException)
+            {
+                return false;
+            }
+        }
+
+        private JObject ConsultaManual(IOrganizationService sistema, ITracingService tracing, JObject payload, Guid usuarioSistemaId, string usuario, DateTime prazo)
+        {
+            Guid fornecedorId;
+            if (!Guid.TryParse(Texto(payload["fornecedorId"], string.Empty), out fornecedorId))
+            {
+                throw new InvalidPluginExecutionException("fornecedorId inválido.");
+            }
+            var codigo = Texto(payload["codigo"], string.Empty).Trim().ToLowerInvariant();
+            string rota;
+            if (codigo != ConsultasComplementares.AntecedentesPf || !_rotasConsultasManuais.TryGetValue(codigo, out rota) || string.IsNullOrWhiteSpace(rota))
+            {
+                throw new InvalidPluginExecutionException("Consulta manual desconhecida ou sem rota configurada.");
+            }
+            if (!TemPermissaoConsultaManual(sistema, usuarioSistemaId))
+            {
+                throw new InvalidPluginExecutionException("Sem a permissão \"Executa consultas manuais\" (aba Acessos do módulo Fornecedores).");
+            }
+
+            var fornecedor = sistema.Retrieve(TabelaFornecedor, fornecedorId, new ColumnSet("dgt_status", "dgt_ativo"));
+            if (fornecedor.GetAttributeValue<bool?>("dgt_ativo") == false || fornecedor.GetAttributeValue<string>("dgt_status") == "Suspenso")
+            {
+                throw new InvalidPluginExecutionException("Fornecedor suspenso ou inativo: reative o cadastro antes de consultar.");
+            }
+            if (_chaveInfosimples.Length == 0)
+            {
+                throw new InvalidPluginExecutionException("Consulta à Infosimples não configurada (token ausente na Configuração segura do passo).");
+            }
+
+            var parametros = payload["parametros"] as JObject ?? new JObject();
+            var nome = Regex.Replace(Texto(parametros["nome"], string.Empty), @"\s+", " ").Trim();
+            var nascimento = Texto(parametros["nascimento"], string.Empty).Trim();
+            var cpf = ConsultasComplementares.SoDigitos(Texto(parametros["cpf"], string.Empty));
+            var invalido = ConsultasComplementares.ValidarAntecedentes(nome, nascimento, cpf, HojeBrasilia());
+            if (invalido.Length > 0)
+            {
+                throw new InvalidPluginExecutionException(invalido);
+            }
+
+            var segundos = (int)Math.Max(10, Math.Min(_timeoutInfosimples, (prazo - DateTime.UtcNow).TotalSeconds - 15));
+            var envio = new List<KeyValuePair<string, string>>
+            {
+                new KeyValuePair<string, string>("token", _chaveInfosimples),
+                new KeyValuePair<string, string>("timeout", segundos.ToString(CultureInfo.InvariantCulture)),
+                new KeyValuePair<string, string>("nome", nome),
+                new KeyValuePair<string, string>("birthdate", nascimento),
+                new KeyValuePair<string, string>("cpf", cpf)
+            };
+
+            var consulta = ConsultasComplementares.Antecedentes;
+            const string Fonte = "Infosimples (consulta manual)";
+            JObject resposta;
+            string erro;
+            if (!ChamarInfosimples(tracing, rota.Trim().Trim('/'), envio, prazo, out resposta, out erro))
+            {
+                RegistrarConsulta(sistema, fornecedorId, consulta.Tipo, "Erro", $"Pessoa consultada: {Limitar(nome, 200)} · CPF {ConsultasComplementares.MascararCpf(cpf)}\n{erro}", Fonte, usuario);
+                return new JObject { ["ok"] = false, ["mensagem"] = erro };
+            }
+
+            var codigoResposta = (int?)resposta["code"] ?? 0;
+            var analise = ConsultasComplementares.AnalisarAntecedentes(codigoResposta, resposta, nome, cpf);
+            if (analise == null)
+            {
+                erro = MensagemErroInfosimples(codigoResposta, resposta);
+                tracing.Trace("{0}: Infosimples respondeu código {1}.", consulta.Tipo, codigoResposta);
+                RegistrarConsulta(sistema, fornecedorId, consulta.Tipo, "Erro", $"Pessoa consultada: {Limitar(nome, 200)} · CPF {ConsultasComplementares.MascararCpf(cpf)}\n{erro}", Fonte, usuario);
+                return new JObject { ["ok"] = false, ["mensagem"] = erro };
+            }
+
+            var consultaId = RegistrarConsulta(sistema, fornecedorId, consulta.Tipo, analise.Texto, Mascarar(analise.Resumo), Fonte, usuario);
+            // Histórico visível a todo o módulo: sem nome, CPF nem resultado.
+            RegistrarHistorico(sistema, fornecedorId, "Consulta manual executada", "Consulta restrita registrada (visível só para quem tem a permissão \"Executa consultas manuais\").", usuario);
+
+            var retorno = new JObject
+            {
+                ["ok"] = true,
+                ["consultaId"] = consultaId.ToString(),
+                ["resultado"] = analise.Texto
+            };
+
+            // PDF da certidão (contém o CPF): volta para o portal salvar na
+            // pasta restrita. Nunca é gravado no Dataverse.
+            var comprovante = (resposta["site_receipts"] as JArray)?
+                .Select(t => t.Type == JTokenType.String ? (string)t : string.Empty)
+                .FirstOrDefault(u => u.StartsWith("https://", StringComparison.OrdinalIgnoreCase)) ?? string.Empty;
+            if (comprovante.Length > 0 && (prazo - DateTime.UtcNow).TotalSeconds > 8)
+            {
+                try
+                {
+                    using (var cancelamento = new CancellationTokenSource(prazo - DateTime.UtcNow))
+                    using (var http = HttpLongo.GetAsync(comprovante, cancelamento.Token).GetAwaiter().GetResult())
+                    {
+                        var bytes = http.IsSuccessStatusCode ? http.Content.ReadAsByteArrayAsync().GetAwaiter().GetResult() : new byte[0];
+                        if (bytes.Length > 0 && bytes.Length <= MaxBytesComprovante)
+                        {
+                            var tipo = http.Content.Headers.ContentType?.MediaType ?? string.Empty;
+                            retorno["arquivoBase64"] = Convert.ToBase64String(bytes);
+                            retorno["arquivoExtensao"] = tipo.IndexOf("pdf", StringComparison.OrdinalIgnoreCase) >= 0 ? ".pdf" : tipo.IndexOf("html", StringComparison.OrdinalIgnoreCase) >= 0 ? ".html" : ".pdf";
+                        }
+                    }
+                }
+                catch (Exception ex)
+                {
+                    tracing.Trace("Consulta manual: comprovante não baixado ({0}).", ex.GetType().Name);
+                }
+            }
+            if (retorno["arquivoBase64"] == null)
+            {
+                retorno["aviso"] = "O comprovante da fonte não pôde ser baixado agora. O resultado ficou registrado.";
+            }
+            return retorno;
+        }
+
         private string RotaDaCertidao(Certidao certidao, string uf, string cidade)
         {
             if (certidao.Rota != null) { return certidao.Rota; }
@@ -1450,7 +1871,9 @@ namespace DGT.Treinamentos.Plugins
             }
             if (certidao.Codigo == "cnd_estadual")
             {
-                return uf.Length > 0 && _rotasEstaduais.TryGetValue(uf, out rota) ? rota : string.Empty;
+                if (uf.Length > 0 && _rotasEstaduais.TryGetValue(uf, out rota)) { return rota; }
+                // Rota unificada (parâmetro uf) para UF sem rota própria, se configurada.
+                return _rotaEstadualPadrao.Length > 0 && ConsultasComplementares.UsaRotaEstadualPadrao(uf) ? _rotaEstadualPadrao : string.Empty;
             }
             return uf.Length > 0 && cidade.Length > 0 && _rotasMunicipais.TryGetValue(ChaveMunicipio(uf, cidade), out rota) ? rota : string.Empty;
         }
@@ -2033,15 +2456,21 @@ namespace DGT.Treinamentos.Plugins
         {
             try
             {
-                var consulta = new QueryExpression(TabelaTipo) { ColumnSet = new ColumnSet(false), TopCount = 1 };
+                // Com os dois nomes cadastrados, vale o ativo com o nome atual
+                // (antes era o primeiro que o Dataverse devolvesse).
+                var consulta = new QueryExpression(TabelaTipo) { ColumnSet = new ColumnSet("dgt_name", "dgt_ativo") };
                 consulta.Criteria.AddCondition("dgt_name", ConditionOperator.In, FichaFornecedorClicksign.NomesTipoFichaAssinada.Cast<object>().ToArray());
-                var tipo = sistema.RetrieveMultiple(consulta).Entities.FirstOrDefault();
+                var tipo = sistema.RetrieveMultiple(consulta).Entities
+                    .OrderBy(t => FichaFornecedorClicksign.PrioridadeTipoFichaAssinada(
+                        t.GetAttributeValue<string>("dgt_name"), t.GetAttributeValue<bool?>("dgt_ativo") != false))
+                    .FirstOrDefault();
                 if (tipo != null) { return tipo.Id; }
 
                 var novo = new Entity(TabelaTipo);
                 novo["dgt_name"] = FichaFornecedorClicksign.TipoFichaAssinada;
-                novo["dgt_descricao"] = "Ficha consolidada com as declarações do item 8, assinada no Clicksign pelo representante legal e por Suprimentos. Registrada automaticamente.";
-                novo["dgt_obrigatorio"] = false;
+                novo["dgt_descricao"] = "Ficha consolidada com as declarações do item 8, assinada no Clicksign pelo representante legal. Registrada automaticamente.";
+                // Obrigatório desde a reunião com Suprimentos (dez/2026).
+                novo["dgt_obrigatorio"] = true;
                 novo["dgt_exigevalidade"] = false;
                 novo["dgt_visibilidade"] = "Interno";
                 novo["dgt_ordem"] = 100;
@@ -2080,10 +2509,13 @@ namespace DGT.Treinamentos.Plugins
             if (erroEmail.Length > 0) { throw new InvalidPluginExecutionException(erroEmail); }
             if (motivo.Length == 0) { throw new InvalidPluginExecutionException("Informe o motivo do reenvio."); }
 
-            if (_clicksignModelo.Length == 0 || _clicksignDgtNome.Length == 0 || FichaClicksignEnvio.ValidarEmail(_clicksignDgtEmail).Length > 0)
+            // Só o representante assina (a DGT deixou de assinar em dez/2026):
+            // basta o modelo. clicksignSignatarioDgt* na configuração são ignorados.
+            if (_clicksignModelo.Length == 0)
             {
-                throw new InvalidPluginExecutionException(
-                    "Reenvio ao Clicksign não configurado: informe clicksignModelo, clicksignSignatarioDgtNome e clicksignSignatarioDgtEmail na Configuração não segura do passo dgt_ConsultarFornecedor.");
+                throw new InvalidPluginExecutionException(_configuracao.Invalida
+                    ? ConfiguracaoNaoSegura.AvisoInvalida
+                    : "Envio ao Clicksign não configurado: informe clicksignModelo na Configuração não segura do passo dgt_ConsultarFornecedor.");
             }
 
             var temAssinatura = ColunaExiste(sistema, TabelaFornecedor, "dgt_assinaturaid") && ColunaExiste(sistema, TabelaFornecedor, "dgt_assinaturastatus");
@@ -2159,7 +2591,6 @@ namespace DGT.Treinamentos.Plugins
                     DeclaracoesJson = col("dgt_declaracoes")
                 },
                 Representante = new Signatario { Nome = nomeSignatario, Email = emailSignatario.Trim() },
-                Suprimentos = new Signatario { Nome = _clicksignDgtNome, Email = _clicksignDgtEmail },
                 ChaveModelo = _clicksignModelo,
                 EnvelopeAnteriorId = temAssinatura ? col("dgt_assinaturaid") : string.Empty,
                 DataEnvio = HojeBrasilia()
@@ -2204,7 +2635,7 @@ namespace DGT.Treinamentos.Plugins
             }
 
             RegistrarHistorico(sistema, id, "Ficha reenviada para assinatura",
-                $"Protocolo {protocolo}: ficha reenviada para assinatura no Clicksign (representante e Suprimentos).\n" +
+                $"Protocolo {protocolo}: ficha reenviada para assinatura no Clicksign (representante legal).\n" +
                 $"Motivo: {FichaClicksignEnvio.SemDadosPessoais(motivo)}" +
                 (parametros.EnvelopeAnteriorId.Length > 0
                     ? (enviado.AnteriorCancelado ? "\nEnvelope anterior cancelado." : "\nEnvelope anterior não cancelado (conferir no Clicksign).")
@@ -2579,10 +3010,21 @@ namespace DGT.Treinamentos.Plugins
                 empresa.AddCondition("dgt_aplicaa", ConditionOperator.NotEqual, "Colaborador");
                 consulta.Criteria.AddFilter(empresa);
             }
+            // Documento feito pela DGT (ex.: código de ética e conduta): fica no
+            // checklist, mas não se pede ao fornecedor.
+            if (ColunaExiste(sistema, TabelaTipo, "dgt_providenciadodgt"))
+            {
+                consulta.ColumnSet.AddColumn("dgt_providenciadodgt");
+            }
             consulta.AddOrder("dgt_ordem", OrderType.Ascending);
 
             return sistema.RetrieveMultiple(consulta).Entities
                 .Where(t => string.IsNullOrWhiteSpace(t.GetAttributeValue<string>("dgt_codigoconsulta")))
+                .Where(t => t.GetAttributeValue<bool?>("dgt_providenciadodgt") != true)
+                // A ficha assinada é obrigatória, mas chega pelo Clicksign:
+                // não se pede ao fornecedor.
+                .Where(t => !FichaFornecedorClicksign.NomesTipoFichaAssinada.Contains(
+                    (t.GetAttributeValue<string>("dgt_name") ?? string.Empty).Trim(), StringComparer.OrdinalIgnoreCase))
                 .Where(t =>
                 {
                     var cats = (t.GetAttributeValue<string>("dgt_categorias") ?? string.Empty)
@@ -2681,7 +3123,7 @@ namespace DGT.Treinamentos.Plugins
         // Gravação e auxiliares
         // ------------------------------------------------------------
 
-        private static void RegistrarConsulta(IOrganizationService sistema, Guid fornecedorId, string tipo, string resultado, string resumo, string fonte, string usuario)
+        private static Guid RegistrarConsulta(IOrganizationService sistema, Guid fornecedorId, string tipo, string resultado, string resumo, string fonte, string usuario)
         {
             var linha = new Entity(TabelaConsulta);
             linha["dgt_name"] = Limitar($"{tipo} — {resultado}", 200);
@@ -2691,7 +3133,7 @@ namespace DGT.Treinamentos.Plugins
             linha["dgt_resumo"] = Limitar(resumo, 4000);
             linha["dgt_fonte"] = Limitar(fonte, 100);
             linha["dgt_executadopor"] = Limitar(usuario, 200);
-            sistema.Create(linha);
+            return sistema.Create(linha);
         }
 
         private static string[] LerConsultas(JObject payload)
@@ -2706,14 +3148,15 @@ namespace DGT.Treinamentos.Plugins
             foreach (var item in lista.Select(c => ((string)c ?? string.Empty).Trim().ToLowerInvariant()))
             {
                 if (item == "certidoes") { pedidas.AddRange(Certidoes.Select(c => c.Codigo)); }
-                else if (item == "cnpj" || item == "sancoes" || EhCertidao(item)) { pedidas.Add(item); }
+                else if (item == "complementares") { pedidas.AddRange(ConsultasComplementares.Todas.Select(c => c.Codigo)); }
+                else if (item == "cnpj" || item == "sancoes" || EhCertidao(item) || ConsultasComplementares.EhComplementar(item)) { pedidas.Add(item); }
             }
 
             var consultas = pedidas.Distinct().ToArray();
             if (consultas.Length == 0)
             {
                 throw new InvalidPluginExecutionException(
-                    "Informe consultas: \"cnpj\", \"sancoes\", \"certidoes\" ou " +
+                    "Informe consultas: \"cnpj\", \"sancoes\", \"certidoes\", \"complementares\" ou " +
                     string.Join(", ", Certidoes.Select(c => $"\"{c.Codigo}\"")) + ".");
             }
             return consultas;
@@ -2768,7 +3211,8 @@ namespace DGT.Treinamentos.Plugins
             {
                 return padrao;
             }
-            var valor = token.Type == JTokenType.String ? (string)token : token.ToString(Formatting.None);
+            // Datas ISO viram texto ISO (antes saíam entre aspas e eram recusadas).
+            var valor = FichaFornecedorClicksign.TextoDoToken(token);
             return string.IsNullOrWhiteSpace(valor) ? padrao : valor.Trim();
         }
 

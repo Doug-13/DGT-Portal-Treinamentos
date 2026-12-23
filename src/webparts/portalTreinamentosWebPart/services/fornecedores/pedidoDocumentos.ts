@@ -30,6 +30,30 @@ export const emailValido = (valor: string): boolean => {
 // contatos principais. Remetente: SEMPRE fornecedores@ (dgt_remetente).
 export const destinatarioPedido = (f: IFornecedor): string => (f.emailPedidos || '').trim();
 
+// "Alterar e-mail" na ficha: sugere os e-mails válidos dos contatos
+// principais (financeiro primeiro, por causa das NFs), sem repetir e sem
+// o e-mail atual. Ex.: o fornecedor informou o site no lugar do e-mail.
+export const sugestoesEmailPedidos = (f: IFornecedor): Array<{ papel: string; email: string }> => {
+  const atual = destinatarioPedido(f).toLowerCase();
+  const vistos: Record<string, boolean> = {};
+  const papeis: Array<{ papel: string; contato: IFornecedor['contatoFinanceiro'] }> = [
+    { papel: 'Financeiro / faturamento', contato: f.contatoFinanceiro },
+    { papel: 'Fiscal / contábil', contato: f.contatoFiscal },
+    { papel: 'Comercial', contato: f.contatoComercial },
+    { papel: 'Integridade / compliance', contato: f.contatoIntegridade }
+  ];
+  const lista: Array<{ papel: string; email: string }> = [];
+  papeis.forEach(p => {
+    const email = ((p.contato && p.contato.email) || '').trim();
+    const chave = email.toLowerCase();
+    if (emailValido(email) && chave !== atual && !vistos[chave]) {
+      vistos[chave] = true;
+      lista.push({ papel: p.papel, email });
+    }
+  });
+  return lista;
+};
+
 export const assuntoPedidoDocumentos = (f: IFornecedor): string =>
   `[${f.protocolo}] Documentos para cadastro na DGT — ${f.razaoSocial}`.substring(0, 200);
 
@@ -67,7 +91,7 @@ export const validarPedidoDocumentos = (f: IFornecedor, documentos: string[]): I
     return { ok: false, erro: 'Fornecedor sem protocolo: a resposta não teria como ser vinculada a ele.' };
   }
   if (!emailValido(destinatarioPedido(f))) {
-    return { ok: false, erro: 'O "E-mail para pedidos / NF" da ficha está vazio ou inválido. Corrija em "Editar dados da ficha".' };
+    return { ok: false, erro: 'O "E-mail para pedidos / NF" da ficha está vazio ou inválido. Corrija em "Alterar e-mail", ao lado do e-mail no item 1 da ficha.' };
   }
   if (documentos.length === 0) {
     return { ok: false, erro: 'Selecione ao menos um documento.' };

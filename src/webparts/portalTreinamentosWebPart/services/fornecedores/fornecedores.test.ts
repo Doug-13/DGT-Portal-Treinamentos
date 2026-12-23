@@ -10,7 +10,10 @@ import {
 import {
   IDocumentoFornecedor,
   IFornecedor,
-  ITipoDocumentoFornecedor
+  ITipoDocumentoFornecedor,
+  mesmoTipoSugerido,
+  RESPOSTAS_QUESTIONARIO,
+  opcoesRespostaQuestionario
 } from './modeloFornecedores';
 
 import {
@@ -188,6 +191,13 @@ describe('homologacao (item 9 da ficha)', () => {
     const pontos = pontosDeAtencao({ '6.1': 'Não', '6.5': 'Sim', '6.8': 'Não', '6.9': 'Sim', '6.10': 'Não se aplica / Não sei' });
     expect(pontos.map(p => p.id)).toEqual(['6.5', '6.8']);
     expect(pontosDeAtencao({})).toEqual([]);
+  });
+
+  it('questionário oferece só Sim/Não, mas preserva resposta antiga gravada', () => {
+    expect(RESPOSTAS_QUESTIONARIO).toEqual(['', 'Sim', 'Não']);
+    expect(opcoesRespostaQuestionario('Sim')).toEqual(['', 'Sim', 'Não']);
+    expect(opcoesRespostaQuestionario(undefined)).toEqual(['', 'Sim', 'Não']);
+    expect(opcoesRespostaQuestionario('Não se aplica / Não sei')).toEqual(['', 'Sim', 'Não', 'Não se aplica / Não sei']);
   });
 
   it('muda o status conforme o resultado da homologação', () => {
@@ -424,5 +434,17 @@ describe('colaboradores', () => {
     ], TIPOS_COLAB, hoje);
     expect(renovado.itens.filter(i => i.rotulo === 'ASO')[0].estado).toBe('OK');
     expect(renovado.pendente).toBe(false);
+  });
+});
+
+describe('Criar sugestões: ficha assinada com dois nomes', () => {
+  it('o tipo antigo da ficha assinada conta como a sugestão atual', () => {
+    expect(mesmoTipoSugerido('Ficha de Cadastro SUP-CPL-01 assinada', 'Ficha cadastral assinada (SUP-CPL-01)')).toBe(true);
+    expect(mesmoTipoSugerido(' ficha cadastral assinada (sup-cpl-01) ', 'Ficha cadastral assinada (SUP-CPL-01)')).toBe(true);
+  });
+
+  it('demais tipos só pelo mesmo nome', () => {
+    expect(mesmoTipoSugerido('Contrato social', 'contrato social')).toBe(true);
+    expect(mesmoTipoSugerido('Contrato social', 'Ficha cadastral assinada (SUP-CPL-01)')).toBe(false);
   });
 });

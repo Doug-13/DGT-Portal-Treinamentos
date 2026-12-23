@@ -8,6 +8,24 @@ começando por "- Novo:", "- Melhoria:" ou "- Correção:". No próximo
 
 ## [Não publicado]
 
+- Melhoria: Fornecedores — opção "Providenciado pela DGT" no tipo de documento (ex.: código de ética e conduta): o documento continua no checklist, mas sai dos e-mails de pedido ao fornecedor ("Ficha recebida" e "Documentos pendentes"). Coluna nova dgt_providenciadodgt (rodar criar-tabelas-fornecedores.ps1) e DLL do plugin. Ver docs/fornecedores.md, seção 9e.
+- Correção: Fornecedores — webhook do Clicksign recusava a ficha assinada com "assinadoEm inválido" quando a data vinha com fuso (ex.: -03:00): o plugin lia a data do payload entre aspas. Datas ISO do payload passam a ser lidas corretamente (atualizar a DLL do plugin).
+- Melhoria: Fornecedores — Configuração não segura do plugin com JSON inválido deixa de passar em silêncio: o plugin usa os padrões, registra no rastreamento (sem o conteúdo) e as consultas, o lote, a consulta manual e o reenvio da ficha mostram um aviso no portal. Chaves obsoletas (clicksignSignatarioDgtNome/Email) são ignoradas e só o nome delas vai ao rastreamento. Referência de todas as chaves em docs/fornecedores.md, seção 4 (atualizar a DLL do plugin).
+- Correção: Fornecedores — com os dois tipos de ficha assinada cadastrados ("Ficha cadastral assinada (SUP-CPL-01)" e o antigo "Ficha de Cadastro SUP-CPL-01 assinada"), o plugin escolhia qualquer um; agora usa o ativo com o nome atual. "Criar sugestões" não cria mais o segundo tipo quando o antigo existe. Ver seção 9.
+- Melhoria: Fornecedores (documentação) — registro do ajuste no Fluxo 1 do Power Automate (22/12/2026): envelope da ficha só com o representante legal; sequência final do escopo Assinatura_Clicksign. Ver seção 9.
+- Melhoria: Fornecedores — a DGT (Suprimentos) deixou de assinar a ficha no Clicksign: o envelope enviado pelo portal tem só o representante legal. clicksignSignatarioDgtNome/Email não são mais exigidos na configuração do plugin (ficam ignorados). Ver docs/fornecedores.md, seções 9 e 9c.
+- Melhoria: Fornecedores — "Colaboradores" passa a se chamar "Prestadores terceiros" nos rótulos (botão do detalhe, tela, aba Acessos, Tipos de documento e mensagens). Tabelas, colunas, pasta no SharePoint e o valor gravado "Colaborador" não mudam. Ver docs/fornecedores.md, seção 7c.
+- Novo: Fornecedores — etapa opcional "Integrações" na homologação: na Análise Suprimentos o analista responde "Encaminhar para Integrações?"; com "Sim", depois da aprovação do Jurídico o ciclo passa pela tarefa da área SEG ("Integrações concluídas", comentário opcional) antes de concluir. Kanban com a coluna Integrações; ciclos em andamento não mudam. Pacote SUP-HOM atualizado (importar e publicar). Ver seção 7b.
+- Correção: Fornecedores — falso alerta de procuração: a comparação do representante com o QSA passa a ser por palavras (ignora de/da/dos, aceita nome do meio faltando e inicial abreviada). Semelhança parcial vira "Conferir" (alerta sem exigir procuração) e Suprimentos pode marcar "Conferido: tem poderes" (histórico registra quem e quando; a consulta CNPJ não sobrescreve). Nomes do QSA continuam sem ser gravados. Ver seção 9b.
+- Novo: Fornecedores › Acessos — permissões "Gerencia tipos de documento" (sem ser administrador do módulo) e "Executa consultas manuais", na coluna nova dgt_permissoes de dgt_fornecedoracesso (rodar criar-tabelas-fornecedores.ps1). Ver seção 3.
+- Melhoria: Fornecedores — questionário de integridade só com Sim/Não nas telas de edição; fichas antigas com "Não se aplica / Não sei" continuam exibindo o valor. Ver seção 9e.
+- Melhoria: Fornecedores — sugestões de tipos: comprovante bancário deixa de ser obrigatório e a ficha SUP-CPL-01 assinada passa a ser (o plugin cria esse tipo como obrigatório). A ficha assinada não entra nos pedidos de documentos ao fornecedor (chega pelo Clicksign). Ver seção 9e.
+- Novo: Fornecedores — tipo "Outros anexos" para anexos avulsos (proposta, apresentação, e-mail salvo): vários arquivos, um não substitui o outro, cada um com título. Ver seção 9e.
+- Novo: Fornecedores — aba "Anotações" no detalhe do fornecedor: anotações datadas e referências comerciais (empresa, contato, observação), gravadas no histórico; editar e excluir só pelo autor ou administrador. Ver seção 9e.
+- Novo: Fornecedores — consultas complementares pela Infosimples (PGFN devedores, dívida ativa estadual, Sintegra, Comprot, MTE processos e transparência salarial), só resumo, com ponto de atenção; lote próprio ("complementares"). CND estadual: rota unificada opcional (rotaEstadualPadrao) para UF sem rota própria, exceto MG, PE, SP e SC. Ver seção 9e.
+- Novo: Fornecedores — consulta manual de antecedentes criminais (Polícia Federal), só com a permissão "Executa consultas manuais" (conferida no plugin), texto legal fixo, CPF gravado só mascarado e PDF na subpasta "Consultas restritas" do SharePoint. Ver seção 9e.
+- Melhoria: Fornecedores › Ficha — ao lado do "E-mail para pedidos / NF" (item 1), o administrador do módulo tem "Alterar e-mail", "Enviar solicitação de documentos" e "Enviar documento para assinatura". Para quando o fornecedor informa o site no lugar do e-mail: a ficha mostra "! não é um e-mail válido", o diálogo sugere os e-mails dos contatos da ficha, grava o antes e o depois no histórico e, ao salvar, oferece os dois envios na hora. Ver docs/fornecedores.md, seção 9d.
+
 ## [1.4.48] - 2026-12-23
 
 - Corrigido: subprocesso que aguarda os registros agora grava quais já terminaram (o painel mostra "✓ terminado" e o retorno chega ao pai) e mostra o motivo quando o fluxo não consegue seguir para a próxima atividade (ex.: erro no script da etapa seguinte ou falta de permissão), em vez de ficar parado sem aviso.
@@ -29,21 +47,17 @@ começando por "- Novo:", "- Melhoria:" ou "- Correção:". No próximo
 
 ## [1.4.44] - 2026-12-22
 
-<<<<<<< HEAD
+- Melhoria: colunas da tabela por etapa (Metadados da atividade › Colunas nesta etapa) passam a ter Obrigatória, Editável, Somente leitura e Não exibir — a obrigatoriedade vale só para a etapa (ex.: Resultado obrigatório na auditoria e opcional na revisão). Quando o campo inteiro está como Somente leitura, a tela explica que é preciso deixá-lo Opcional ou Obrigatório para ter colunas editáveis. No pacote JSON: modoColunas aceita "obrigatoria" e "opcional".
+- Novo: cards configuráveis no catálogo (Personalizar telas › Apresentação › Cards): cada card tem nome, cálculo (valor de campo, soma de coluna, soma de coluna × coluna, quantidade de linhas ou conta entre dois cards), formato (R$, número, %, data, texto), "comparar com" (barra e "de X") e "No card da lista". Nas somas, "Se vazia, usar" troca a coluna na linha vazia (ex.: Quantidade Atual → Quantidade). No pacote JSON: telas.catalogo.cards.
+- Melhoria: o registro do catálogo não mostra mais a tabela de itens no alto (os itens continuam na tabela do formulário); ficam só os cards e os alertas.
+- Correção: no editor do Script, um campo marcado em "Campos que o script pode preencher" que deixou de existir (ex.: a chave mudou ao renomear o campo) aparece em vermelho para desmarcar — antes o aviso "não existe nos metadados" não tinha como ser resolvido.
+- Correção: a importação do pacote JSON aceita campos do tipo "titulo" (seção do formulário) — o pacote exportado pelo portal era recusado com 'tipo "titulo" inválido'. Exemplo: docs/exemplos/pacote-auditoria-checklist.json (auditoria com tarefa Script que preenche o checklist com as 18 perguntas padrão).
 
 ## [1.4.43] - 2026-12-22
 
 - Melhoria: ajustes e correções internas.
 
 ## [1.4.42] - 2026-12-17
-
-=======
-- Melhoria: colunas da tabela por etapa (Metadados da atividade › Colunas nesta etapa) passam a ter Obrigatória, Editável, Somente leitura e Não exibir — a obrigatoriedade vale só para a etapa (ex.: Resultado obrigatório na auditoria e opcional na revisão). Quando o campo inteiro está como Somente leitura, a tela explica que é preciso deixá-lo Opcional ou Obrigatório para ter colunas editáveis. No pacote JSON: modoColunas aceita "obrigatoria" e "opcional".
-- Novo: cards configuráveis no catálogo (Personalizar telas › Apresentação › Cards): cada card tem nome, cálculo (valor de campo, soma de coluna, soma de coluna × coluna, quantidade de linhas ou conta entre dois cards), formato (R$, número, %, data, texto), "comparar com" (barra e "de X") e "No card da lista". Nas somas, "Se vazia, usar" troca a coluna na linha vazia (ex.: Quantidade Atual → Quantidade). No pacote JSON: telas.catalogo.cards.
-- Melhoria: o registro do catálogo não mostra mais a tabela de itens no alto (os itens continuam na tabela do formulário); ficam só os cards e os alertas.
-- Correção: no editor do Script, um campo marcado em "Campos que o script pode preencher" que deixou de existir (ex.: a chave mudou ao renomear o campo) aparece em vermelho para desmarcar — antes o aviso "não existe nos metadados" não tinha como ser resolvido.
-- Correção: a importação do pacote JSON aceita campos do tipo "titulo" (seção do formulário) — o pacote exportado pelo portal era recusado com 'tipo "titulo" inválido'. Exemplo: docs/exemplos/pacote-auditoria-checklist.json (auditoria com tarefa Script que preenche o checklist com as 18 perguntas padrão).
->>>>>>> origin/integracao/20261222
 - Melhoria: Colunas da tabela mostram a chave de cada coluna (usada em scripts e integrações). Em tabelas já usadas nas etapas, a chave de uma coluna nova não muda ao renomear (ex.: "coluna2").
 - Melhoria: Testar script avisa quando o script devolve campos que não estão marcados em "Campos que o script pode preencher" (esses não são gravados).
 - Melhoria: a tarefa Script pode preencher campos do tipo Tabela (devolva a lista de linhas em valores). Exemplo: docs/exemplos/script-atualizar-saldo-itens.js desconta a Quantidade Aderida da Quantidade Atual de cada item da ata.

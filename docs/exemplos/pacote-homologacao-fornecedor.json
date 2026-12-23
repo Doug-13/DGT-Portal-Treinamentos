@@ -3,7 +3,7 @@
   "processo": {
     "codigo": "SUP-HOM",
     "nome": "Homologação de fornecedor",
-    "descricao": "Ciclo de homologação do fornecedor (Ficha SUP-CPL-01): documentos, análise de Suprimentos e decisão do Jurídico. Usado pelo módulo Fornecedores.",
+    "descricao": "Ciclo de homologação do fornecedor (Ficha SUP-CPL-01): documentos, análise de Suprimentos, decisão do Jurídico e, quando Suprimentos indicar, Integrações (Segurança). Usado pelo módulo Fornecedores.",
     "area": "SUY"
   },
   "metadados": [
@@ -28,6 +28,16 @@
       "rotulo": "Parecer / ressalvas do Jurídico",
       "tipo": "textoLongo",
       "ajuda": "Vira as ressalvas do ciclo. Vazio = vale o comentário da decisão."
+    },
+    {
+      "chave": "encaminharIntegracoes",
+      "rotulo": "Encaminhar para Integrações?",
+      "tipo": "lista",
+      "opcoes": [
+        "Sim",
+        "Não"
+      ],
+      "ajuda": "Sim = depois da aprovação do Jurídico, o ciclo passa pela etapa Integrações (Segurança) antes de concluir. Não = conclui direto, como antes."
     }
   ],
   "fluxo": {
@@ -116,7 +126,7 @@
         "id": "analise-suprimentos",
         "tipo": "tarefaHumana",
         "nome": "Análise Suprimentos",
-        "instrucoes": "Marque o checklist do item 9 no card, defina o risco e a validade do cadastro e envie ao Jurídico. Suprimentos não reprova: encaminha ou devolve.",
+        "instrucoes": "Marque o checklist do item 9 no card, defina o risco, a validade do cadastro e se o fornecedor passa por Integrações, e envie ao Jurídico. Suprimentos não reprova: encaminha ou devolve.",
         "prazoDiasUteis": 5,
         "responsaveis": [
           {
@@ -148,6 +158,13 @@
           },
           {
             "chave": "validadeCadastro",
+            "obrigatorio": true,
+            "validarNosResultados": [
+              "enviado"
+            ]
+          },
+          {
+            "chave": "encaminharIntegracoes",
             "obrigatorio": true,
             "validarNosResultados": [
               "enviado"
@@ -206,6 +223,10 @@
             "somenteLeitura": true
           },
           {
+            "chave": "encaminharIntegracoes",
+            "somenteLeitura": true
+          },
+          {
             "chave": "parecer"
           }
         ],
@@ -259,7 +280,47 @@
               "email"
             ],
             "assunto": "Fornecedores — homologação concluída: {registro} ({acao})",
-            "mensagem": "Olá,\n\nO Jurídico registrou a decisão sobre {registro}: {acao}.\nParecer/comentário: {comentario}\nResponsável: {executor}\n\nO relatório de homologação final foi salvo na pasta do fornecedor.\n\nAcesse: {link}\n\nNão responda este e-mail; a ação é feita no portal."
+            "mensagem": "Olá,\n\nO Jurídico registrou a decisão sobre {registro}: {acao}.\nParecer/comentário: {comentario}\nResponsável: {executor}\n\nSe Suprimentos indicou Integrações, o ciclo segue para a Segurança antes de concluir. O relatório de homologação final é salvo na pasta do fornecedor na conclusão.\n\nAcesse: {link}\n\nNão responda este e-mail; a ação é feita no portal."
+          }
+        ]
+      },
+      {
+        "id": "precisa-integracoes",
+        "tipo": "gateway",
+        "nome": "Encaminhar para Integrações?"
+      },
+      {
+        "id": "integracoes",
+        "tipo": "tarefaHumana",
+        "nome": "Integrações",
+        "instrucoes": "Faça as integrações do fornecedor (Segurança) e conclua. O comentário é opcional e fica no histórico do fluxo.",
+        "prazoDiasUteis": 5,
+        "responsaveis": [
+          {
+            "tipo": "area",
+            "area": "SEG"
+          }
+        ],
+        "notificacoes": [
+          {
+            "chave": "not-integracoes",
+            "ativa": true,
+            "momento": "aoChegar",
+            "incluirResponsaveisEtapa": true,
+            "destinatarios": [],
+            "canais": [
+              "email"
+            ],
+            "assunto": "Fornecedores — integrações pendentes: {registro}",
+            "mensagem": "Olá,\n\n{registro} foi aprovado pelo Jurídico e Suprimentos indicou que passa por Integrações.\n\nFaça as integrações e clique em \"Integrações concluídas\" no portal.\nPrazo: {prazo}\n\nAcesse: {link}\n\nNão responda este e-mail; a ação é feita no portal."
+          }
+        ],
+        "acoes": [
+          {
+            "chave": "integracoesConcluidas",
+            "rotulo": "Integrações concluídas",
+            "resultado": "integracoesConcluidas",
+            "principal": true
           }
         ]
       },
@@ -381,7 +442,30 @@
       },
       {
         "de": "evento-homologado",
-        "para": "homologado"
+        "para": "precisa-integracoes"
+      },
+      {
+        "de": "precisa-integracoes",
+        "para": "integracoes",
+        "quando": {
+          "campo": "encaminharIntegracoes",
+          "valor": "Sim"
+        },
+        "rotulo": "Sim"
+      },
+      {
+        "de": "precisa-integracoes",
+        "para": "homologado",
+        "rotulo": "Não",
+        "padrao": true
+      },
+      {
+        "de": "integracoes",
+        "para": "homologado",
+        "quando": {
+          "resultado": "integracoesConcluidas"
+        },
+        "rotulo": "Concluídas"
       },
       {
         "de": "evento-reprovado",

@@ -8,7 +8,11 @@ import { FornecedoresService } from './FornecedoresService';
 import { DataverseService } from '../DataverseService';
 import {
   ehHistoricoDeColaborador,
+  gravarPermissoes,
   lerNivelColaboradores,
+  lerPermissoes,
+  podeConsultasManuais,
+  podeGerenciarTipos,
   nivelColaboradoresEfetivo,
   podeVerColaboradores,
   podeVerCpfColaborador
@@ -54,6 +58,26 @@ describe('Acesso aos colaboradores (regras)', () => {
   });
 });
 
+describe('Permissões extras (tipos de documento, consultas manuais)', () => {
+
+  it('lê só permissões conhecidas; valor inválido = nenhuma', () => {
+    expect(lerPermissoes('["tiposDocumento","outra"]')).toEqual(['tiposDocumento']);
+    expect(lerPermissoes('["consultasManuais","tiposDocumento"]')).toEqual(['tiposDocumento', 'consultasManuais']);
+    expect(lerPermissoes('')).toEqual([]);
+    expect(lerPermissoes('não é json')).toEqual([]);
+    expect(lerPermissoes(undefined)).toEqual([]);
+    expect(gravarPermissoes(['consultasManuais', 'tiposDocumento', 'consultasManuais'])).toBe('["tiposDocumento","consultasManuais"]');
+  });
+
+  it('administrador gerencia tipos sem marcar; consulta manual só com a marcação', () => {
+    expect(podeGerenciarTipos(true, [])).toBe(true);
+    expect(podeGerenciarTipos(false, [])).toBe(false);
+    expect(podeGerenciarTipos(false, ['tiposDocumento'])).toBe(true);
+    expect(podeConsultasManuais([])).toBe(false);
+    expect(podeConsultasManuais(['consultasManuais'])).toBe(true);
+  });
+});
+
 describe('Acesso aos colaboradores (serviço)', () => {
 
   interface IMontado {
@@ -95,6 +119,36 @@ describe('Acesso aos colaboradores (serviço)', () => {
     expect(await semTabela.servico.nivelColaboradoresDoUsuario(ID)).toBeUndefined();
   });
 
+  it('lê e grava as permissões; sem a coluna no Dataverse, lê sem ela e não quebra', async () => {
+    const { servico, criados, consultas } = montar([{ dgt_fornecedoracessoid: 'a1', dgt_usuarioid: ID, dgt_nivelcolaboradores: 'semCpf', dgt_permissoes: '["tiposDocumento"]' }]);
+    const acesso = await servico.acessoDoUsuario(ID);
+    expect(acesso && acesso.permissoes).toEqual(['tiposDocumento']);
+    expect(consultas[0].consulta).toContain('dgt_permissoes');
+    await servico.definirAcessoColaboradores({ id: ID, nome: 'Pessoa Exemplo' }, 'semCpf', undefined, 'Admin', ['tiposDocumento']);
+    expect(criados[0].dados.dgt_permissoes).toBe('["tiposDocumento"]');
+
+    // coluna ainda não criada: a primeira leitura falha, a segunda vai sem ela
+    const consultas2: string[] = [];
+    const dataverse = {
+      listarRegistros: (_t: string, consulta: string) => {
+        consultas2.push(consulta);
+        return consulta.indexOf('dgt_permissoes') >= 0
+          ? Promise.reject(new Error("Could not find a property named 'dgt_permissoes' on type 'Microsoft.Dynamics.CRM.dgt_fornecedoracesso'."))
+          : Promise.resolve([{ dgt_fornecedoracessoid: 'a1', dgt_usuarioid: ID, dgt_nivelcolaboradores: 'nenhum' }]);
+      },
+      criarRegistro: () => Promise.resolve('x')
+    } as unknown as DataverseService;
+    const semColuna = new FornecedoresService(dataverse);
+    const r = await semColuna.listarAcessosColaboradores();
+    expect(r.permissoesDisponiveis).toBe(false);
+    expect(r.acessos[0].permissoes).toEqual([]);
+    expect(r.acessos[0].nivel).toBe('nenhum');
+    await expect(semColuna.definirAcessoColaboradores({ id: ID, nome: 'P' }, 'nenhum', undefined, 'Admin', ['tiposDocumento']))
+      .rejects.toThrow(/dgt_permissoes/);
+    // o nível continua gravável sem a coluna
+    await semColuna.definirAcessoColaboradores({ id: ID, nome: 'P' }, 'nenhum', undefined, 'Admin');
+  });
+
   it('id inválido não vira filtro', async () => {
     const { servico, consultas } = montar();
     expect(await servico.nivelColaboradoresDoUsuario("x' or 1 eq 1")).toBeUndefined();
@@ -108,7 +162,7 @@ describe('Acesso aos colaboradores (serviço)', () => {
     expect(criados[0].dados).toEqual({ dgt_name: 'Pessoa Exemplo', dgt_usuarioid: ID, dgt_nivelcolaboradores: 'completo', dgt_alteradopor: 'Admin Exemplo' });
 
     await servico.definirAcessoColaboradores({ id: ID, nome: 'Pessoa Exemplo' }, 'nenhum',
-      { id: 'a1', usuarioId: ID, usuarioNome: 'Pessoa Exemplo', nivel: 'completo', alteradoPor: '', alteradoEm: '' }, 'Admin Exemplo');
+      { id: 'a1', usuarioId: ID, usuarioNome: 'Pessoa Exemplo', nivel: 'completo', permissoes: [], alteradoPor: '', alteradoEm: '' }, 'Admin Exemplo');
     expect(atualizados[0].id).toBe('a1');
     expect(atualizados[0].dados.dgt_nivelcolaboradores).toBe('nenhum');
   });

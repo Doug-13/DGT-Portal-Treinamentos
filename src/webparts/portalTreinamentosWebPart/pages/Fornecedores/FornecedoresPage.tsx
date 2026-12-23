@@ -31,7 +31,10 @@ import {
 
 import {
   NivelColaboradores,
-  nivelColaboradoresEfetivo
+  PermissaoFornecedores,
+  nivelColaboradoresEfetivo,
+  podeConsultasManuais,
+  podeGerenciarTipos
 } from '../../services/fornecedores/acessoColaboradores';
 
 import {
@@ -120,10 +123,12 @@ const VisaoGeral: React.FC<{
   itens: IFornecedorComSituacao[];
   semTipos: boolean;
   administra: boolean;
+  // Administrador ou permissão "Gerencia tipos de documento".
+  gerenciaTipos: boolean;
   abrir: (id: string, secao?: Secao) => void;
   irParaTipos: () => void;
   abrirCicloPeriodico: (id: string) => void;
-}> = ({ itens, semTipos, administra, abrir, irParaTipos, abrirCicloPeriodico }) => {
+}> = ({ itens, semTipos, administra, gerenciaTipos, abrir, irParaTipos, abrirCicloPeriodico }) => {
 
   const ativos = itens.filter(i => i.fornecedor.ativo);
   const homologados = ativos.filter(i => i.fornecedor.status === 'Homologado').length;
@@ -146,10 +151,10 @@ const VisaoGeral: React.FC<{
       {semTipos && (
         <Aviso
           tipo="alerta"
-          acao={administra ? <button type="button" style={botao('principal')} onClick={irParaTipos}>Configurar tipos</button> : undefined}
+          acao={gerenciaTipos ? <button type="button" style={botao('principal')} onClick={irParaTipos}>Configurar tipos</button> : undefined}
         >
           Nenhum tipo de documento configurado: as pendências documentais ainda não são calculadas.
-          {!administra && ' Peça ao administrador do módulo para configurar.'}
+          {!gerenciaTipos && ' Peça ao administrador do módulo para configurar.'}
         </Aviso>
       )}
 
@@ -242,19 +247,24 @@ const FornecedoresPage: React.FC<IFornecedoresPageProps> = ({ dataverseService, 
 
   // Acesso aos colaboradores dos terceiros. Enquanto não carrega (ou se
   // a leitura falhar), não mostra nada dos colaboradores.
+  // Permissões extras (tipos de documento, consultas manuais) vêm da
+  // mesma linha; na falha de leitura, nenhuma.
   const [nivelGravado, setNivelGravado] = React.useState<NivelColaboradores | undefined>(undefined);
+  const [permissoes, setPermissoes] = React.useState<PermissaoFornecedores[]>([]);
   const [nivelCarregado, setNivelCarregado] = React.useState(false);
   React.useEffect(() => {
     let ativo = true;
-    if (administra || !servico || !contexto) {
+    if (!servico || !contexto) {
       setNivelCarregado(true);
       return undefined;
     }
-    servico.nivelColaboradoresDoUsuario(contexto.usuarioId)
-      .then(n => { if (ativo) { setNivelGravado(n); setNivelCarregado(true); } })
-      .catch(() => { if (ativo) { setNivelGravado('nenhum'); setNivelCarregado(true); } });
+    servico.acessoDoUsuario(contexto.usuarioId)
+      .then(a => { if (ativo) { setNivelGravado(a ? a.nivel : undefined); setPermissoes(a ? a.permissoes : []); setNivelCarregado(true); } })
+      .catch(() => { if (ativo) { setNivelGravado('nenhum'); setPermissoes([]); setNivelCarregado(true); } });
     return () => { ativo = false; };
-  }, [administra, servico, contexto]);
+  }, [servico, contexto]);
+  const gerenciaTipos = podeGerenciarTipos(administra, permissoes);
+  const consultasManuais = podeConsultasManuais(permissoes);
   const nivelColaboradores: NivelColaboradores = nivelCarregado
     ? nivelColaboradoresEfetivo(administra, nivelGravado)
     : 'nenhum';
@@ -352,7 +362,7 @@ const FornecedoresPage: React.FC<IFornecedoresPageProps> = ({ dataverseService, 
         <div style={{ opacity: carregando ? 0.6 : 1, transition: 'opacity .2s' }}>
 
           {aba === 'visao' && (
-            <VisaoGeral itens={comSituacao} semTipos={dados.tipos.length === 0} administra={administra} abrir={abrirFornecedor} irParaTipos={() => setAba('tipos')}
+            <VisaoGeral itens={comSituacao} semTipos={dados.tipos.length === 0} administra={administra} gerenciaTipos={gerenciaTipos} abrir={abrirFornecedor} irParaTipos={() => setAba('tipos')}
               abrirCicloPeriodico={id => abrirFornecedor(id, 'homologacao', true)} />
           )}
 
@@ -375,6 +385,7 @@ const FornecedoresPage: React.FC<IFornecedoresPageProps> = ({ dataverseService, 
               tiposColaborador={dados.tiposColaborador}
               administra={administra}
               nivelColaboradores={nivelColaboradores}
+              consultasManuais={consultasManuais}
               usuarioNome={usuarioNome}
               secaoInicial={secaoInicial}
               abrirCicloPeriodico={cicloPeriodico}
@@ -423,7 +434,7 @@ const FornecedoresPage: React.FC<IFornecedoresPageProps> = ({ dataverseService, 
               servico={servico}
               tipos={dados.tipos}
               tiposColaborador={dados.tiposColaborador}
-              podeEditar={administra}
+              podeEditar={gerenciaTipos}
               aoAlterar={async aviso => { await carregar(); avisar(aviso); }}
             />
           )}
