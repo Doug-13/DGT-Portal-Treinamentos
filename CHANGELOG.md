@@ -8,6 +8,10 @@ começando por "- Novo:", "- Melhoria:" ou "- Correção:". No próximo
 
 ## [Não publicado]
 
+## [1.4.48] - 2026-12-23
+
+- Corrigido: subprocesso que aguarda os registros agora grava quais já terminaram (o painel mostra "✓ terminado" e o retorno chega ao pai) e mostra o motivo quando o fluxo não consegue seguir para a próxima atividade (ex.: erro no script da etapa seguinte ou falta de permissão), em vez de ficar parado sem aviso.
+
 ## [1.4.47] - 2026-12-23
 
 - Novo: retorno do subprocesso para o pai (ambientes) — em Subprocesso › "Valores que voltam para este registro": quando cada registro criado termina, Situação, Data em que terminou, Código ou qualquer campo dele voltam para a linha de origem da tabela do pai (ex.: Status, Data da implementação, Evidência e Link nas colunas do 5W2H). O pai segue sozinho quando o último filho termina ou é cancelado. No pacote JSON: subprocesso.retornos. Exemplos: Plano de ação (docs/exemplos/pacote-plano-de-acao-nc.json) e NC com plano de ação (docs/exemplos/pacote-nc-com-plano-de-acao.json).

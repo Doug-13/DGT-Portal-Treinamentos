@@ -948,11 +948,20 @@ const AmbientePage: React.FC<IAmbientePageProps> = (props) => {
     setEstadoSub({ erros: [], processando: true });
     try {
       const resultado = await fluxo.conferirSubprocesso(ambiente, registro, contexto, motivo);
-      setEstadoSub({ erros: motivo !== undefined || resultado.ok ? resultado.erros : [], processando: false });
+      // "Aguardando N de M" é o normal enquanto faltam registros; outros
+      // erros (ex.: script da etapa seguinte) aparecem no painel.
+      const erros = motivo !== undefined || resultado.ok
+        ? resultado.erros
+        : resultado.erros.filter(item => !/^Aguardando \d+ de \d+/.test(item));
+      setEstadoSub({ erros, processando: false });
       if (resultado.ok) {
         setSucesso(motivo !== undefined ? 'Fluxo liberado sem esperar os registros.' : 'Todos os registros terminaram: o fluxo seguiu.');
         await carregar();
         await abrirRegistro(registro);
+      } else {
+        // Recarrega para o painel mostrar quais já terminaram.
+        await abrirRegistro(registro);
+        setEstadoSub({ erros, processando: false });
       }
     } catch (falha) {
       setEstadoSub({ erros: [mensagem(falha)], processando: false });

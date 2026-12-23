@@ -766,7 +766,13 @@ export class AmbienteFluxoService {
         return [];
       }
       const resultado = await this.conferirSubprocesso(ambiente, pai, contexto);
-      return resultado.ok ? [`${pai.codigo}: todos os registros terminaram e o fluxo seguiu.`] : [];
+      if (resultado.ok) {
+        return [`${pai.codigo}: todos os registros terminaram e o fluxo seguiu.`];
+      }
+      // "Aguardando N de M" é o caminho normal (ainda faltam filhos).
+      // Outro erro (ex.: script da próxima etapa) precisa aparecer.
+      const erros = resultado.erros.filter(item => !/^Aguardando \d+ de \d+/.test(item));
+      return erros.length > 0 ? [`${pai.codigo} não seguiu no fluxo: ${erros.join(' ')}`] : [];
     } catch (erro) {
       return [`O registro de origem será atualizado quando for aberto (${mensagem(erro)}).`];
     }

@@ -53,3 +53,41 @@ describe('Retorno do subprocesso para o pai', () => {
     expect(aplicarRetornosSubprocesso({ ...config, retornos: [] }, { plano }, [{ filho: filho(1), codigo: 'X', situacao: 'concluido', valores: {} }])).toEqual({});
   });
 });
+
+describe('Retomada do subprocesso: andamento parcial é gravado', () => {
+  it('filho concluído (sem todos) fica marcado no pai e o fluxo não segue', async () => {
+    /* eslint-disable @typescript-eslint/no-var-requires */
+    const { FluxoService } = require('../FluxoService');
+    const definicao = {
+      id: 'f', processoId: 'p', versao: 1, nome: 'NC', status: 'publicado', metadados: [],
+      elementos: [
+        { id: 'inicio', tipo: 'inicio', nome: 'Início' },
+        { id: 'abrir', tipo: 'subprocesso', nome: 'Abrir planos', subprocesso: config },
+        { id: 'fim', tipo: 'fim', nome: 'Fim' }
+      ],
+      transicoes: [{ id: 't1', de: 'inicio', para: 'abrir' }, { id: 't2', de: 'abrir', para: 'fim' }]
+    };
+    const filhoAberto = (n: number): ISubprocessoFilho => ({ ...filho(n), concluido: false, concluidoEm: undefined });
+    let atual: unknown = {
+      revisaoId: 'r', documentoId: 'r', revisao: '', fluxoId: 'f', fluxoVersao: 1, elementoAtualId: 'abrir', status: 'emAndamento',
+      valores: { plano }, percorridos: ['inicio', 'abrir'], transicoesPercorridas: ['t1'], historico: [],
+      subprocessos: [{ id: 's1', elementoId: 'abrir', elementoNome: 'Abrir planos', solicitadoEm: '', status: 'concluido', aguardando: true, filhos: [filhoAberto(1), filhoAberto(2)] }]
+    };
+    const gravados: string[] = [];
+    const servico = new FluxoService(
+      { local: false, obter: async () => atual, salvar: async (i: unknown) => { atual = i; gravados.push(JSON.stringify(i)); return []; }, remover: async () => undefined },
+      { obterVersao: async () => definicao, versaoPublicada: async () => definicao },
+      { listar: async () => [] }
+    );
+    const resultado = await servico.retomarSubprocesso('r', { id: 'u', nome: 'U' }, async (pedido: { filhos: ISubprocessoFilho[] }) => {
+      pedido.filhos[0].concluido = true;
+      return false;
+    });
+    expect(resultado.ok).toBe(false);
+    expect(resultado.erros[0]).toMatch(/Aguardando 1 de 2/);
+    expect(gravados).toHaveLength(1);
+    const salvo = JSON.parse(gravados[0]);
+    expect(salvo.elementoAtualId).toBe('abrir');
+    expect(salvo.subprocessos[0].filhos.map((item: ISubprocessoFilho) => item.concluido)).toEqual([true, false]);
+  });
+});
