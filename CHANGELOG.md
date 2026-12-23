@@ -8,6 +8,10 @@ começando por "- Novo:", "- Melhoria:" ou "- Correção:". No próximo
 
 ## [Não publicado]
 
+## [1.4.50] - 2026-12-23
+
+- Corrigido: registro encerrado passa a mostrar os "Metadados exibidos no fim" da versão publicada do fluxo, mesmo que o registro tenha começado numa versão anterior (antes, campos marcados no Fim depois do início do registro não apareciam e a tela mostrava só "Fluxo encerrado").
+
 ## [1.4.49] - 2026-12-23
 
 - Corrigido: voltou a seta ‹ / › que recolhe o painel esquerdo do registro dos ambientes (Dados do documento, Histórico, Ver fluxo). Recolhido, o painel mostra só os ícones e a tela usa a largura toda; a escolha fica guardada no navegador. A seta tinha sumido numa atualização da tela do registro.

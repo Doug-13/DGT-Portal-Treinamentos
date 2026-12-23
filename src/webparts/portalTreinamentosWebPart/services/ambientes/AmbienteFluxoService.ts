@@ -56,6 +56,10 @@ import {
 } from '../AreaAdminService';
 
 import {
+  camposDoFimPublicado
+} from './camposFimAmbiente';
+
+import {
   IFluxoAtor,
   IFluxoDefinicao,
   IFluxoInstancia,
@@ -473,7 +477,26 @@ export class AmbienteFluxoService {
 
     const definicao = await this.fluxo.definicaoDaInstancia(instancia);
 
-    return definicao ? { instancia, definicao } : undefined;
+    if (!definicao) {
+      return undefined;
+    }
+
+    // Registro encerrado: os "Metadados exibidos no fim" são só consulta,
+    // então valem os da versão publicada (configurados depois que o
+    // registro começou também aparecem). Falha aqui não impede abrir.
+    if (instancia.status === 'concluido') {
+      const processoId = instancia.processoId || definicao.processoId;
+      if (processoId) {
+        try {
+          const publicada = await this.fluxo.definicaoPublicada(processoId);
+          return { instancia, definicao: camposDoFimPublicado(definicao, publicada) };
+        } catch (erro) {
+          console.warn('Campos do fim da versão publicada não lidos:', erro);
+        }
+      }
+    }
+
+    return { instancia, definicao };
   }
 
   // ----------------------------------------------------------
