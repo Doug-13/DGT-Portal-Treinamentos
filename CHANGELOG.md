@@ -8,6 +8,10 @@ começando por "- Novo:", "- Melhoria:" ou "- Correção:". No próximo
 
 ## [Não publicado]
 
+## [1.4.52] - 2026-12-28
+
+- Corrigido: revisão vigente passa a ser imutável. Depois de publicada, o portal não muda mais o status (não volta para Elaboração/Aprovação nem é cancelada) nem o número dela; ao tentar, aparece a mensagem "A revisão Rev.XX já está vigente... crie uma nova revisão". As ações do fluxo (status da etapa, evento de revisão, remover arquivo, publicar) só agem na revisão do próprio fluxo. Na exclusão de documento, a revisão que foi vigente fica inativa mas mantém o status.
+
 ## [1.4.51] - 2026-12-23
 
 - Melhoria: ao abrir uma atividade anterior do registro (barra de etapas) e no quadro do Fim, os metadados aparecem como na tela de preenchimento — rótulo em cima, valor numa caixa de campo, a largura configurada no metadado (linha inteira, metade, 1/3...), títulos de seção e regras de exibição —, só que somente leitura. Tabelas aparecem como tabela travada.

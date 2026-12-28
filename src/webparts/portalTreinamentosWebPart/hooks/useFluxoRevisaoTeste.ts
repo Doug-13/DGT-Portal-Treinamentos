@@ -150,6 +150,12 @@ import {
 //   Local     → modo de teste: navegador + usuários simulados.
 // ============================================================
 
+
+// Mesmo registro de revisão (ignora chaves e maiúsculas do GUID).
+const mesmaRevisao = (a: string | undefined, b: string | undefined): boolean =>
+  !!a && !!b &&
+  a.replace(/[{}]/g, '').trim().toLowerCase() === b.replace(/[{}]/g, '').trim().toLowerCase();
+
 export interface IAtorSimulado {
   chave: string;
   rotulo: string;
@@ -699,6 +705,23 @@ export const useFluxoRevisaoTeste = (
       ? undefined
       : async (acoes: AcaoSistemaFluxo[], novaInstancia: IFluxoInstancia): Promise<void> => {
 
+        // Renumerar, remover arquivo, publicar: sempre na revisão DESTE
+        // fluxo, e nunca numa revisão que já esteja vigente (a vigente é
+        // imutável — ver utils/revisaoVigenteImutavel.ts).
+        const mexeNaRevisao =
+          acoes.some(acao =>
+            acao === 'novaRevisao' || acao === 'novaSubRevisao' || acao === 'proximaRevisao' ||
+            acao === 'removerArquivoRevisao' || acao === 'publicarComRetreinamento' || acao === 'publicarSemRetreinamento');
+
+        if (mexeNaRevisao) {
+          if (!mesmaRevisao(novaInstancia.revisaoId, revisaoEmAndamento.id)) {
+            throw new Error(
+              `este fluxo é da revisão ${novaInstancia.revisao || ''}, mas a revisão em andamento do documento é ${revisaoEmAndamento.revisao}. Recarregue a página.`
+            );
+          }
+          await dataverseService.garantirRevisaoNaoVigente(revisaoEmAndamento.id);
+        }
+
         // 1) Evento de revisão: grava o rótulo que o motor calculou
         //    (00 → 00A, 00B → 00) ANTES de publicar, para a revisão já
         //    ser publicada com o número certo.
@@ -891,6 +914,12 @@ export const useFluxoRevisaoTeste = (
   ): Promise<void> => {
 
     if (local || !dataverseService || !revisaoEmAndamento || instanciaAtual.status === 'concluido') {
+      return;
+    }
+
+    // Só a revisão DESTE fluxo. Fluxo de outra revisão (ex.: o da
+    // vigente, aberto para consulta) nunca muda o status de ninguém.
+    if (!mesmaRevisao(instanciaAtual.revisaoId, revisaoEmAndamento.id)) {
       return;
     }
 
