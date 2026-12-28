@@ -8,6 +8,11 @@ import {
   IResultadoAvaliacao
 } from '../models/Avaliacao';
 
+import {
+  alteraColunaImutavel,
+  motivoBloqueioRevisaoVigente
+} from '../utils/revisaoVigenteImutavel';
+
 // ============================================================
 // TIPOS DATAVERSE
 // ============================================================
@@ -1876,6 +1881,10 @@ export class DataverseService {
     etag?: string
   ): Promise<string> {
 
+    if (logicalName === 'dgt_documentorevisao' && alteraColunaImutavel(dados)) {
+      await this.garantirRevisaoNaoVigente(id);
+    }
+
     const entitySet =
       await this.getEntitySetName(logicalName);
 
@@ -1973,6 +1982,31 @@ export class DataverseService {
   // WORKFLOW DE REVISAO DOCUMENTAL
   // ==========================================================
 
+  // Revisão vigente é imutável (status e número): lê o estado atual no
+  // Dataverse e recusa a gravação com mensagem clara. Ver
+  // utils/revisaoVigenteImutavel.ts.
+  public async garantirRevisaoNaoVigente(
+    documentoRevisaoId: string,
+    statusNovo?: string
+  ): Promise<void> {
+    if (!documentoRevisaoId) {
+      return;
+    }
+    const lido =
+      await this.obterRegistro('dgt_documentorevisao', documentoRevisaoId, ['dgt_status', 'dgt_revisao']);
+    if (!lido) {
+      return;
+    }
+    const registro = lido.registro as Record<string, unknown>;
+    const status =
+      String(registro['dgt_status@OData.Community.Display.V1.FormattedValue'] || '');
+    const motivo =
+      motivoBloqueioRevisaoVigente(status, String(registro.dgt_revisao || ''), statusNovo);
+    if (motivo) {
+      throw new Error(motivo);
+    }
+  }
+
   public async alterarStatusDocumentoRevisao(
     documentoRevisaoId:
       string,
@@ -2008,6 +2042,8 @@ export class DataverseService {
 
     // dgt_status é um Picklist: o Dataverse espera o valor numérico
     // da opção, não o rótulo em texto (ex.: "Aprovação").
+    await this.garantirRevisaoNaoVigente(documentoRevisaoId, status.trim());
+
     const statusValor =
       await this.getChoiceOptionValue(
         'dgt_documentorevisao',
@@ -3513,6 +3549,10 @@ export class DataverseService {
       throw new Error(
         'Revisão documental não informada.'
       );
+    }
+
+    if (alteraColunaImutavel(dados)) {
+      await this.garantirRevisaoNaoVigente(documentoRevisaoId);
     }
 
     const entitySet =

@@ -7,7 +7,8 @@ import {
 
 import {
   gravarValorArquivo,
-  lerValorArquivo
+  lerValorArquivo,
+  nomeArquivoLivre
 } from '../../services/fluxo/valorArquivo';
 
 // ============================================================
@@ -29,6 +30,11 @@ export interface ICampoArquivoFluxoProps {
     servico: AnexosAmbienteService;
     pasta: string;
   };
+  // Dentro de uma tabela: visual menor e, se já houver um anexo com o
+  // mesmo nome, numera ("print (2).png") em vez de recusar o envio.
+  compacto?: boolean;
+  // Avisa quando o envio começa (true) e termina (false).
+  onEnviando?: (enviando: boolean) => void;
 }
 
 const LIMITE_MB = 250;
@@ -51,14 +57,22 @@ const CampoArquivoFluxo: React.FC<ICampoArquivoFluxoProps> = (props) => {
       return;
     }
     setEnviando(`Enviando ${arquivo.name}...`);
+    if (props.onEnviando) {
+      props.onEnviando(true);
+    }
     try {
       // Mesmo nome do arquivo atual do campo: substitui (o SharePoint
       // guarda a versão anterior). Nome diferente: não sobrescreve
       // outro anexo do registro.
       // O SharePoint recebe o nome sem caracteres proibidos.
-      const nomeNoSharePoint = segmentoSeguro(arquivo.name) || 'arquivo';
+      let nomeNoSharePoint = segmentoSeguro(arquivo.name) || 'arquivo';
       const substituir = !!atual && atual.nome.toLowerCase() === nomeNoSharePoint.toLowerCase();
-      await props.destino.servico.enviar(props.destino.pasta, arquivo, substituir);
+      if (props.compacto && !substituir) {
+        const existentes = await props.destino.servico.listar(props.destino.pasta);
+        nomeNoSharePoint = nomeArquivoLivre(nomeNoSharePoint, existentes.map(item => item.nome));
+      }
+      const envio = nomeNoSharePoint === arquivo.name ? arquivo : new File([arquivo], nomeNoSharePoint, { type: arquivo.type });
+      await props.destino.servico.enviar(props.destino.pasta, envio, substituir);
       const enviados = await props.destino.servico.listar(props.destino.pasta);
       const enviado =
         enviados.find(item => item.nome.toLowerCase() === nomeNoSharePoint.toLowerCase());
@@ -70,6 +84,9 @@ const CampoArquivoFluxo: React.FC<ICampoArquivoFluxoProps> = (props) => {
       setErro(falha instanceof Error ? falha.message : String(falha));
     } finally {
       setEnviando('');
+      if (props.onEnviando) {
+        props.onEnviando(false);
+      }
       if (entrada.current) {
         entrada.current.value = '';
       }
@@ -79,7 +96,7 @@ const CampoArquivoFluxo: React.FC<ICampoArquivoFluxoProps> = (props) => {
   const podeEnviar = !!props.destino && !props.desabilitado && !enviando;
 
   const botao: React.CSSProperties = {
-    padding: '7px 12px',
+    padding: props.compacto ? '4px 8px' : '7px 12px',
     border: '1px solid #202A44',
     borderRadius: '8px',
     background: '#FFFFFF',
@@ -97,11 +114,11 @@ const CampoArquivoFluxo: React.FC<ICampoArquivoFluxoProps> = (props) => {
           alignItems: 'center',
           gap: '10px',
           flexWrap: 'wrap',
-          padding: '8px 10px',
+          padding: props.compacto ? '4px 6px' : '8px 10px',
           border: '1px dashed #94A3B8',
           borderRadius: '8px',
           background: '#FFFFFF',
-          minHeight: '40px'
+          minHeight: props.compacto ? '34px' : '40px'
         }}
       >
         {atual ? (

@@ -90,10 +90,10 @@
   usa o módulo Az.Accounts (Connect-AzAccount) para obter um.
 
 .EXAMPLE
-  .\criar-tabelas-orcamento.ps1 -UrlAmbiente https://suaorg.crm2.dynamics.com -Solucao DGTPortalConhecimentoTreinamentos
+  .\criar-tabelas-orcamento.ps1 -UrlAmbiente https://suaorg.crm2.dynamics.com -Solucao DGTPortaldeConhecimentoeTreinamentos
 
 .EXAMPLE
-  .\criar-tabelas-orcamento.ps1 -UrlAmbiente https://suaorg.crm2.dynamics.com -Solucao DGTPortalConhecimentoTreinamentos -PapelGestores "DGT Treinamentos - Gestores" -PapelAdministradores "DGT Treinamentos - Administradores"
+  .\criar-tabelas-orcamento.ps1 -UrlAmbiente https://suaorg.crm2.dynamics.com -Solucao DGTPortaldeConhecimentoeTreinamentos -PapelGestores "DGT Treinamentos - Gestores" -PapelAdministradores "DGT Treinamentos - Administradores"
 #>
 
 param(

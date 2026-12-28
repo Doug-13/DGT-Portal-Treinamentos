@@ -55,12 +55,15 @@ namespace DGT.Treinamentos.Plugins
         {
             erro = string.Empty;
             var baseLimpa = (baseUrl ?? string.Empty).Trim().TrimEnd('/');
-            var parte = (caminho ?? string.Empty).Trim().Trim('/');
+            var informado = (caminho ?? string.Empty).Trim();
+            var parte = informado.Trim('/');
             if (parte.Length == 0)
             {
                 return baseLimpa;
             }
-            if (!CaminhoValido.IsMatch(parte) || parte.Contains("..") || parte.Contains("//"))
+            // "//host/x" (endereço de outro servidor) é recusado antes de
+            // tirar as barras das pontas.
+            if (!CaminhoValido.IsMatch(parte) || parte.Contains("..") || informado.Contains("//"))
             {
                 erro = "Caminho inválido: use só letras, números e / - _ . ~ (sem ?, # ou ..).";
                 return string.Empty;

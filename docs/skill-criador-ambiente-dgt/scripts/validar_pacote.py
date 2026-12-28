@@ -36,7 +36,7 @@ TIPOS_CAMPO = {"texto", "textoLongo", "numero", "data", "simNao", "lista", "usua
 TIPOS_SEM_VALOR = {"titulo"}
 TIPOS_CONDICAO = {"simNao", "lista", "texto", "numero", "data", "avaliacao"}
 TIPOS_COLUNA = {"texto", "textoLongo", "numero", "data", "simNao", "lista", "usuario",
-                "documento", "documentos", "area", "calculado"}
+                "documento", "documentos", "area", "arquivo", "calculado"}
 OPERACOES = {"-", "+", "*", "/"}
 # Metadados com "herdadoDoPai": preenchidos pelo subprocesso que cria o registro.
 HERDADOS = set()

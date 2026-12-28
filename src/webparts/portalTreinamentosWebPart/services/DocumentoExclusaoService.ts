@@ -4,6 +4,10 @@ import {
 } from '../models/Documento';
 
 import {
+  ehStatusVigente
+} from '../utils/revisaoVigenteImutavel';
+
+import {
   DataverseService
 } from './DataverseService';
 
@@ -255,10 +259,14 @@ export class DocumentoExclusaoService {
       }
     }
 
-    // 2) Revisões: "Cancelada" (se a opção existir) e inativas.
+    // 2) Revisões: "Cancelada" (se a opção existir) e inativas. Uma
+    //    revisão que chegou a ser vigente mantém o status (é imutável e
+    //    é a evidência do que valeu); só fica inativa.
     for (const revisao of revisoes) {
       try {
-        await this.dataverse.alterarStatusDocumentoRevisao(revisao.id, STATUS_REVISAO_CANCELADA);
+        if (!ehStatusVigente(revisao.status)) {
+          await this.dataverse.alterarStatusDocumentoRevisao(revisao.id, STATUS_REVISAO_CANCELADA);
+        }
       } catch (error) {
         console.error(error);
         avisos.push(

@@ -13,6 +13,7 @@
       dgt_ativo, dgt_liberadoparatodos, dgt_perfispadrao,
       dgt_prefixocodigo, dgt_rotuloregistro, dgt_layoutjson,
       dgt_permiteanexos, dgt_bibliotecaanexos, dgt_mostrarsequencia,
+      dgt_sequencialano, dgt_ultimosequencial, dgt_bloqueiosequencial,
       dgt_Processo (Pesquisa -> dgt_processo)
 
     Tabela dgt_ambienteregistro (Registro de Ambiente / Registros de Ambiente)
@@ -41,7 +42,7 @@
   usa o módulo Az.Accounts (Connect-AzAccount) para obter um.
 
 .EXAMPLE
-  .\criar-tabelas-ambientes.ps1 -UrlAmbiente https://suaorg.crm2.dynamics.com -Solucao DGTPortalConhecimentoTreinamentos
+  .\criar-tabelas-ambientes.ps1 -UrlAmbiente https://suaorg.crm2.dynamics.com -Solucao DGTPortaldeConhecimentoeTreinamentos
 #>
 
 param(
@@ -373,6 +374,12 @@ New-SimNao 'dgt_ambiente' 'dgt_PermiteAnexos'  'Permite anexos nos registros'
 New-Texto      'dgt_ambiente' 'dgt_BibliotecaAnexos' 'Biblioteca dos anexos' 400
 # Tela do registro: sequência de atividades no topo (vazio = mostra)
 New-SimNao 'dgt_ambiente' 'dgt_MostrarSequencia' 'Mostrar sequência de atividades' $true
+# Código dos registros no servidor (GerarCodigoRegistroAmbientePlugin):
+# contador por ambiente e por ano; a gravação do bloqueio trava a linha
+# do ambiente para duas criações simultâneas não repetirem o código.
+New-Inteiro 'dgt_ambiente' 'dgt_SequencialAno'     'Ano do contador de códigos'
+New-Inteiro 'dgt_ambiente' 'dgt_UltimoSequencial'  'Último sequencial do código'
+New-Texto   'dgt_ambiente' 'dgt_BloqueioSequencial' 'Bloqueio do contador (uso interno)' 40
 
 # ------------------------------------------------------------
 # 3) Colunas de dgt_ambienteregistro

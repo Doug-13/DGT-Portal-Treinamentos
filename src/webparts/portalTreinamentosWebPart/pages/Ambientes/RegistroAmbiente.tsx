@@ -49,6 +49,12 @@ import PainelAssinatura, {
   IPainelAssinaturaProps
 } from '../../components/fluxo/PainelAssinatura';
 
+import TabelaCampoFluxo from '../../components/fluxo/TabelaCampoFluxo';
+
+import {
+  lerValorArquivo
+} from '../../services/fluxo/valorArquivo';
+
 import AnexosRegistro from './AnexosRegistro';
 import PainelCatalogo from './catalogo/PainelCatalogo';
 
@@ -428,6 +434,38 @@ const RegistroAmbiente: React.FC<IRegistroAmbienteProps> = (props) => {
     return passo ? { nome: passo.executadoPorNome, data: passo.data } : undefined;
   };
 
+  // Valor de um campo só para consulta (etapa selecionada e registro
+  // concluído): tabela aparece inteira, com os arquivos das linhas em
+  // forma de link; arquivo e endereço também viram link.
+  const valorConsulta = (campo: IFluxoElemento['campos'][number]): React.ReactNode => {
+    const valor = (instancia && instancia.valores[campo.chave]) || '';
+    if (campo.tipo === 'tabela') {
+      return (
+        <TabelaCampoFluxo
+          id={`consulta-${campo.chave}`}
+          rotulo={campo.rotulo}
+          colunas={campo.colunas || []}
+          modoColunas={campo.modoColunas}
+          valor={valor}
+          somenteLeitura={true}
+        />
+      );
+    }
+    const estiloLink: React.CSSProperties = { color: '#0874CE', fontWeight: 600 };
+    const arquivo = campo.tipo === 'arquivo' ? lerValorArquivo(valor) : undefined;
+    if (arquivo && arquivo.url) {
+      return <a href={arquivo.url} target="_blank" rel="noopener noreferrer" style={estiloLink}>📄 {arquivo.nome}</a>;
+    }
+    const texto = formatarValorCampo(campo.tipo, valor) || '—';
+    return /^https?:\/\//i.test(texto.trim())
+      ? <a href={texto.trim()} target="_blank" rel="noopener noreferrer" style={estiloLink}>Abrir link ↗</a>
+      : texto;
+  };
+
+  // Tabela ocupa a linha inteira da grade.
+  const larguraConsulta = (campo: IFluxoElemento['campos'][number]): string | undefined =>
+    campo.tipo === 'tabela' ? '1 / -1' : undefined;
+
   const camposDaEtapa = (elemento: IFluxoElemento): React.ReactNode => {
     const campos = elemento.campos || [];
     if (campos.length === 0) {
@@ -435,20 +473,12 @@ const RegistroAmbiente: React.FC<IRegistroAmbienteProps> = (props) => {
     }
     return (
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(240px, 1fr))', gap: '10px' }}>
-        {campos.map(campo => {
-          const texto = formatarValorCampo(campo.tipo, (instancia && instancia.valores[campo.chave]) || '') || '—';
-          const ehLink = /^https?:\/\//i.test(texto.trim());
-          return (
-            <div key={campo.chave} style={{ padding: '8px 10px', background: '#F7F9FB', border: `1px solid ${COR.borda}`, borderRadius: '8px', minWidth: 0 }}>
-              <div style={{ ...rotuloInfo, lineHeight: '15px' }}>{campo.rotulo}</div>
-              <div style={{ ...valorInfo, marginTop: '4px', overflowWrap: 'anywhere' }}>
-                {ehLink
-                  ? <a href={texto.trim()} target="_blank" rel="noopener noreferrer" style={{ color: '#0874CE', fontWeight: 600 }}>Abrir link ↗</a>
-                  : texto}
-              </div>
-            </div>
-          );
-        })}
+        {campos.map(campo => (
+          <div key={campo.chave} style={{ gridColumn: larguraConsulta(campo), padding: '8px 10px', background: '#F7F9FB', border: `1px solid ${COR.borda}`, borderRadius: '8px', minWidth: 0 }}>
+            <div style={{ ...rotuloInfo, lineHeight: '15px' }}>{campo.rotulo}</div>
+            <div style={{ ...valorInfo, marginTop: '4px', overflowWrap: 'anywhere' }}>{valorConsulta(campo)}</div>
+          </div>
+        ))}
       </div>
     );
   };
@@ -504,9 +534,9 @@ const RegistroAmbiente: React.FC<IRegistroAmbienteProps> = (props) => {
       <div style={{ ...rotuloInfo, marginBottom: '8px' }}>Dados do registro (somente consulta)</div>
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(220px, 1fr))', gap: '12px' }}>
         {camposFim.map(campo => (
-          <div key={campo.chave} style={{ padding: '8px 10px', background: '#F7F9FB', border: `1px solid ${COR.borda}`, borderRadius: '8px' }}>
+          <div key={campo.chave} style={{ gridColumn: larguraConsulta(campo), minWidth: 0, padding: '8px 10px', background: '#F7F9FB', border: `1px solid ${COR.borda}`, borderRadius: '8px' }}>
             <div style={rotuloInfo}>{campo.rotulo}</div>
-            <div style={{ ...valorInfo, marginTop: '3px' }}>{formatarValorCampo(campo.tipo, instancia.valores[campo.chave] || '') || '—'}</div>
+            <div style={{ ...valorInfo, marginTop: '3px' }}>{valorConsulta(campo)}</div>
           </div>
         ))}
       </div>

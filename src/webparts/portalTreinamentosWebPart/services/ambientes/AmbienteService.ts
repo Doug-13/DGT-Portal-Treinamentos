@@ -1022,10 +1022,21 @@ export class AmbienteService {
 
     const id = await this.dataverse.criarRegistro(TABELAS_AMBIENTE.registro, corpo);
 
+    // Com o plugin GerarCodigoRegistroAmbientePlugin registrado, o código
+    // definitivo é dado pelo servidor (sem repetição): lê o que ficou
+    // gravado. Sem o plugin, continua o calculado acima.
+    let codigoFinal = codigo;
+    try {
+      const lido = await this.dataverse.obterRegistro(TABELAS_AMBIENTE.registro, id, [REGISTRO.codigo]);
+      codigoFinal = (lido && texto(lido.registro, REGISTRO.codigo)) || codigo;
+    } catch (erro) {
+      console.warn('Código do registro não relido:', erro);
+    }
+
     return {
       id: guid(id),
       ambienteId: ambiente.id,
-      codigo,
+      codigo: codigoFinal,
       titulo,
       descricao: (dados.descricao || '').trim(),
       areaId: guid(dados.areaId),

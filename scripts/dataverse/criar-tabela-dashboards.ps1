@@ -29,7 +29,7 @@
   usa o módulo Az.Accounts (Connect-AzAccount) para obter um.
 
 .EXAMPLE
-  .\criar-tabela-dashboards.ps1 -UrlAmbiente https://suaorg.crm2.dynamics.com -Solucao DGTPortalConhecimentoTreinamentos
+  .\criar-tabela-dashboards.ps1 -UrlAmbiente https://suaorg.crm2.dynamics.com -Solucao DGTPortaldeConhecimentoeTreinamentos
 #>
 
 param(
