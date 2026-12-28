@@ -357,6 +357,7 @@ const PainelFluxoOrcamento: React.FC<IPainelFluxoOrcamentoProps> = (props) => {
           desabilitado={props.processando}
           usuarios={usuariosBusca}
           dataverseService={props.dataverseService}
+          destinoArquivos={props.destinoArquivos}
           onAlterar={alterar}
         />
       );

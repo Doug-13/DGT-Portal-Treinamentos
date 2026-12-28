@@ -26,9 +26,16 @@ import {
   IValorUsuario
 } from '../../services/fluxo/valorUsuario';
 
+import {
+  lerValorArquivo
+} from '../../services/fluxo/valorArquivo';
+
 import CampoUsuarioFluxo from './CampoUsuarioFluxo';
 import CampoDocumentoFluxo from './CampoDocumentoFluxo';
 import CampoAreaFluxo from './CampoAreaFluxo';
+import CampoArquivoFluxo, {
+  ICampoArquivoFluxoProps
+} from './CampoArquivoFluxo';
 
 // ============================================================
 // CAMPO DO TIPO TABELA (preenchimento e leitura)
@@ -61,6 +68,10 @@ export interface ITabelaCampoFluxoProps {
   // 'oculta' não aparece; 'leitura' aparece sem poder ser alterada.
   // Valores de colunas ocultas são mantidos ao editar as linhas.
   modoColunas?: Record<string, ModoColunaEtapa>;
+
+  // Colunas do tipo Arquivo: onde salvar no SharePoint. Sem ele, a
+  // coluna só mostra o arquivo já enviado.
+  destinoArquivos?: ICampoArquivoFluxoProps['destino'];
 }
 
 const COR_AZUL = '#202A44';
@@ -139,6 +150,27 @@ export const linhasColadas = (
   return erros.length > 0 ? { linhas: [], erro: erros.slice(0, 5).join(' ') } : { linhas };
 };
 
+// Valor de uma célula para leitura: arquivo vira link, o resto é texto.
+const valorLeitura = (
+  coluna: IColunaTabela,
+  valor: string
+): React.ReactNode => {
+  const arquivo = coluna.tipo === 'arquivo' ? lerValorArquivo(valor) : undefined;
+  return arquivo && arquivo.url
+    ? (
+      <a
+        href={arquivo.url}
+        target="_blank"
+        rel="noopener noreferrer"
+        title="Abrir no SharePoint"
+        style={{ color: '#0B5CAB', fontWeight: 600, overflowWrap: 'anywhere' }}
+      >
+        📄 {arquivo.nome}
+      </a>
+    )
+    : (formatarCelula(coluna, valor) || '—');
+};
+
 // Linha "Total" no fim da tabela (colunas com total marcado).
 const LinhaTotal: React.FC<{
   colunas: IColunaTabela[];
@@ -177,7 +209,8 @@ const TabelaCampoFluxo: React.FC<ITabelaCampoFluxoProps> = ({
   usuarios,
   documentoAtualId,
   onAbrirDocumento,
-  modoColunas
+  modoColunas,
+  destinoArquivos
 }) => {
 
   // Colunas que esta etapa mostra (as ocultas não entram em lugar
@@ -202,6 +235,36 @@ const TabelaCampoFluxo: React.FC<ITabelaCampoFluxoProps> = ({
       onAlterar(gravarLinhasTabela(aplicarCalculos(novas, todasColunas)));
     }
   };
+
+  // O envio de um arquivo demora: quando termina, a linha é gravada
+  // sobre o valor ATUAL da tabela (e não sobre o de quando o envio
+  // começou), para não desfazer o que foi digitado nesse meio-tempo.
+  const valorAtual = React.useRef(valor);
+  valorAtual.current = valor;
+  const alterarAtual = React.useRef(onAlterar);
+  alterarAtual.current = onAlterar;
+
+  const gravarArquivoNaLinha = (
+    indice: number,
+    chave: string,
+    novo: string
+  ): void => {
+    const atuais = lerLinhasTabela(valorAtual.current);
+    if (!alterarAtual.current || indice >= atuais.length) {
+      return;
+    }
+    const gravado =
+      gravarLinhasTabela(aplicarCalculos(
+        atuais.map((item, posicao) => posicao === indice ? { ...item, [chave]: novo } : item),
+        todasColunas
+      ));
+    valorAtual.current = gravado;
+    alterarAtual.current(gravado);
+  };
+
+  // Envios em andamento: enquanto houver, as linhas não podem ser
+  // removidas (o arquivo cairia na linha errada).
+  const [envios, setEnvios] = React.useState(0);
 
   // Colar do Excel: linhas copiadas de uma planilha (colunas separadas
   // por tabulação; também aceita ";"), na ordem das colunas simples.
@@ -259,7 +322,7 @@ const TabelaCampoFluxo: React.FC<ITabelaCampoFluxoProps> = ({
                       colunas.map(
                         coluna => (
                           <td key={coluna.chave} style={{ padding: '6px 8px', borderBottom: `1px solid ${COR_BORDA}` }}>
-                            {formatarCelula(coluna, linha[coluna.chave] || '') || '—'}
+                            {valorLeitura(coluna, linha[coluna.chave] || '')}
                           </td>
                         )
                       )
@@ -308,7 +371,7 @@ const TabelaCampoFluxo: React.FC<ITabelaCampoFluxoProps> = ({
           aria-label={rotuloCelula}
           style={{ padding: '6px 4px', fontSize: '13px', color: COR_AZUL, whiteSpace: 'pre-wrap', wordBreak: 'break-word' }}
         >
-          {formatarCelula(coluna, atual) || '—'}
+          {valorLeitura(coluna, atual)}
         </div>
       );
     }
@@ -343,6 +406,21 @@ const TabelaCampoFluxo: React.FC<ITabelaCampoFluxoProps> = ({
           tiposPermitidos={coluna.opcoes}
           onAbrirDocumento={onAbrirDocumento}
           onAlterar={alterar}
+        />
+      );
+    }
+
+    if (coluna.tipo === 'arquivo') {
+      return (
+        <CampoArquivoFluxo
+          id={idCelula}
+          rotulo={rotuloCelula}
+          valor={atual}
+          desabilitado={desabilitado}
+          destino={destinoArquivos}
+          compacto={true}
+          onEnviando={enviando => setEnvios(quantidade => Math.max(0, quantidade + (enviando ? 1 : -1)))}
+          onAlterar={novo => gravarArquivoNaLinha(indice, coluna.chave, novo)}
         />
       );
     }
@@ -422,7 +500,7 @@ const TabelaCampoFluxo: React.FC<ITabelaCampoFluxoProps> = ({
               320,
               colunas.reduce(
                 (soma, coluna) =>
-                  soma + (coluna.tipo === 'documento' || coluna.tipo === 'documentos' || coluna.tipo === 'usuario' ? 280 : coluna.tipo === 'textoLongo' ? 220 : 140),
+                  soma + (coluna.tipo === 'documento' || coluna.tipo === 'documentos' || coluna.tipo === 'usuario' || coluna.tipo === 'arquivo' ? 280 : coluna.tipo === 'textoLongo' ? 220 : 140),
                 80
               )
             )}px`,
@@ -472,7 +550,8 @@ const TabelaCampoFluxo: React.FC<ITabelaCampoFluxoProps> = ({
                       <button
                         type="button"
                         aria-label={`Remover a linha ${indice + 1}`}
-                        disabled={desabilitado}
+                        disabled={desabilitado || envios > 0}
+                        title={envios > 0 ? 'Aguarde o envio do arquivo terminar' : undefined}
                         onClick={() => alterarLinhas(linhas.filter((_item, posicao) => posicao !== indice))}
                         style={{
                           minWidth: '30px',
@@ -481,7 +560,7 @@ const TabelaCampoFluxo: React.FC<ITabelaCampoFluxoProps> = ({
                           borderRadius: '4px',
                           background: '#FFFFFF',
                           color: COR_AZUL,
-                          cursor: desabilitado ? 'not-allowed' : 'pointer'
+                          cursor: desabilitado || envios > 0 ? 'not-allowed' : 'pointer'
                         }}
                       >
                         ×

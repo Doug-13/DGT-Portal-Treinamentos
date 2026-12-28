@@ -189,6 +189,7 @@ const TIPOS_COLUNA: Array<{ valor: TipoColunaTabela; rotulo: string }> = [
   { valor: 'documento', rotulo: 'Documento referenciado' },
   { valor: 'documentos', rotulo: 'Documentos referenciados (vários)' },
   { valor: 'area', rotulo: 'Área (cadastradas no portal)' },
+  { valor: 'arquivo', rotulo: 'Arquivo (enviado na linha, salvo no SharePoint)' },
   { valor: 'calculado', rotulo: 'Calculado (coluna A − coluna B)' }
 ];
 

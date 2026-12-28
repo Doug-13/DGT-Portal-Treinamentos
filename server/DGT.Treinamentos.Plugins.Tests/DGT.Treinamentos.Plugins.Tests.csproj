@@ -31,6 +31,8 @@
     <Compile Include="..\DGT.Treinamentos.Plugins\IntegracaoConector.cs" Link="Regras\IntegracaoConector.cs" />
     <Compile Include="..\DGT.Treinamentos.Plugins\OportunidadeCigam.cs" Link="Regras\OportunidadeCigam.cs" />
     <Compile Include="..\DGT.Treinamentos.Plugins\ChamarIntegracao.cs" Link="Regras\ChamarIntegracao.cs" />
+    <Compile Include="..\DGT.Treinamentos.Plugins\ValoresAmbiente.cs" Link="Regras\ValoresAmbiente.cs" />
+    <Compile Include="..\DGT.Treinamentos.Plugins\CodigoRegistroAmbiente.cs" Link="Regras\CodigoRegistroAmbiente.cs" />
   </ItemGroup>
 
   <ItemGroup>

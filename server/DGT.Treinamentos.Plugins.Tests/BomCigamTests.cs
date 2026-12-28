@@ -68,8 +68,13 @@ namespace DGT.Treinamentos.Plugins.Tests
             p.ClienteCigam = "";
             p.Representante = "";
             p.PrevisaoVenda = "2026-01-01";
-            var r = BomCigam.MontarCorpo(Selecao("[]", "{}"), p, Hoje);
+            // Lista válida: só os 3 parâmetros inválidos contam (lista vazia
+            // é outro erro, testado à parte).
+            var r = BomCigam.MontarCorpo(
+                Selecao("[{\"codigo\":\"4400000002\",\"descricao\":\"B\",\"quantidade\":1,\"pendente\":false}]", "{\"4400000002\":10}"),
+                p, Hoje);
             Assert.Equal(3, r.Erros.Count);
+            Assert.DoesNotContain(r.Erros, e => e.Contains("não tem itens"));
         }
 
         [Fact]

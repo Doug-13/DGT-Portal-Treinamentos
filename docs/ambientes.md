@@ -321,9 +321,30 @@ ficam só com o nome no texto. Se a gravação falhar, o fluxo não trava.
 Permissões: `dgt_ambientevalor` com Criar, Ler, Gravar, **Excluir**, Acrescentar e Acrescentar a
 para quem usa os ambientes (é a cópia para consulta; o registro continua sem Excluir).
 
-Próximos passos (plano em `claude/plano-criador-de-ambiente.md` no projeto): um plugin no
-servidor passa a manter a tabela a cada gravação, venha de onde vier; depois disso, o portal
-pode passar a ler da tabela e o JSON deixa de ser a fonte.
+### Motor no servidor (Fase 3) — valores e código
+
+Dois plugins passam a fazer no servidor o que dependia do navegador:
+
+| Plugin | O que faz | Registro (Plugin Registration Tool) |
+|---|---|---|
+| `IndexarValoresAmbientePlugin` | Recria a cópia em `dgt_ambientevalor` **a cada gravação de `dgt_valoresjson`**, venha do portal, de integração, do Power Automate ou de edição direta. Mesma regra do portal (`ValoresAmbiente.cs` ↔ `valoresIndexados.ts`). Roda na mesma transação da gravação e com o serviço do sistema. | **Create** e **Update** · `dgt_ambienteregistro` · **PostOperation (40)**, síncrono · no Update, atributo de filtragem `dgt_valoresjson` |
+| `GerarCodigoRegistroAmbientePlugin` | Define o código `<PREFIXO>-<ANO>-<0001>` no servidor, com contador no ambiente (`dgt_sequencialano`, `dgt_ultimosequencial`). Trava a linha do ambiente (`dgt_bloqueiosequencial`) durante a criação: duas pessoas criando ao mesmo tempo nunca recebem o mesmo código. Na primeira vez do ano parte do maior código já usado. Código fora do padrão (ex.: vindo de integração) é mantido. | **Create** · `dgt_ambienteregistro` · **PreOperation (20)**, síncrono |
+
+Passos:
+
+1. Rode de novo `criar-tabelas-ambientes.ps1` (cria `dgt_ambientevalor`, se faltar, e as três
+   colunas do contador em `dgt_ambiente`).
+2. Compile (`dotnet build -c Release` em `server/DGT.Treinamentos.Plugins`), atualize o assembly
+   no Plugin Registration Tool e registre os três passos acima.
+3. No portal, **Configuração do ambiente → Valores dos campos → Reindexar registros** uma vez em
+   cada ambiente (registros antigos). Depois disso a tabela se mantém sozinha.
+
+O portal continua sincronizando depois de cada ação, mas encontra tudo igual e não grava nada; e,
+ao criar um registro, lê o código definido pelo servidor. Sem os plugins, tudo funciona como antes.
+
+Próximos passos (plano em `claude/plano-criador-de-ambiente.md` no projeto): validar no servidor
+quem pode agir e os campos obrigatórios; depois, o portal passa a ler da tabela e o JSON deixa de
+ser a fonte (Fase 4).
 
 ## Registros com revisão
 

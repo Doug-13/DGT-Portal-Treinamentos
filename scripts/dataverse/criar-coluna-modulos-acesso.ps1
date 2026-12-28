@@ -28,7 +28,7 @@
   usa o módulo Az.Accounts (Connect-AzAccount) para obter um.
 
 .EXAMPLE
-  .\criar-coluna-modulos-acesso.ps1 -UrlAmbiente https://suaorg.crm2.dynamics.com -Solucao DGTPortalConhecimentoTreinamentos
+  .\criar-coluna-modulos-acesso.ps1 -UrlAmbiente https://suaorg.crm2.dynamics.com -Solucao DGTPortaldeConhecimentoeTreinamentos
 #>
 
 param(

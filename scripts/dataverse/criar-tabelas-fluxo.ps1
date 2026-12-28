@@ -31,7 +31,7 @@
   usa o módulo Az.Accounts (Connect-AzAccount) para obter um.
 
 .EXAMPLE
-  .\criar-tabelas-fluxo.ps1 -UrlAmbiente https://suaorg.crm2.dynamics.com -Solucao DGTPortalConhecimentoTreinamentos
+  .\criar-tabelas-fluxo.ps1 -UrlAmbiente https://suaorg.crm2.dynamics.com -Solucao DGTPortaldeConhecimentoeTreinamentos
 #>
 
 param(

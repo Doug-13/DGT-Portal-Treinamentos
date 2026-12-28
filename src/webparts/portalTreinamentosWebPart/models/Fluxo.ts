@@ -278,6 +278,9 @@ export type TipoColunaTabela =
   | 'documento'
   | 'documentos'
   | 'area'
+  // Arquivo enviado na própria linha (SharePoint, pasta dos anexos do
+  // registro). A célula guarda o nome e o endereço (valorArquivo.ts).
+  | 'arquivo'
   // Calculada a partir de outras colunas da mesma linha
   // (ex.: Saldo = Quantidade − Consumido). Não é digitada.
   | 'calculado';

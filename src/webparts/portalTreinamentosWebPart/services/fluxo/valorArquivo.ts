@@ -49,6 +49,36 @@ export const gravarValorArquivo = (
 ): string =>
   arquivo ? JSON.stringify({ nome: arquivo.nome, caminho: arquivo.caminho, url: arquivo.url }) : '';
 
+// Mensagem de erro ('' = válido). Vazio é válido: quem exige é a etapa.
+export const validarValorArquivo = (
+  rotulo: string,
+  valor: string
+): string =>
+  !(valor || '').trim() || lerValorArquivo(valor)
+    ? ''
+    : `"${rotulo}" precisa ser um arquivo enviado pelo botão "Anexar arquivo".`;
+
+// Nome que ainda não existe na pasta: "print.png" → "print (2).png".
+// Prints costumam chegar todos com o mesmo nome (image.png); sem isto,
+// o segundo envio seria recusado.
+export const nomeArquivoLivre = (
+  nome: string,
+  existentes: string[],
+  tamanhoMaximo: number = 120
+): string => {
+  const usados = existentes.map(item => item.toLowerCase());
+  const ponto = nome.lastIndexOf('.');
+  const base = ponto > 0 ? nome.substring(0, ponto) : nome;
+  const extensao = ponto > 0 ? nome.substring(ponto) : '';
+  const montar = (sufixo: string): string =>
+    `${base.substring(0, Math.max(1, tamanhoMaximo - extensao.length - sufixo.length)).trim()}${sufixo}${extensao}`;
+  let candidato = montar('');
+  for (let numero = 2; usados.indexOf(candidato.toLowerCase()) >= 0; numero++) {
+    candidato = montar(` (${numero})`);
+  }
+  return candidato;
+};
+
 export const formatarValorArquivo = (
   valor?: string
 ): string => {
