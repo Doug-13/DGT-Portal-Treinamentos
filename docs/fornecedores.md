@@ -156,6 +156,9 @@ Custom API `dgt_ConsultarFornecedor` (exige `prvWritedgt_fornecedor`).
   - **Executa consultas manuais** (`consultasManuais`): antecedentes criminais (seção
     9e). Vale **também para administradores** (marque só quem precisa). Conferida de
     novo **no plugin**; sem a marcação, a aba Consultas nem lê essas consultas.
+  - **Gerencia prestadores terceiros** (`prestadores`, 24/12/2026): mostra a aba
+    **Gestão de prestadores terceiros** (seção 7c). O administrador já vê, sem marcar.
+    Controle na tela; a aba **nunca** mostra CPF (nem pede a coluna ao Dataverse).
   - Sem a coluna no Dataverse, a aba Acessos avisa e as permissões ficam desligadas
     (o resto da tela funciona).
 - **Área SEG (Segurança)** cadastrada, com as pessoas vinculadas em
@@ -430,6 +433,15 @@ ao fornecedor e de contratos estão na seção 10.
    `dgt_situacao eq 'Vigente' and (dgt_datavencimento eq @{formatDateTime(addDays(utcNow(),30),'yyyy-MM-dd')} or dgt_datavencimento eq @{formatDateTime(addDays(utcNow(),15),'yyyy-MM-dd')} or dgt_datavencimento eq @{formatDateTime(addDays(utcNow(),5),'yyyy-MM-dd')})`,
    expandir `dgt_Fornecedor($select=dgt_name)`.
 2. Se houver linhas: e-mail/Teams para Suprimentos com fornecedor, documento e validade.
+3. **Prestadores terceiros (ajuste a fazer, dez/2026 — com você):** acrescente o mesmo
+   filtro de datas em *Listar linhas* `dgt_colaboradordocumentos`
+   (`dgt_situacao eq 'Vigente' and (dgt_datavencimento eq …30… or …15… or …5…)`),
+   expandindo `dgt_Colaborador($select=dgt_name,dgt_ativo,_dgt_fornecedor_value)` e
+   ignorando prestador inativo. Destinatários, além de Suprimentos: quem tem a permissão
+   **Gerencia prestadores terceiros** — *Listar linhas* `dgt_fornecedoracessos` com
+   `contains(dgt_permissoes,'prestadores')`, e o e-mail de cada um pelo `dgt_usuarioid`
+   (tabela `dgt_usuarios`). Grave na fila `dgt_implemail` (como os demais avisos), sem
+   CPF no texto. O portal não envia esse aviso (não mexe em `services/notificacoes/*`).
 
 ## 7. Regras da tela
 
@@ -466,10 +478,26 @@ ciclo muda de etapa**.
 |---|---|---|
 | `ficha-recebida` | área Suprimentos | **Solicitar documentos** → documentos-pendentes; **Documentação já completa** → analise-suprimentos |
 | `documentos-pendentes` | área Suprimentos | **Documentação completa** → analise-suprimentos |
-| `analise-suprimentos` | área Suprimentos | **Enviar ao Jurídico** (exige risco e validade do cadastro); **Voltar a pedir documentos** (exige comentário) |
+| `analise-suprimentos` | área Suprimentos | **Enviar ao Jurídico** (exige risco e validade do cadastro); **Pedir mais documentos** (exige comentário; até 24/12/2026 "Voltar a pedir documentos") |
 | `analise-juridico` | área Jurídico | **Aprovar**; **Aprovar com ressalvas** (comentário); **Não homologar** (comentário; resultado Reprovado); **Devolver a Suprimentos** (comentário) |
 | `integracoes` (opcional) | área **SEG** (Segurança) | **Integrações concluídas** (comentário opcional) |
 | fim `homologado` / `reprovado` | — | — |
+
+**"Pedir mais documentos" (24/12/2026).** A ação antiga "Voltar a pedir documentos"
+(resultado `devolvido`) era bloqueada pelo motor: ação com "devol"/"retorn" no texto é
+**devolução**, e devolução só volta para etapa já percorrida. Quando a documentação já
+chega completa (manual ou pelo avanço automático da conferência), o ciclo pula
+"Documentos pendentes" e a volta nunca era aceita. A ação passou a se chamar **"Pedir
+mais documentos"** (chave e resultado `pedirDocumentos`, comentário obrigatório): para o
+motor é um avanço comum para "Documentos pendentes", e o e-mail de pedido ao fornecedor
+sai ao entrar na etapa, como antes. Nenhuma mudança em `services/fluxo/*`.
+
+**Ciclos em andamento continuam na versão em que começaram.** Na aba Homologação, o
+administrador do módulo vê "Este ciclo usa a versão vX…" e o botão **"Atualizar para a
+vY"**: leva o ciclo para a versão publicada, na mesma etapa e com o prazo mantido (API
+pública do motor, a mesma da atualização automática de Ambientes), sem notificar
+ninguém, e registra no histórico. Use nos ciclos que precisam da correção (ex.: travados
+em "Análise Suprimentos").
 
 **Integrações (opcional, dez/2026).** Na **Análise Suprimentos** o analista responde
 **"Encaminhar para Integrações?"** (Sim/Não, obrigatório para enviar ao Jurídico).
@@ -605,6 +633,26 @@ pessoa com o módulo Fornecedores liberado:
   sendo a proteção de base.
 - Função de segurança: `dgt_fornecedoracesso` com **Ler** para todos do módulo e
   **Criar/Gravar** só para o administrador do módulo.
+
+### Gestão de prestadores terceiros (24/12/2026)
+
+Aba **Gestão de prestadores terceiros** em Fornecedores, para o técnico de segurança
+(SEG) e Suprimentos: permissão **Gerencia prestadores terceiros** (seção 3) ou
+administrador do módulo.
+- Mostra os documentos de **todos os prestadores ativos** dos fornecedores ativos, com
+  a mesma regra da tela do prestador: obrigatório sem documento aparece como
+  **Faltando**; no "NR aplicável", uma linha por norma.
+- **Por empresa:** fornecedor (com a pior situação e as contagens) → expandir →
+  prestadores → documentos (tipo/norma, emissão, vencimento, situação).
+- **Lista corrida:** todos os documentos, faltando/vencidos primeiro e depois por
+  vencimento. Filtros: vence em até 7/15/30/60 dias (inclui vencidos), só vencidos,
+  fornecedor, tipo/norma e nome do prestador.
+- **Cores:** vermelho = vencido ou faltando; amarelo = vence em até 30 dias; verde =
+  em dia ou sem validade.
+- **Exportar para Excel:** as linhas da tela, com as mesmas cores e a aba "Filtros".
+- **Sem CPF:** a tela nem pede a coluna `dgt_cpf`; o Excel também não tem.
+- Alertas internos de vencimento para quem tem a permissão: ajuste do fluxo agendado
+  descrito na seção 6 ("Alertas de vencimento… interno", passo 3).
 
 ## 7d. Contratos do fornecedor
 
@@ -909,6 +957,20 @@ o envelope tem um signatário só, o representante legal.
 - **Pré-requisito:** no ciclo **"Cadastro inicial"**, Suprimentos **não consegue enviar
   ao Jurídico** sem a ficha assinada (a ação "Enviar ao Jurídico" devolve o motivo).
   Outros motivos de ciclo não bloqueiam.
+- **Ficha registrada à mão (24/12/2026).** Assinaturas que não chegaram pelo webhook
+  (queda de 8 a 18/12, tipo antigo) e foram registradas em Documentos não liberavam o
+  envio: a trava olhava só `dgt_declaracoes`, que só o `receberFichaAssinada` gravava.
+  Agora:
+  - registrar ou conferir um documento do tipo da ficha assinada (nome atual ou antigo)
+    marca as declarações como **assinadas** — data = emissão informada, origem
+    "registro manual", sem envelope — e registra "Ficha marcada como assinada
+    (registro manual)" no histórico. O item 8 mostra "Assinadas em dd/mm/aaaa
+    (registro manual)";
+  - a trava também aceita um documento **Vigente** da ficha assinada, mesmo com as
+    declarações antigas (destrava os casos já registrados só com o portal novo);
+  - casos anteriores: `scripts/dataverse/corrigir-ficha-assinada.ps1` (simulação por
+    padrão; `-Executar` marca com origem "correção manual" e registra no histórico;
+    `-Protocolos` limita). Não lê nem mostra CNPJ, CPF ou dados bancários.
 - Integrações: registro **CLICKSIGN** (`https://app.clicksign.com/api/v3`, "Assinatura
   da ficha de fornecedores"), sem segredo — rode
   `scripts/dataverse/criar-integracoes-configuracao.ps1` e salve o token na tela
@@ -1225,6 +1287,76 @@ Jurídico."*
   também no Dataverse (tabela/coluna com segurança de campo) ficou para depois.
 - Novas consultas manuais: `CONSULTAS_MANUAIS` (portal: código, rótulo, parâmetros)
   e o plugin, que só aceita códigos que conhece (`rotasConsultasManuais` troca a rota).
+
+## 9f. Pedidos da reunião com Suprimentos (24/12/2026)
+
+Itens 1 (ficha registrada à mão) e 2 ("Pedir mais documentos") estão nas seções 9 e
+7b; a gestão de prestadores terceiros, na seção 7c.
+
+**Lista de fornecedores — UF.** Coluna **UF** ao lado de Categoria e filtro **UF** com
+as UFs que existem na lista (para Vendas, Implantação e Suporte filtrarem por estado).
+
+**Categorias.** `CATEGORIAS_FORNECEDOR` = Material, Serviço, **Prestador de serviço
+externo (campo)** (antigo "Terceirizado em campo"), **Prestador de serviço interno**
+(novo: trabalha dentro da DGT — administrativo terceirizado, manutenção de
+ar-condicionado…) e Transporte. Decisões: "Serviço" continua (serviço sem pessoas da
+empresa na DGT ou em campo); PGR e PCMSO valem para as duas categorias de prestador.
+- O nome antigo vale como o externo em todo lugar (portal e plugin) até a migração:
+  `scripts/dataverse/migrar-categorias-fornecedores.ps1` (simulação por padrão; com
+  `-Executar` troca `dgt_fornecedor.dgt_categoria` e, em `dgt_categorias` dos tipos de
+  documento, o antigo pelos **dois** novos). Ninguém vira "interno" sozinho:
+  reclassifique à mão.
+- Ficha (Forms → plugin, `CategoriasFornecedor.DaFicha`): "cessão de mão de obra",
+  "terceirizado", "externo" ou "campo" → externo; **"interno" ou "dentro da DGT" →
+  interno** (verificado antes). **Impacto no Forms (com você):** hoje
+  `CATEGORIAS_FICHA` não tem opção de prestador interno; acrescente uma, ex.:
+  "Serviços terceirizados internos (dentro da DGT)". Sem ela, o interno é marcado à
+  mão depois do cadastro.
+- Integrações e prestadores terceiros **não** dependem da categoria no código; os
+  documentos exigidos dependem (via `dgt_categorias` do tipo).
+
+**Integrações = "Não" exige justificativa.** Campo novo **"Justificativa (sem
+Integrações)"** (`justificativaSemIntegracoes`) na Análise Suprimentos, somente leitura
+na Análise Jurídico. "Enviar ao Jurídico" com "Não" e sem justificativa é recusado pelo
+portal (o motor não tem obrigatoriedade condicional). A decisão aparece: no histórico
+do fornecedor ("Integrações: Não — …"), no quadro de resultado do ciclo e na seção
+Decisão do relatório de homologação. Com "Não", depois do Jurídico o ciclo vai direto
+para Homologado (padrão do gateway; não volta a Suprimentos). Pacote SUP-HOM
+atualizado: importar e publicar; ciclos em andamento usam "Atualizar para a vN".
+
+**O que o Jurídico vê (etapa "Análise Jurídico" / coluna "Aguardando Jurídico").**
+- Chega por **Pendências** ("Aguardando você"), pelo card no **kanban Homologações**
+  ou pela lista; o e-mail tem o link da página do portal (não do fornecedor).
+- **E-mail:** "Fornecedores — parecer jurídico pendente: {razão social (protocolo)}",
+  com as decisões possíveis, o prazo e o link. Sem risco, validade, comentário de
+  Suprimentos ou pendências.
+- **Fornecedor:** todas as abas (Dados, Ficha, Documentos, Contratos, Consultas,
+  Homologação, Anotações, Histórico). CPF de sócios e dados bancários mascarados;
+  consultas restritas só com a permissão; editar a ficha e solicitar documentos só o
+  administrador.
+- **Pontos de atenção:** selos de sanção vigente e certidão irregular no cabeçalho;
+  QSA/procuração na aba Ficha; questionário, Receita, sanções e titular bancário como
+  "! atenção" no checklist (item 9) da aba Homologação.
+- **Card do ciclo:** resumo dos documentos, painel do fluxo (etapa, prazo, instruções,
+  histórico com os comentários de Suprimentos), "Dados do registro" somente leitura
+  (risco, validade, **Encaminhar para Integrações?** e, agora, a justificativa), campo
+  **Parecer / ressalvas** e "Gerar relatório (PDF)" a qualquer momento.
+- **Ações:** Aprovar; Aprovar com ressalvas (comentário obrigatório; o parecer vira as
+  ressalvas); Não homologar (comentário e confirmação); Devolver a Suprimentos
+  (comentário). Na conclusão sai o PDF final.
+- **Lacunas encontradas (não implementadas):**
+  1. o e-mail não traz risco, validade, comentário de Suprimentos nem a decisão sobre
+     Integrações, e o link não abre o fornecedor;
+  2. não há um resumo único de pontos de atenção (QSA/procuração ficam só na aba Ficha);
+  3. o PDF só sai sob demanda (nada automático ao chegar no Jurídico);
+  4. a instrução da etapa diz "comentário (ou o parecer)", mas o motor exige o
+     comentário mesmo com o parecer preenchido;
+  5. quem responde a etapa (o Jurídico) pode alterar o checklist de Suprimentos e a
+     confirmação bancária;
+  6. "Ações judiciais" no checklist é só "Manual — Jurídico", sem campo próprio;
+  7. para corrigir risco ou validade o Jurídico precisa devolver (somente leitura).
+  Até 24/12/2026 a decisão sobre Integrações não aparecia no quadro de resultado nem
+  no relatório: corrigido com o item acima.
 
 ## 10. E-mails do módulo — fila padrão do portal
 

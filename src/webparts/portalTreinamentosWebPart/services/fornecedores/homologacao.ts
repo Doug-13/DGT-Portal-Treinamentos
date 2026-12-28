@@ -167,7 +167,35 @@ export const CAMPOS_FLUXO_HOMOLOGACAO = {
   validadeCadastro: 'validadeCadastro',
   parecer: 'parecer',
   // "Sim" = passa pela etapa Integrações depois do Jurídico (gateway no fluxo).
-  encaminharIntegracoes: 'encaminharIntegracoes'
+  encaminharIntegracoes: 'encaminharIntegracoes',
+  // Obrigatória quando encaminharIntegracoes = "Não" (regra do portal).
+  justificativaSemIntegracoes: 'justificativaSemIntegracoes'
+};
+
+// Integrações = "Não" exige justificativa ao enviar ao Jurídico. O motor
+// não tem obrigatoriedade condicional: a regra fica aqui (como a da ficha
+// assinada). Vazio = pode seguir.
+export const bloqueioJustificativaIntegracoes = (
+  elementoAtual: string,
+  resultadoAcao: string,
+  valores: Record<string, string>
+): string => {
+  if (elementoAtual !== ETAPAS_FLUXO_HOMOLOGACAO.analiseSuprimentos || resultadoAcao !== 'enviado') { return ''; }
+  if ((valores[CAMPOS_FLUXO_HOMOLOGACAO.encaminharIntegracoes] || '').trim() !== 'Não') { return ''; }
+  if ((valores[CAMPOS_FLUXO_HOMOLOGACAO.justificativaSemIntegracoes] || '').trim()) { return ''; }
+  return 'Encaminhar para Integrações = "Não": informe a justificativa (campo "Justificativa (sem Integrações)").';
+};
+
+// Decisão sobre Integrações para o Jurídico, o histórico e o relatório.
+export const textoIntegracoes = (valores: Record<string, string> | undefined): string => {
+  const v = valores || {};
+  const resposta = (v[CAMPOS_FLUXO_HOMOLOGACAO.encaminharIntegracoes] || '').trim();
+  if (resposta === 'Sim') { return 'Sim — passa por Integrações (Segurança) depois do Jurídico'; }
+  if (resposta === 'Não') {
+    const justificativa = (v[CAMPOS_FLUXO_HOMOLOGACAO.justificativaSemIntegracoes] || '').trim();
+    return `Não${justificativa ? ` — ${justificativa}` : ''}`;
+  }
+  return '';
 };
 
 const riscoValido = (valor: string): ClassificacaoRisco =>

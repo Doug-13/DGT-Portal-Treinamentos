@@ -40,12 +40,38 @@ export const API_CONSULTAR_FORNECEDOR = 'dgt_ConsultarFornecedor';
 
 // Categorias do escopo (o formulário e os documentos exigidos mudam
 // conforme a categoria).
+// Dez/2026: "Terceirizado em campo" passou a "Prestador de serviço externo
+// (campo)" e entrou "Prestador de serviço interno" (trabalha dentro da DGT:
+// administrativo terceirizado, manutenção de ar-condicionado…). Mesmos nomes
+// de CategoriasFornecedor no plugin.
+export const CATEGORIA_PRESTADOR_EXTERNO = 'Prestador de serviço externo (campo)';
+export const CATEGORIA_PRESTADOR_INTERNO = 'Prestador de serviço interno';
+export const CATEGORIA_TERCEIRIZADO_ANTIGA = 'Terceirizado em campo';
+
 export const CATEGORIAS_FORNECEDOR: string[] = [
   'Material',
   'Serviço',
-  'Terceirizado em campo',
+  CATEGORIA_PRESTADOR_EXTERNO,
+  CATEGORIA_PRESTADOR_INTERNO,
   'Transporte'
 ];
+
+// Nome atual da categoria: o antigo "Terceirizado em campo" vale como o
+// externo até a migração (scripts/dataverse/migrar-categorias-fornecedores.ps1).
+export const categoriaAtual = (categoria: string): string => {
+  const c = (categoria || '').trim();
+  return c.toLowerCase() === CATEGORIA_TERCEIRIZADO_ANTIGA.toLowerCase() ? CATEGORIA_PRESTADOR_EXTERNO : c;
+};
+
+// UFs presentes na lista (filtro da lista de fornecedores), em ordem.
+export const ufsDosFornecedores = (fornecedores: Array<Pick<IFornecedor, 'uf'>>): string[] => {
+  const ufs: string[] = [];
+  fornecedores.forEach(f => {
+    const uf = (f.uf || '').trim().toUpperCase();
+    if (uf && ufs.indexOf(uf) < 0) { ufs.push(uf); }
+  });
+  return ufs.sort();
+};
 
 // Status do cadastro mestre (escopo, RF-20).
 export type StatusFornecedor =
@@ -224,6 +250,10 @@ export interface IDeclaracoesFicha {
   documentoUrl?: string;
   // Reenvio pelo portal (ação enviarFichaAssinatura): yyyy-mm-dd (Brasília).
   reenviadaEm?: string;
+  // Quem marcou a assinatura: vazio = Clicksign (webhook); "registro
+  // manual" (ficha registrada/conferida em Documentos) ou "correção manual"
+  // (script corrigir-ficha-assinada.ps1).
+  origem?: string;
 }
 
 // ------------------------------------------------------------
@@ -831,7 +861,7 @@ export const TIPOS_SUGERIDOS: Array<Omit<ITipoDocumentoFornecedor, 'id' | 'ativo
   { nome: 'Licenças ambientais', descricao: 'Quando a atividade exigir (pergunta 6.11).', categorias: [], obrigatorio: false, exigeValidade: true, visibilidade: 'Interno', ordem: 98 },
   { nome: 'Ficha cadastral assinada (SUP-CPL-01)', descricao: 'Ficha consolidada com as declarações do item 8, assinada no Clicksign pelo representante legal. Registrada automaticamente.', categorias: [], obrigatorio: true, exigeValidade: false, visibilidade: 'Interno', ordem: 100 },
   { nome: 'Outros anexos', descricao: 'Anexos avulsos que não se encaixam em outro tipo (proposta, apresentação, e-mail salvo). Aceita vários arquivos: um não substitui o outro.', categorias: [], obrigatorio: false, exigeValidade: false, visibilidade: 'Interno', ordem: 200 },
-  { nome: 'PGR da empresa', descricao: 'Programa de Gerenciamento de Riscos.', categorias: ['Terceirizado em campo'], obrigatorio: true, exigeValidade: true, visibilidade: 'Interno', ordem: 110 },
-  { nome: 'PCMSO da empresa', descricao: 'Programa de Controle Médico de Saúde Ocupacional (documento da empresa, sem dados de prestadores terceiros).', categorias: ['Terceirizado em campo'], obrigatorio: true, exigeValidade: true, visibilidade: 'Interno', ordem: 120 },
+  { nome: 'PGR da empresa', descricao: 'Programa de Gerenciamento de Riscos.', categorias: [CATEGORIA_PRESTADOR_EXTERNO, CATEGORIA_PRESTADOR_INTERNO], obrigatorio: true, exigeValidade: true, visibilidade: 'Interno', ordem: 110 },
+  { nome: 'PCMSO da empresa', descricao: 'Programa de Controle Médico de Saúde Ocupacional (documento da empresa, sem dados de prestadores terceiros).', categorias: [CATEGORIA_PRESTADOR_EXTERNO, CATEGORIA_PRESTADOR_INTERNO], obrigatorio: true, exigeValidade: true, visibilidade: 'Interno', ordem: 120 },
   { nome: 'Nota fiscal de serviço', descricao: 'Exemplo de documento externo (o fornecedor verá no portal futuro).', categorias: [], obrigatorio: false, exigeValidade: false, visibilidade: 'Externo', ordem: 200 }
 ];

@@ -41,6 +41,7 @@ import {
   Criticidade,
   IDadosBancarios,
   EMAIL_DOCUMENTOS_FORNECEDORES,
+  ehTipoFichaAssinada,
   IDeclaracoesFicha,
   IdVerificacao,
   IQuadroSocietario,
@@ -65,6 +66,7 @@ import {
   STATUS_FORNECEDOR,
   StatusFornecedor,
   TABELAS_FORN,
+  categoriaAtual,
   mesmoTipoSugerido,
   TIPOS_SUGERIDOS,
   TipoConsulta,
@@ -122,7 +124,9 @@ import {
 } from './anotacoes';
 
 import {
+  declaracoesAssinadasManualmente,
   MOTIVO_SEM_ENVIO,
+  ORIGEM_REGISTRO_MANUAL,
   QSA_CONFERIDO,
   recebeEnvios,
   representanteMudou
@@ -261,8 +265,9 @@ const statusValido = (valor: string): StatusFornecedor =>
 const resultadoValido = (valor: string): ResultadoSancoes =>
   (['Nada consta', 'Com registro', 'Erro na consulta'].indexOf(valor) >= 0 ? valor : 'Não consultado') as ResultadoSancoes;
 
+// Nomes atuais ("Terceirizado em campo" = prestador externo), sem repetir.
 const lerCategorias = (valor: string): string[] =>
-  (valor || '').split(';').map(c => c.trim()).filter(Boolean);
+  (valor || '').split(';').map(categoriaAtual).filter((c, i, todas) => !!c && todas.indexOf(c) === i);
 
 const lerJson = <T>(valor: string): T | undefined => {
   if (!valor) {
@@ -542,6 +547,19 @@ export class FornecedoresService {
       }
     }
     return this.colunaTipoDocColaborador;
+  }
+
+  // Há documento Vigente da ficha assinada (nome atual ou antigo do tipo)?
+  // Usado pela trava "Enviar ao Jurídico" (ficha registrada à mão).
+  public async temFichaAssinadaVigente(fornecedorId: string): Promise<boolean> {
+    const tipos = (await this.listarTipos()).filter(r => ehTipoFichaAssinada(texto(r, 'dgt_name')));
+    if (tipos.length === 0) {
+      return false;
+    }
+    const filtroTipos = tipos.map(r => `_dgt_tipodocumento_value eq ${guid(r.dgt_tipodocumentofornecedorid)}`).join(' or ');
+    const docs = await this.dataverse.listarRegistros(TABELAS_FORN.documento,
+      `$select=dgt_fornecedordocumentoid&$filter=_dgt_fornecedor_value eq ${guid(fornecedorId)} and dgt_situacao eq 'Vigente' and (${filtroTipos})&$top=1`);
+    return docs.length > 0;
   }
 
   // Todas as versões (inclusive substituídas) de um fornecedor.
@@ -1357,6 +1375,33 @@ export class FornecedoresService {
     return { disponivel: true, colaboradores, documentos };
   }
 
+  // Gestão de prestadores terceiros (permissão "Gerencia prestadores
+  // terceiros"): todos os prestadores e documentos VIGENTES de uma vez.
+  // Nunca pede o CPF ao Dataverse.
+  public async listarGestaoPrestadores(): Promise<{
+    disponivel: boolean;
+    prestadores: IColaboradorFornecedor[];
+    documentos: IDocumentoColaborador[];
+  }> {
+    try {
+      const regs = await this.dataverse.listarRegistros(TABELAS_FORN.colaborador,
+        `$select=${COLUNAS_COLABORADOR.replace(',dgt_cpf', '')}&$filter=dgt_ativo ne false&$orderby=dgt_name asc`);
+      const colunasDoc = (await this.temColunaTipoDocColaborador()) ? `${COLUNAS_DOC_COLABORADOR},_dgt_tipodocumento_value` : COLUNAS_DOC_COLABORADOR;
+      const docs = await this.dataverse.listarRegistros(TABELAS_FORN.colaboradorDocumento,
+        `$select=${colunasDoc}&$filter=dgt_situacao eq 'Vigente'`);
+      return {
+        disponivel: true,
+        prestadores: regs.map(r => this.lerColaborador(r)),
+        documentos: docs.map(r => this.lerDocumentoColaborador(r))
+      };
+    } catch (erro) {
+      if (ehTabelaInexistente(erro)) {
+        return { disponivel: false, prestadores: [], documentos: [] };
+      }
+      throw new Error(mensagemErro(erro));
+    }
+  }
+
   // ----------------------------------------------------------
   // ACESSO AOS COLABORADORES (aba Acessos, administrador do módulo)
   // Tabela dgt_fornecedoracesso: uma linha por pessoa com regra
@@ -1684,7 +1729,7 @@ export class FornecedoresService {
       arquivoNome = enviado.nome;
     }
 
-    await this.dataverse.criarRegistro(TABELAS_FORN.documento, {
+    const documentoId = await this.dataverse.criarRegistro(TABELAS_FORN.documento, {
       dgt_name: limitar(dados.titulo || tipo.nome, 200),
       'dgt_Fornecedor@odata.bind': await this.dataverse.referenciaLookup(TABELAS_FORN.fornecedor, fornecedor.id),
       'dgt_TipoDocumento@odata.bind': await this.dataverse.referenciaLookup(TABELAS_FORN.tipoDocumento, tipo.id),
@@ -1711,6 +1756,38 @@ export class FornecedoresService {
         ? `${tipo.nome}: ${limitar(dados.titulo || 'sem título', 200)} (emissão ${dados.emissao}).`
         : `${tipo.nome}: emissão ${dados.emissao}${dados.vencimento ? `, validade ${dados.vencimento}` : ', sem validade'}.`,
       usuarioNome);
+
+    if (ehTipoFichaAssinada(tipo.nome)) {
+      await this.marcarFichaAssinadaManual(fornecedor.id, dados.emissao, { id: guid(documentoId), url: arquivoUrl }, usuarioNome);
+    }
+  }
+
+  // Ficha assinada registrada/conferida à mão em Documentos: as declarações
+  // (item 8) passam a "assinadas" — é o que libera "Enviar ao Jurídico" no
+  // cadastro inicial. Relê o JSON atual antes de gravar. Falha aqui não
+  // desfaz o registro do documento (a trava também aceita o documento Vigente).
+  private async marcarFichaAssinadaManual(
+    fornecedorId: string,
+    emissao: string,
+    documento: { id?: string; url?: string },
+    usuarioNome: string
+  ): Promise<void> {
+    try {
+      const atual = await this.dataverse.listarRegistros(TABELAS_FORN.fornecedor,
+        `$select=dgt_declaracoes&$filter=dgt_fornecedorid eq ${guid(fornecedorId)}&$top=1`);
+      const declaracoes = atual.length > 0 ? lerJson<IDeclaracoesFicha>(texto(atual[0], 'dgt_declaracoes')) : undefined;
+      const novo = declaracoesAssinadasManualmente(declaracoes, emissao, documento, ORIGEM_REGISTRO_MANUAL);
+      if (!novo) {
+        return;
+      }
+      await this.dataverse.atualizarRegistro(TABELAS_FORN.fornecedor, fornecedorId, { dgt_declaracoes: JSON.stringify(novo) });
+      await this.registrarHistorico(fornecedorId, 'Ficha marcada como assinada (registro manual)',
+        `Ficha cadastral assinada (SUP-CPL-01) registrada em Documentos: declarações do item 8 marcadas como assinadas em ${emissao} (sem envelope do Clicksign).`,
+        usuarioNome);
+    } catch (erro) {
+      // eslint-disable-next-line no-console
+      console.warn('Fornecedores: declarações não marcadas como assinadas:', erro);
+    }
   }
 
   // Documento recebido por e-mail ("A conferir"): a analista informa o
@@ -1774,6 +1851,10 @@ export class FornecedoresService {
     if (opcoes.usouSugestaoIa) {
       await this.registrarHistorico(fornecedor.id, 'Sugestão da IA usada na conferência',
         `${tipo.nome}: sugestão conferida e confirmada por quem conferiu.`, usuarioNome);
+    }
+
+    if (ehTipoFichaAssinada(tipo.nome)) {
+      await this.marcarFichaAssinadaManual(fornecedor.id, dados.emissao, { id: recebido.id, url: recebido.arquivoUrl }, usuarioNome);
     }
   }
 
@@ -2190,7 +2271,7 @@ export class FornecedoresService {
       razaoSocial: texto(r, 'dgt_name'),
       nomeFantasia: texto(r, 'dgt_nomefantasia'),
       cnpj: texto(r, 'dgt_cnpj'),
-      categoria: texto(r, 'dgt_categoria'),
+      categoria: categoriaAtual(texto(r, 'dgt_categoria')),
       criticidade: (texto(r, 'dgt_criticidade') as Criticidade) || '',
       status: statusValido(texto(r, 'dgt_status')),
       uf: texto(r, 'dgt_uf'),

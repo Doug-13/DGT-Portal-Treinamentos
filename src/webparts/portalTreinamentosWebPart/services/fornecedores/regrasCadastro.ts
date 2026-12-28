@@ -68,7 +68,7 @@ export const situacaoDeclaracoes = (d?: IDeclaracoesFicha): ISituacaoDeclaracoes
     const data = dataBrasilia(d.assinadoEm);
     return {
       estado: 'assinadas',
-      texto: `Assinadas em ${dataBr(data)} (Clicksign)`,
+      texto: `Assinadas em ${dataBr(data)} (${(d.origem || '').trim() || 'Clicksign'})`,
       assinadoEm: data,
       documentoUrl: d.documentoUrl || '',
       documentoId: d.documentoId || ''
@@ -90,6 +90,37 @@ export const situacaoDeclaracoes = (d?: IDeclaracoesFicha): ISituacaoDeclaracoes
 export const fichaAssinada = (f: Pick<IFornecedor, 'declaracoes'>): boolean =>
   situacaoDeclaracoes(f.declaracoes).estado === 'assinadas';
 
+// Ficha assinada registrada à mão em Documentos (assinaturas durante a
+// queda do webhook, tipo antigo): marca as declarações como assinadas.
+// Data = emissão informada (meio-dia em Brasília, para a data exibida ser
+// a mesma). undefined = já estavam assinadas (não mexe).
+export const ORIGEM_REGISTRO_MANUAL = 'registro manual';
+export const ORIGEM_CORRECAO_MANUAL = 'correção manual';
+
+export const declaracoesAssinadasManualmente = (
+  atual: IDeclaracoesFicha | undefined,
+  emissao: string,
+  documento: { id?: string; url?: string },
+  origem: string = ORIGEM_REGISTRO_MANUAL
+): IDeclaracoesFicha | undefined => {
+  if (situacaoDeclaracoes(atual).estado === 'assinadas') { return undefined; }
+  const dia = /^(\d{4}-\d{2}-\d{2})/.exec(emissao || '');
+  if (!dia) { return undefined; }
+  const base: IDeclaracoesFicha = { aceitas: false, representante: '', cargo: '', local: '', data: '' };
+  const novo: IDeclaracoesFicha = {
+    ...base,
+    ...(atual || {}),
+    aceitas: true,
+    situacao: 'Assinadas',
+    assinadoEm: `${dia[1]}T15:00:00Z`,
+    origem
+  };
+  delete novo.envelopeId;
+  if (documento.id) { novo.documentoId = documento.id; } else { delete novo.documentoId; }
+  if (documento.url) { novo.documentoUrl = documento.url; } else { delete novo.documentoUrl; }
+  return novo;
+};
+
 // Pré-requisito: no ciclo "Cadastro inicial", Suprimentos só envia ao
 // Jurídico com a ficha assinada. Vazio = pode enviar.
 export const MOTIVO_CADASTRO_INICIAL = 'Cadastro inicial';
@@ -99,12 +130,14 @@ export const bloqueioEnvioJuridico = (
   fornecedor: Pick<IFornecedor, 'declaracoes'>,
   ciclo: Pick<ICicloHomologacao, 'motivo'>,
   elementoAtual: string,
-  resultadoAcao: string
+  resultadoAcao: string,
+  // Há documento Vigente do tipo da ficha assinada (registrado à mão)?
+  fichaRegistrada: boolean = false
 ): string => {
   if (elementoAtual !== ETAPA_ANALISE_SUPRIMENTOS || resultadoAcao !== 'enviado') { return ''; }
   if ((ciclo.motivo || '').trim() !== MOTIVO_CADASTRO_INICIAL) { return ''; }
-  if (fichaAssinada(fornecedor)) { return ''; }
-  return 'A ficha ainda não foi assinada no Clicksign. No cadastro inicial, ela é pré-requisito para enviar ao Jurídico: aguarde a assinatura do representante legal (aba Ficha › item 8).';
+  if (fichaAssinada(fornecedor) || fichaRegistrada) { return ''; }
+  return 'A ficha ainda não foi assinada no Clicksign. No cadastro inicial, ela é pré-requisito para enviar ao Jurídico: aguarde a assinatura do representante legal (aba Ficha › item 8) ou registre a ficha assinada em Documentos.';
 };
 
 // ------------------------------------------------------------

@@ -7,6 +7,7 @@ import {
 
 import {
   CATEGORIAS_FORNECEDOR,
+  ufsDosFornecedores,
   CRITICIDADES,
   Criticidade,
   IContatoFornecedor,
@@ -306,6 +307,7 @@ const ListaFornecedoresView: React.FC<{
   const [busca, setBusca] = React.useState('');
   const [status, setStatus] = React.useState('');
   const [categoria, setCategoria] = React.useState('');
+  const [uf, setUf] = React.useState('');
   const [mostrarInativos, setMostrarInativos] = React.useState(false);
   const [novo, setNovo] = React.useState(false);
 
@@ -317,6 +319,7 @@ const ListaFornecedoresView: React.FC<{
     if (!mostrarInativos && !f.ativo) { return false; }
     if (status && f.status !== status) { return false; }
     if (categoria && f.categoria !== categoria) { return false; }
+    if (uf && (f.uf || '').trim().toUpperCase() !== uf) { return false; }
     if (!termo) { return true; }
     return f.razaoSocial.toLowerCase().indexOf(termo) >= 0 ||
       f.nomeFantasia.toLowerCase().indexOf(termo) >= 0 ||
@@ -346,6 +349,13 @@ const ListaFornecedoresView: React.FC<{
             {CATEGORIAS_FORNECEDOR.map(c => <option key={c} value={c}>{c}</option>)}
           </select>
         </div>
+        <div style={{ flex: '0 1 110px' }}>
+          <label style={rotulo} htmlFor="forn-uf">UF</label>
+          <select id="forn-uf" style={campo} value={uf} onChange={e => setUf(e.target.value)}>
+            <option value="">Todas</option>
+            {ufsDosFornecedores(itens.map(i => i.fornecedor)).map(u => <option key={u} value={u}>{u}</option>)}
+          </select>
+        </div>
         <label style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '13.5px', minHeight: '36px' }}>
           <input type="checkbox" checked={mostrarInativos} onChange={e => setMostrarInativos(e.target.checked)} /> Mostrar inativos
         </label>
@@ -361,6 +371,7 @@ const ListaFornecedoresView: React.FC<{
                 <tr>
                   <th style={celulaCabecalho}>Fornecedor</th>
                   <th style={celulaCabecalho}>Categoria</th>
+                  <th style={celulaCabecalho}>UF</th>
                   <th style={celulaCabecalho}>Status</th>
                   <th style={celulaCabecalho}>Documentos</th>
                   <th style={celulaCabecalho}>Sanções</th>
@@ -377,6 +388,7 @@ const ListaFornecedoresView: React.FC<{
                       </div>
                     </td>
                     <td style={celula}>{i.fornecedor.categoria || '—'}</td>
+                    <td style={celula}>{(i.fornecedor.uf || '').toUpperCase() || '—'}</td>
                     <td style={celula}>{i.fornecedor.status}</td>
                     <td style={celula}>{resumoPendencias(i)}</td>
                     <td style={celula}>

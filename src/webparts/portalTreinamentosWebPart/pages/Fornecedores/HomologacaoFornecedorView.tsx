@@ -42,6 +42,7 @@ import {
 import {
   cicloAberto,
   documentosManuaisPendentes,
+  textoIntegracoes,
   resultadoConclusivo,
   SituacaoVerificacao,
   sugerirVerificacoes,
@@ -320,6 +321,7 @@ const CardCiclo: React.FC<{
   const [disponibilidade, setDisponibilidade] = React.useState<IDisponibilidadeHomologacao | undefined>(undefined);
   const [estado, setEstado] = React.useState<IEstadoFluxoCiclo | undefined>(undefined);
   const [podeAgir, setPodeAgir] = React.useState(false);
+  const [versaoNova, setVersaoNova] = React.useState<{ atual: number; publicada: number } | undefined>(undefined);
   const [vinculos, setVinculos] = React.useState<IUsuarioAreaAdmin[]>([]);
   const [usuarios, setUsuarios] = React.useState<Array<{ id: string; nome: string }>>([]);
   const [carregandoFluxo, setCarregandoFluxo] = React.useState(true);
@@ -363,13 +365,37 @@ const CardCiclo: React.FC<{
       }
       setEstado(atual);
       setPodeAgir(atual ? await motor.fluxo.podeAgir(atual, motor.contexto) : false);
+      setVersaoNova(atual && administra ? await motor.fluxo.versaoParaAtualizar(atual).catch(() => undefined) : undefined);
     } catch (e) {
       setErro(String((e as Error)?.message || e));
     } finally {
       setCarregandoFluxo(false);
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [motor, ciclo.id, ciclo.fluxoIniciado, aberto]);
+  }, [motor, ciclo.id, ciclo.fluxoIniciado, aberto, administra]);
+
+  const atualizarVersao = async (): Promise<void> => {
+    if (!motor || !versaoNova) { return; }
+    if (!window.confirm(`Atualizar este ciclo da versão v${versaoNova.atual} para a v${versaoNova.publicada} do fluxo de homologação? A etapa atual e o prazo são mantidos; ninguém é notificado.`)) {
+      return;
+    }
+    setGravando('versao');
+    setErro('');
+    try {
+      const r = await motor.fluxo.atualizarVersao(fornecedor, ciclo, motor.contexto);
+      if (!r.ok) {
+        setErro(r.erros.join(' '));
+        return;
+      }
+      setAvisos(r.avisos);
+      await carregarFluxo();
+      await aoAlterar(`Ciclo atualizado para a versão v${versaoNova.publicada} do fluxo.`);
+    } catch (e) {
+      setErro(String((e as Error)?.message || e));
+    } finally {
+      setGravando('');
+    }
+  };
 
   React.useEffect(() => {
     carregarFluxo().catch(() => undefined);
@@ -401,6 +427,7 @@ const CardCiclo: React.FC<{
         consultas,
         historicoFluxo: estadoAtual ? estadoAtual.instancia.historico : [],
         parecer: estadoAtual ? (estadoAtual.instancia.valores.parecer || '') : '',
+        integracoes: estadoAtual ? textoIntegracoes(estadoAtual.instancia.valores) : '',
         emitidoEm,
         geradoPor: usuarioNome
       });
@@ -531,6 +558,11 @@ const CardCiclo: React.FC<{
         </Aviso>
       )}
       {!motor && aberto && <Aviso tipo="info">O fluxo de homologação não está disponível nesta tela.</Aviso>}
+      {aberto && administra && versaoNova && (
+        <Aviso tipo="alerta" acao={<button type="button" style={botao('secundario', !!gravando)} disabled={!!gravando} onClick={() => { atualizarVersao().catch(() => undefined); }}>{gravando === 'versao' ? 'Atualizando…' : `Atualizar para a v${versaoNova.publicada}`}</button>}>
+          Este ciclo usa a versão v{versaoNova.atual} do fluxo de homologação; a publicada é a v{versaoNova.publicada}. Correções do fluxo (ex.: &quot;Pedir mais documentos&quot; na Análise Suprimentos) só valem depois de atualizar.
+        </Aviso>
+      )}
 
       {estado && motor && (
         <div style={{ marginBottom: '14px' }}>
@@ -656,6 +688,9 @@ const CardCiclo: React.FC<{
         <div><span style={{ color: COR.texto2 }}>Resultado: </span><strong>{ciclo.resultadoHomologacao || 'Pendente'}</strong></div>
         <div><span style={{ color: COR.texto2 }}>Suprimentos: </span>{ciclo.responsavelSuprimentos || '—'}</div>
         <div><span style={{ color: COR.texto2 }}>Jurídico: </span>{ciclo.responsavelCompliance || '—'}</div>
+        {estado && textoIntegracoes(estado.instancia.valores) && (
+          <div style={{ gridColumn: '1 / -1' }}><span style={{ color: COR.texto2 }}>Integrações (Segurança): </span>{textoIntegracoes(estado.instancia.valores)}</div>
+        )}
         {ciclo.ressalvas && <div style={{ gridColumn: '1 / -1' }}><span style={{ color: COR.texto2 }}>Ressalvas / parecer: </span>{ciclo.ressalvas}</div>}
         {aberto && <div style={{ ...ajuda, gridColumn: '1 / -1', margin: 0 }}>Risco e validade são preenchidos na etapa Análise Suprimentos; o resultado e as ressalvas, na decisão do Jurídico.</div>}
       </div>

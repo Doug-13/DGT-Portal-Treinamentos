@@ -38,6 +38,12 @@
         "Não"
       ],
       "ajuda": "Sim = depois da aprovação do Jurídico, o ciclo passa pela etapa Integrações (Segurança) antes de concluir. Não = conclui direto, como antes."
+    },
+    {
+      "chave": "justificativaSemIntegracoes",
+      "rotulo": "Justificativa (sem Integrações)",
+      "tipo": "texto",
+      "ajuda": "Obrigatória quando \"Encaminhar para Integrações?\" = Não. Aparece para o Jurídico, no histórico e no relatório de homologação."
     }
   ],
   "fluxo": {
@@ -169,6 +175,9 @@
             "validarNosResultados": [
               "enviado"
             ]
+          },
+          {
+            "chave": "justificativaSemIntegracoes"
           }
         ],
         "acoes": [
@@ -179,9 +188,9 @@
             "principal": true
           },
           {
-            "chave": "voltarDocumentos",
-            "rotulo": "Voltar a pedir documentos",
-            "resultado": "devolvido",
+            "chave": "pedirDocumentos",
+            "rotulo": "Pedir mais documentos",
+            "resultado": "pedirDocumentos",
             "exigeComentario": true,
             "dispensaCampos": true
           }
@@ -224,6 +233,10 @@
           },
           {
             "chave": "encaminharIntegracoes",
+            "somenteLeitura": true
+          },
+          {
+            "chave": "justificativaSemIntegracoes",
             "somenteLeitura": true
           },
           {
@@ -401,9 +414,9 @@
         "de": "analise-suprimentos",
         "para": "documentos-pendentes",
         "quando": {
-          "resultado": "devolvido"
+          "resultado": "pedirDocumentos"
         },
-        "rotulo": "Pedir documentos",
+        "rotulo": "Pedir mais documentos",
         "excecao": true
       },
       {

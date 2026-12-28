@@ -70,7 +70,9 @@ import {
   dadosConclusaoPeloFluxo,
   deveAvancarPorConferencia,
   documentosManuaisPendentes,
+  bloqueioJustificativaIntegracoes,
   ETAPAS_FLUXO_HOMOLOGACAO,
+  textoIntegracoes,
   etapaFluxoDaColuna,
   etapaKanbanDoFluxo,
   RESULTADO_DOCUMENTACAO_COMPLETA,
@@ -414,6 +416,74 @@ export class HomologacaoFluxoService {
     return definicao ? { instancia, definicao } : undefined;
   }
 
+  // Ciclo em andamento numa versão antiga do SUP-HOM: ciclos ficam presos à
+  // versão em que começaram (correções do pacote, como "Pedir mais
+  // documentos", só valem depois de atualizar). undefined = já na publicada.
+  public async versaoParaAtualizar(estado: IEstadoFluxoCiclo): Promise<{ atual: number; publicada: number } | undefined> {
+    if (estado.instancia.status !== 'emAndamento') {
+      return undefined;
+    }
+    const disp = await this.verificar();
+    if (!disp.ativo || !disp.processo) {
+      return undefined;
+    }
+    const publicada = await this.fluxo.definicaoPublicada(disp.processo.id);
+    if (!publicada || publicada.versao <= estado.instancia.fluxoVersao) {
+      return undefined;
+    }
+    return { atual: estado.instancia.fluxoVersao, publicada: publicada.versao };
+  }
+
+  // Administrador do módulo: leva o ciclo para a versão publicada, na mesma
+  // etapa e mantendo o prazo (API pública do motor, a mesma da atualização
+  // automática de Ambientes). Não notifica ninguém.
+  public async atualizarVersao(
+    fornecedor: IFornecedor,
+    ciclo: ICicloHomologacao,
+    contexto: IContextoAcesso
+  ): Promise<IResultadoAcaoHomologacao> {
+    const disp = await this.verificar(true);
+    if (!disp.ativo || !disp.processo) {
+      return { ok: false, erros: [disp.motivo || 'Fluxo de homologação indisponível.'], avisos: [] };
+    }
+    const antes = await this.carregar(ciclo);
+    if (!antes) {
+      return { ok: false, erros: ['O fluxo deste ciclo ainda não foi iniciado.'], avisos: [] };
+    }
+    const publicada = await this.fluxo.definicaoPublicada(disp.processo.id);
+    if (!publicada) {
+      return { ok: false, erros: ['O SUP-HOM não tem versão publicada.'], avisos: [] };
+    }
+    await this.vinculos();
+    let resultado;
+    try {
+      resultado = await this.fluxoSemAviso.transferirParaProcesso(
+        ciclo.id,
+        publicada,
+        {
+          tipo: 'versao',
+          processoId: disp.processo.id,
+          processoNome: disp.processo.nome || disp.processo.codigo || PROCESSO_HOMOLOGACAO.CODIGO,
+          ator: { id: guid(contexto.usuarioId), nome: contexto.nome, papeisTeste: [] },
+          justificativa: 'Atualização do ciclo para a versão publicada do SUP-HOM (administrador do módulo).',
+          manterPrazoEtapa: true
+        },
+        true,
+        this.contextoExecucao(fornecedor, ciclo));
+    } catch (erro) {
+      return { ok: false, erros: [mensagem(erro)], avisos: [] };
+    }
+    if (!resultado.ok) {
+      return { ok: false, erros: resultado.erros, avisos: resultado.avisos || [] };
+    }
+    await this.fornecedores.registrarHistoricoFluxo(
+      fornecedor.id,
+      `Homologação: ciclo atualizado para a versão v${publicada.versao} do fluxo`,
+      `Ciclo ${ciclo.numero}: v${antes.instancia.fluxoVersao} → v${publicada.versao}, na mesma etapa (prazo mantido).`,
+      contexto.nome);
+    return { ok: true, erros: [], avisos: resultado.avisos || [] };
+  }
+
   public async podeAgir(estado: IEstadoFluxoCiclo, contexto: IContextoAcesso): Promise<boolean> {
     if (estado.instancia.status !== 'emAndamento') {
       return false;
@@ -585,9 +655,20 @@ export class HomologacaoFluxoService {
 
     // Cadastro inicial: Suprimentos só envia ao Jurídico com a ficha
     // assinada no Clicksign (pré-requisito decidido com Suprimentos).
-    const bloqueio = bloqueioEnvioJuridico(fornecedor, ciclo, elemento ? elemento.id : '', acao ? acao.resultado : '');
+    // Ficha registrada à mão em Documentos (Vigente) também vale.
+    let bloqueio = bloqueioEnvioJuridico(fornecedor, ciclo, elemento ? elemento.id : '', acao ? acao.resultado : '');
+    if (bloqueio && await this.fornecedores.temFichaAssinadaVigente(fornecedor.id).catch(() => false)) {
+      bloqueio = '';
+    }
     if (bloqueio) {
       return { ok: false, erros: [bloqueio], avisos: [] };
+    }
+
+    // Integrações = "Não" exige justificativa (visível ao Jurídico e no relatório).
+    const valoresDepois = { ...antes.instancia.valores, ...valores };
+    const semJustificativa = bloqueioJustificativaIntegracoes(elemento ? elemento.id : '', acao ? acao.resultado : '', valoresDepois);
+    if (semJustificativa) {
+      return { ok: false, erros: [semJustificativa], avisos: [] };
     }
 
     // Decisão do Jurídico: confere ANTES de mexer no fluxo se o ciclo
@@ -635,7 +716,9 @@ export class HomologacaoFluxoService {
     await this.fornecedores.registrarHistoricoFluxo(
       fornecedor.id,
       `Homologação: ${elemento ? elemento.nome : 'etapa'} → ${acao ? acao.rotulo : acaoChave}`,
-      `Ciclo ${ciclo.numero}${comentario ? `\nComentário: ${comentario}` : ''}`,
+      `Ciclo ${ciclo.numero}${comentario ? `\nComentário: ${comentario}` : ''}` +
+      (elemento && elemento.id === ETAPAS_FLUXO_HOMOLOGACAO.analiseSuprimentos && acao && acao.resultado === 'enviado' && textoIntegracoes(valoresDepois)
+        ? `\nIntegrações: ${textoIntegracoes(valoresDepois)}` : ''),
       contexto.nome);
 
     let status: StatusFornecedor | undefined;

@@ -99,6 +99,8 @@ export interface IDadosRelatorio {
   historicoFluxo: IFluxoHistorico[];
   // Parecer do Jurídico (campo "parecer" do fluxo), se houver.
   parecer: string;
+  // Decisão sobre Integrações (textoIntegracoes); vazio = não respondida.
+  integracoes?: string;
   emitidoEm: Date;
   geradoPor: string;
 }
@@ -186,6 +188,7 @@ export const montarConteudoRelatorio = (d: IDadosRelatorio): IConteudoRelatorio 
     ['Resultado', concluido ? (c.resultadoHomologacao || '—') : 'Pendente'],
     ['Ressalvas', semCpf(c.ressalvas) || '—'],
     ['Parecer do Jurídico', semCpf(d.parecer) || '—'],
+    ['Integrações (Segurança)', semCpf(d.integracoes || '') || (concluido ? '—' : 'Pendente')],
     ['Suprimentos', c.responsavelSuprimentos || '—'],
     ['Jurídico', c.responsavelCompliance || '—']
   ];

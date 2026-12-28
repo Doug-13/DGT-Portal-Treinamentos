@@ -3025,25 +3025,15 @@ namespace DGT.Treinamentos.Plugins
                 // não se pede ao fornecedor.
                 .Where(t => !FichaFornecedorClicksign.NomesTipoFichaAssinada.Contains(
                     (t.GetAttributeValue<string>("dgt_name") ?? string.Empty).Trim(), StringComparer.OrdinalIgnoreCase))
-                .Where(t =>
-                {
-                    var cats = (t.GetAttributeValue<string>("dgt_categorias") ?? string.Empty)
-                        .Split(';').Select(c => c.Trim()).Where(c => c.Length > 0).ToList();
-                    return cats.Count == 0 || cats.Contains(categoria);
-                })
+                // Nomes atuais dos dois lados ("Terceirizado em campo" = externo).
+                .Where(t => CategoriasFornecedor.TipoSeAplica(t.GetAttributeValue<string>("dgt_categorias"), categoria))
                 .Select(t => t.GetAttributeValue<string>("dgt_name") ?? string.Empty)
                 .Where(n => n.Length > 0)
                 .ToList();
         }
 
-        private static string CategoriaInterna(string declarada)
-        {
-            var c = SemAcento(declarada ?? string.Empty).ToUpperInvariant();
-            if (c.Contains("TERCEIRIZAD") || c.Contains("CESSAO DE MAO")) { return "Terceirizado em campo"; }
-            if (c.Contains("TRANSPORTE")) { return "Transporte"; }
-            if (c.Contains("MATERIA") || c.Contains("PRODUTO")) { return "Material"; }
-            return "Serviço";
-        }
+        // Regras em CategoriasFornecedor (prestador externo/interno, dez/2026).
+        private static string CategoriaInterna(string declarada) => CategoriasFornecedor.DaFicha(declarada);
 
         private static string Campo(JObject origem, string nome, int tamanho) =>
             origem == null ? string.Empty : Limitar(Texto(origem[nome], string.Empty), tamanho);

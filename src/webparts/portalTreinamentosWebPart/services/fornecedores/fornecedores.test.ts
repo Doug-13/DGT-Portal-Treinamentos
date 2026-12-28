@@ -11,8 +11,11 @@ import {
   IDocumentoFornecedor,
   IFornecedor,
   ITipoDocumentoFornecedor,
+  categoriaAtual,
+  CATEGORIAS_FORNECEDOR,
   mesmoTipoSugerido,
   RESPOSTAS_QUESTIONARIO,
+  ufsDosFornecedores,
   opcoesRespostaQuestionario
 } from './modeloFornecedores';
 
@@ -446,5 +449,20 @@ describe('Criar sugestões: ficha assinada com dois nomes', () => {
   it('demais tipos só pelo mesmo nome', () => {
     expect(mesmoTipoSugerido('Contrato social', 'contrato social')).toBe(true);
     expect(mesmoTipoSugerido('Contrato social', 'Ficha cadastral assinada (SUP-CPL-01)')).toBe(false);
+  });
+});
+
+describe('Categorias e UF (pedido de Suprimentos, dez/2026)', () => {
+  it('"Terceirizado em campo" vale como prestador externo; interno é categoria nova', () => {
+    expect(categoriaAtual('Terceirizado em campo')).toBe('Prestador de serviço externo (campo)');
+    expect(categoriaAtual(' terceirizado em campo ')).toBe('Prestador de serviço externo (campo)');
+    expect(categoriaAtual('Serviço')).toBe('Serviço');
+    expect(CATEGORIAS_FORNECEDOR).toContain('Prestador de serviço interno');
+    expect(CATEGORIAS_FORNECEDOR).toContain('Serviço');
+    expect(CATEGORIAS_FORNECEDOR).not.toContain('Terceirizado em campo');
+  });
+
+  it('UFs da lista: sem repetir, maiúsculas e em ordem', () => {
+    expect(ufsDosFornecedores([{ uf: 'rs' }, { uf: 'SC' }, { uf: '' }, { uf: 'RS' }, { uf: 'MT' }])).toEqual(['MT', 'RS', 'SC']);
   });
 });
