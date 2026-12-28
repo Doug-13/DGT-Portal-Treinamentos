@@ -1,6 +1,0 @@
-Ambiente: https://orga1bd9fe9.crm2.dynamics.com
-Prefixo: dgt_
-Gerado em: 15/12/2026 11:09
-Tabelas: 110
-Colunas: 4910 (personalizadas: 1486)
-Relacionamentos 1:N: 131  N:N: 0
