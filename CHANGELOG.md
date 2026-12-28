@@ -8,6 +8,7 @@ começando por "- Novo:", "- Melhoria:" ou "- Correção:". No próximo
 
 ## [Não publicado]
 
+- Correção: Fornecedores — certidão de improbidade (CNJ) ficava sempre "Verificar" e não entrava no tipo de documento: o plugin passa a ler os campos próprios da fonte (certidao_negativa, certidao_positiva, registros). "Nada consta" entra sozinho em Documentos. Atualizar a DLL do plugin. Ver docs/fornecedores.md, seção 9b.
 - Novo: Fornecedores — aba "Gestão de prestadores terceiros" (permissão nova "Gerencia prestadores terceiros" em Acessos, ou administrador do módulo): documentos de todos os prestadores por empresa ou em lista corrida, com filtros de vencimento (7/15/30/60 dias), cores (vencido/faltando, até 30 dias, em dia) e exportação para Excel, sem CPF. Ver docs/fornecedores.md, seção 7c.
 - Melhoria: Fornecedores — Integrações = "Não" exige justificativa na Análise Suprimentos; o Jurídico vê (somente leitura) e a decisão vai para o histórico, o quadro do ciclo e o relatório de homologação. Pacote SUP-HOM atualizado. Ver seção 9f.
 - Melhoria: Fornecedores — categorias "Prestador de serviço externo (campo)" (antigo "Terceirizado em campo") e "Prestador de serviço interno" (nova). O nome antigo vale como o externo até a migração (migrar-categorias-fornecedores.ps1, simulação por padrão); PGR e PCMSO valem para as duas; DLL do plugin atualizada (categoria da ficha). Ver seção 9f.

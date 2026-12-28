@@ -1050,6 +1050,15 @@ o envelope tem um signatário só, o representante legal.
   Ligue o tipo "Certidão de improbidade administrativa (CNJ)" em **Criar sugestões**.
   Se a Infosimples não deixar claro o resultado, a consulta fica "Verificar" (abra o
   comprovante).
+  **Correção (28/12/2026):** a fonte do CNJ não devolve `situacao`/`consta`, e sim
+  `certidao_negativa`, `certidao_positiva`, `registros` e `registros_lista`. Sem ler
+  esses campos, toda consulta ficava "Verificar" e o documento não entrava sozinho no
+  tipo. Agora (`CertidoesInfosimples.ResultadoImprobidade`): negativa → positiva →
+  quantidade de registros; "Nada consta" vira **Regular** e entra em Documentos (validade
+  pelo "Validade padrão (dias)" do tipo, 30 dias na sugestão); com registro vira
+  **Irregular** (histórico). Da lista só conta a quantidade: nomes e CPF/CNPJ dos
+  condenados não são lidos. Campos vistos na página pública da Infosimples; se a
+  resposta real vier diferente, continua "Verificar".
 - **Infosimples 611 ("dados incompletos"):** mensagem própria; no **lote**, uma
   certidão com **2 erros 611 seguidos** não é tentada de novo (o código é cobrado) —
   confira o cadastro e consulte pelo portal (a consulta manual tenta sempre).

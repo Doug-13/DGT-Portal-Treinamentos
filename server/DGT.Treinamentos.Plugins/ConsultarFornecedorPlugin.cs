@@ -1256,7 +1256,7 @@ namespace DGT.Treinamentos.Plugins
                 if (noDado.StartsWith("https://", StringComparison.OrdinalIgnoreCase)) { comprovante = noDado; }
             }
 
-            var analise = AnalisarCertidao(dado);
+            var analise = AnalisarCertidao(dado, certidao.Codigo);
             var resultado = analise.Regular == true
                 ? (analise.EfeitoNegativa ? "Regular (positiva com efeito de negativa)" : "Regular")
                 : analise.Regular == false ? "Irregular" : "Verificar";
@@ -1305,9 +1305,15 @@ namespace DGT.Treinamentos.Plugins
 
         // Os campos variam por fonte (PGFN, Caixa, TST, SEFAZ, prefeituras):
         // lê o que existir, na ordem do mais específico para o mais genérico.
-        private static AnaliseCertidao AnalisarCertidao(JObject d)
+        private static AnaliseCertidao AnalisarCertidao(JObject d, string codigoCertidao = "")
         {
             var a = new AnaliseCertidao();
+
+            // CNJ (improbidade): campos próprios da fonte (CertidoesInfosimples).
+            var situacaoCnj = string.Empty;
+            var cnj = codigoCertidao == CertidoesInfosimples.CodigoImprobidade
+                ? CertidoesInfosimples.ResultadoImprobidade(d, out situacaoCnj)
+                : null;
 
             var certidaoCurta = Texto(d["certidao"], string.Empty);
             if (certidaoCurta.Length > 80) { certidaoCurta = string.Empty; }   // texto integral da certidão
@@ -1320,7 +1326,12 @@ namespace DGT.Treinamentos.Plugins
             var consta = d["consta"];
             var nadaConsta = d["nada_consta"];   // CEAT (TRT): true = nenhuma ação trabalhista
 
-            if (nadaConsta != null && nadaConsta.Type == JTokenType.Boolean)
+            if (cnj.HasValue)
+            {
+                a.Regular = cnj.Value;
+                a.Situacao = situacaoCnj;
+            }
+            else if (nadaConsta != null && nadaConsta.Type == JTokenType.Boolean)
             {
                 a.Regular = (bool)nadaConsta;
                 if (a.Situacao.Length == 0) { a.Situacao = a.Regular == true ? "Nada consta" : "Constam ações trabalhistas"; }
