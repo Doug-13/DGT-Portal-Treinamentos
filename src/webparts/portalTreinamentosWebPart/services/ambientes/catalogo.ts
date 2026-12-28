@@ -7,6 +7,12 @@ import {
   lerLinhasTabela
 } from '../fluxo/valoresTabela';
 
+import {
+  ICardCatalogo,
+  conferirCardsCatalogo,
+  normalizarCardsCatalogo
+} from './cardsCatalogo';
+
 // ============================================================
 // APRESENTAÇÃO "CATÁLOGO" DE UM AMBIENTE
 //
@@ -51,6 +57,10 @@ export interface IConfigCatalogo {
   };
   // Saldo até este % da quantidade = "saldo baixo".
   saldoBaixoPercentual: number;
+  // Cards (indicadores) configurados pelo administrador. Com cards, o
+  // registro e a lista mostram estes no lugar dos totais padrão.
+  // Ver cardsCatalogo.ts.
+  cards?: ICardCatalogo[];
 }
 
 export const CONFIG_CATALOGO_PADRAO: IConfigCatalogo = {
@@ -78,7 +88,9 @@ export const normalizarConfigCatalogo = (
   const dias = Number(vigencia.alertaDias);
   const percentual = Number(origem.saldoBaixoPercentual);
   const valor = (atual: unknown, base: string): string => (atual === undefined ? base : texto(atual));
+  const cards = normalizarCardsCatalogo(origem.cards);
   return {
+    ...(cards.length > 0 ? { cards } : {}),
     itens: {
       campo: texto(itens.campo) || padrao.itens.campo,
       colunaItem: texto(itens.colunaItem) || padrao.itens.colunaItem,
@@ -134,6 +146,7 @@ export const conferirConfigCatalogo = (
       { chave: config.consumo.colunaValor, nome: 'do valor' }
     ]);
   }
+  conferirCardsCatalogo(config.cards || [], metadados).forEach(aviso => avisos.push(aviso));
   if (config.vigencia.campo) {
     const vigencia = metadados.find(item => item.chave === config.vigencia.campo);
     if (!vigencia) {

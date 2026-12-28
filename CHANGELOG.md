@@ -31,6 +31,39 @@ começando por "- Novo:", "- Melhoria:" ou "- Correção:". No próximo
 - Novo: Fornecedores — consultas complementares pela Infosimples (PGFN devedores, dívida ativa estadual, Sintegra, Comprot, MTE processos e transparência salarial), só resumo, com ponto de atenção; lote próprio ("complementares"). CND estadual: rota unificada opcional (rotaEstadualPadrao) para UF sem rota própria, exceto MG, PE, SP e SC. Ver seção 9e.
 - Novo: Fornecedores — consulta manual de antecedentes criminais (Polícia Federal), só com a permissão "Executa consultas manuais" (conferida no plugin), texto legal fixo, CPF gravado só mascarado e PDF na subpasta "Consultas restritas" do SharePoint. Ver seção 9e.
 - Melhoria: Fornecedores › Ficha — ao lado do "E-mail para pedidos / NF" (item 1), o administrador do módulo tem "Alterar e-mail", "Enviar solicitação de documentos" e "Enviar documento para assinatura". Para quando o fornecedor informa o site no lugar do e-mail: a ficha mostra "! não é um e-mail válido", o diálogo sugere os e-mails dos contatos da ficha, grava o antes e o depois no histórico e, ao salvar, oferece os dois envios na hora. Ver docs/fornecedores.md, seção 9d.
+
+## [1.4.48] - 2026-12-23
+
+- Corrigido: subprocesso que aguarda os registros agora grava quais já terminaram (o painel mostra "✓ terminado" e o retorno chega ao pai) e mostra o motivo quando o fluxo não consegue seguir para a próxima atividade (ex.: erro no script da etapa seguinte ou falta de permissão), em vez de ficar parado sem aviso.
+
+## [1.4.47] - 2026-12-23
+
+- Novo: retorno do subprocesso para o pai (ambientes) — em Subprocesso › "Valores que voltam para este registro": quando cada registro criado termina, Situação, Data em que terminou, Código ou qualquer campo dele voltam para a linha de origem da tabela do pai (ex.: Status, Data da implementação, Evidência e Link nas colunas do 5W2H). O pai segue sozinho quando o último filho termina ou é cancelado. No pacote JSON: subprocesso.retornos. Exemplos: Plano de ação (docs/exemplos/pacote-plano-de-acao-nc.json) e NC com plano de ação (docs/exemplos/pacote-nc-com-plano-de-acao.json).
+- Melhoria: skill criador-ambiente-dgt — seção, colunas calculadas e total, modo de cada coluna por atividade, catálogo com cards, registros com revisão e "uma ação por pessoa" via subprocesso com retornos; validador confere retornos e aceita metadados herdados do pai.
+- Removido: atividade múltipla (paralela) — o caso "uma ação por responsável" passa a ser feito com subprocesso (um registro de Plano de ação por linha do 5W2H). Etapas que estavam marcadas como múltiplas voltam a ser tarefas comuns; nada é apagado do histórico.
+
+## [1.4.46] - 2026-12-22
+
+- Novo: atividade múltipla (paralela) no fluxo — em Geral e prazo da etapa, "Uma instância por linha de uma tabela": cada linha (ex.: cada ação do plano 5W2H) vira uma instância da atividade para o usuário da coluna escolhida (tipo Usuário), no mesmo registro (sem criar outros documentos). Cada responsável responde os campos da atividade na sua instância (escolhe qual, se tiver mais de uma); a etapa só segue quando todas forem concluídas. No desenho, marcador BPMN ||| e "2 de 3 concluídas"; no registro, o painel das instâncias com responsável, situação e respostas; no histórico, a instância de cada ação; em Pendências, cada um vê só as suas. Visão configurável: todas as linhas e respostas, ou só a sua. No pacote JSON: "multiplo": {tabela, colunaResponsavel, colunaIdentificador, colunaDescricao, visao}.
+- Correção: campo de usuário dentro de tabela — a lista de usuários ficava cortada pela rolagem da tabela (com uma linha só, não aparecia). Agora ela abre flutuando sobre a página, logo abaixo da célula.
+
+## [1.4.45] - 2026-12-22
+
+- Melhoria: ajustes e correções internas.
+
+## [1.4.44] - 2026-12-22
+
+- Melhoria: colunas da tabela por etapa (Metadados da atividade › Colunas nesta etapa) passam a ter Obrigatória, Editável, Somente leitura e Não exibir — a obrigatoriedade vale só para a etapa (ex.: Resultado obrigatório na auditoria e opcional na revisão). Quando o campo inteiro está como Somente leitura, a tela explica que é preciso deixá-lo Opcional ou Obrigatório para ter colunas editáveis. No pacote JSON: modoColunas aceita "obrigatoria" e "opcional".
+- Novo: cards configuráveis no catálogo (Personalizar telas › Apresentação › Cards): cada card tem nome, cálculo (valor de campo, soma de coluna, soma de coluna × coluna, quantidade de linhas ou conta entre dois cards), formato (R$, número, %, data, texto), "comparar com" (barra e "de X") e "No card da lista". Nas somas, "Se vazia, usar" troca a coluna na linha vazia (ex.: Quantidade Atual → Quantidade). No pacote JSON: telas.catalogo.cards.
+- Melhoria: o registro do catálogo não mostra mais a tabela de itens no alto (os itens continuam na tabela do formulário); ficam só os cards e os alertas.
+- Correção: no editor do Script, um campo marcado em "Campos que o script pode preencher" que deixou de existir (ex.: a chave mudou ao renomear o campo) aparece em vermelho para desmarcar — antes o aviso "não existe nos metadados" não tinha como ser resolvido.
+- Correção: a importação do pacote JSON aceita campos do tipo "titulo" (seção do formulário) — o pacote exportado pelo portal era recusado com 'tipo "titulo" inválido'. Exemplo: docs/exemplos/pacote-auditoria-checklist.json (auditoria com tarefa Script que preenche o checklist com as 18 perguntas padrão).
+
+## [1.4.43] - 2026-12-22
+
+- Melhoria: ajustes e correções internas.
+
+## [1.4.42] - 2026-12-17
 - Melhoria: Colunas da tabela mostram a chave de cada coluna (usada em scripts e integrações). Em tabelas já usadas nas etapas, a chave de uma coluna nova não muda ao renomear (ex.: "coluna2").
 - Melhoria: Testar script avisa quando o script devolve campos que não estão marcados em "Campos que o script pode preencher" (esses não são gravados).
 - Melhoria: a tarefa Script pode preencher campos do tipo Tabela (devolva a lista de linhas em valores). Exemplo: docs/exemplos/script-atualizar-saldo-itens.js desconta a Quantidade Aderida da Quantidade Atual de cada item da ata.

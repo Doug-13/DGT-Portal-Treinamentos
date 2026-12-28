@@ -1,0 +1,384 @@
+{
+  "formato": "dgt-portal/pacote-processo@1",
+  "processo": {
+    "codigo": "PRO-NC",
+    "nome": "Não conformidade (com plano de ação)",
+    "descricao": "Exemplo: o plano 5W2H abre um registro de Plano de ação por linha; as respostas voltam para o 5W2H.",
+    "area": "PRO"
+  },
+  "metadados": [
+    {
+      "chave": "descricao",
+      "rotulo": "Descrição da não conformidade",
+      "tipo": "textoLongo"
+    },
+    {
+      "chave": "causaRaiz",
+      "rotulo": "Causa raiz",
+      "tipo": "textoLongo"
+    },
+    {
+      "chave": "planoAcao",
+      "rotulo": "Plano de ação 5W2H",
+      "tipo": "tabela",
+      "largura": "inteira",
+      "colunas": [
+        {
+          "chave": "identificadorAcao",
+          "rotulo": "Identificador da ação",
+          "tipo": "texto",
+          "obrigatoria": true
+        },
+        {
+          "chave": "oQue",
+          "rotulo": "O quê",
+          "tipo": "texto",
+          "obrigatoria": true
+        },
+        {
+          "chave": "porQue",
+          "rotulo": "Por quê",
+          "tipo": "texto"
+        },
+        {
+          "chave": "quem",
+          "rotulo": "Quem",
+          "tipo": "usuario",
+          "obrigatoria": true
+        },
+        {
+          "chave": "quando",
+          "rotulo": "Quando",
+          "tipo": "data",
+          "obrigatoria": true
+        },
+        {
+          "chave": "onde",
+          "rotulo": "Onde",
+          "tipo": "texto"
+        },
+        {
+          "chave": "como",
+          "rotulo": "Como",
+          "tipo": "texto"
+        },
+        {
+          "chave": "quanto",
+          "rotulo": "Quanto",
+          "tipo": "texto"
+        },
+        {
+          "chave": "tipoAcao",
+          "rotulo": "Tipo de ação",
+          "tipo": "lista",
+          "opcoes": [
+            "Corretiva",
+            "Preventiva",
+            "Melhoria"
+          ]
+        },
+        {
+          "chave": "status",
+          "rotulo": "Status",
+          "tipo": "texto"
+        },
+        {
+          "chave": "dataImplementacao",
+          "rotulo": "Data da implementação",
+          "tipo": "data"
+        },
+        {
+          "chave": "evidencia",
+          "rotulo": "Evidência",
+          "tipo": "texto"
+        },
+        {
+          "chave": "linkRegistro",
+          "rotulo": "Link do registro",
+          "tipo": "texto"
+        },
+        {
+          "chave": "registroAcao",
+          "rotulo": "Registro da ação",
+          "tipo": "texto"
+        }
+      ]
+    },
+    {
+      "chave": "acoesAbertas",
+      "rotulo": "Planos de ação abertos",
+      "tipo": "documentos"
+    },
+    {
+      "chave": "implementacaoConferida",
+      "rotulo": "Implementação conferida?",
+      "tipo": "simNao"
+    }
+  ],
+  "fluxo": {
+    "elementos": [
+      {
+        "id": "inicio",
+        "tipo": "inicio",
+        "nome": "Início"
+      },
+      {
+        "id": "registrar",
+        "tipo": "tarefaHumana",
+        "nome": "Registrar NC",
+        "prazoDiasUteis": 2,
+        "responsaveis": [
+          {
+            "tipo": "autorRevisao"
+          }
+        ],
+        "acoes": [
+          {
+            "chave": "enviar",
+            "rotulo": "Enviar",
+            "resultado": "concluido",
+            "principal": true
+          }
+        ],
+        "campos": [
+          {
+            "chave": "descricao",
+            "obrigatorio": true
+          }
+        ]
+      },
+      {
+        "id": "planejar",
+        "tipo": "tarefaHumana",
+        "nome": "Analisar causa e planejar",
+        "prazoDiasUteis": 5,
+        "responsaveis": [
+          {
+            "tipo": "gestorArea"
+          }
+        ],
+        "acoes": [
+          {
+            "chave": "enviarPlano",
+            "rotulo": "Enviar plano",
+            "resultado": "concluido",
+            "principal": true
+          }
+        ],
+        "campos": [
+          {
+            "chave": "descricao",
+            "somenteLeitura": true
+          },
+          {
+            "chave": "causaRaiz",
+            "obrigatorio": true
+          },
+          {
+            "chave": "planoAcao",
+            "obrigatorio": true,
+            "modoColunas": {
+              "status": "oculta",
+              "dataImplementacao": "oculta",
+              "evidencia": "oculta",
+              "linkRegistro": "oculta",
+              "registroAcao": "oculta"
+            }
+          }
+        ]
+      },
+      {
+        "id": "abrirAcoes",
+        "tipo": "subprocesso",
+        "nome": "Abrir planos de ação",
+        "subprocesso": {
+          "fluxo": "PRO-PA",
+          "origem": "tabela",
+          "campoTabela": "planoAcao",
+          "campoReferencias": "acoesAbertas",
+          "tipoDocumento": "PA",
+          "titulo": "{pai.codigo} · {coluna:identificadorAcao} — {coluna:oQue}",
+          "autor": "coluna:quem",
+          "aguardar": "todos",
+          "mapeamentos": [
+            {
+              "origem": "coluna:identificadorAcao",
+              "destino": "identificadorAcao",
+              "somenteLeitura": true
+            },
+            {
+              "origem": "coluna:oQue",
+              "destino": "oQue",
+              "somenteLeitura": true
+            },
+            {
+              "origem": "coluna:porQue",
+              "destino": "porQue",
+              "somenteLeitura": true
+            },
+            {
+              "origem": "coluna:quem",
+              "destino": "quem",
+              "somenteLeitura": true
+            },
+            {
+              "origem": "coluna:quando",
+              "destino": "quando",
+              "somenteLeitura": true
+            },
+            {
+              "origem": "coluna:onde",
+              "destino": "onde",
+              "somenteLeitura": true
+            },
+            {
+              "origem": "coluna:como",
+              "destino": "como",
+              "somenteLeitura": true
+            },
+            {
+              "origem": "coluna:quanto",
+              "destino": "quanto",
+              "somenteLeitura": true
+            },
+            {
+              "origem": "coluna:tipoAcao",
+              "destino": "tipoAcao",
+              "somenteLeitura": true
+            }
+          ],
+          "retornos": [
+            {
+              "origem": "situacao",
+              "destino": "status"
+            },
+            {
+              "origem": "campo:dataImplementacao",
+              "destino": "dataImplementacao"
+            },
+            {
+              "origem": "campo:evidencia",
+              "destino": "evidencia"
+            },
+            {
+              "origem": "campo:linkRegistro",
+              "destino": "linkRegistro"
+            },
+            {
+              "origem": "codigo",
+              "destino": "registroAcao"
+            }
+          ]
+        }
+      },
+      {
+        "id": "conferirImplementacao",
+        "tipo": "tarefaHumana",
+        "nome": "Conferir implementação",
+        "prazoDiasUteis": 3,
+        "responsaveis": [
+          {
+            "tipo": "autorRevisao"
+          }
+        ],
+        "acoes": [
+          {
+            "chave": "confirmar",
+            "rotulo": "Confirmar implementação",
+            "resultado": "concluido",
+            "principal": true
+          }
+        ],
+        "campos": [
+          {
+            "chave": "planoAcao",
+            "somenteLeitura": true
+          },
+          {
+            "chave": "acoesAbertas",
+            "somenteLeitura": true
+          },
+          {
+            "chave": "implementacaoConferida",
+            "obrigatorio": true
+          }
+        ]
+      },
+      {
+        "id": "fim",
+        "tipo": "fim",
+        "nome": "NC encerrada"
+      }
+    ],
+    "transicoes": [
+      {
+        "de": "inicio",
+        "para": "registrar"
+      },
+      {
+        "de": "registrar",
+        "para": "planejar"
+      },
+      {
+        "de": "planejar",
+        "para": "abrirAcoes"
+      },
+      {
+        "de": "abrirAcoes",
+        "para": "conferirImplementacao"
+      },
+      {
+        "de": "conferirImplementacao",
+        "para": "fim"
+      }
+    ]
+  },
+  "ambiente": {
+    "nome": "Não conformidades (exemplo)",
+    "chave": "nc-exemplo-plano",
+    "icone": "alertTriangle",
+    "prefixoCodigo": "NCX",
+    "rotuloRegistro": "NC",
+    "liberadoParaTodos": true,
+    "telas": {
+      "visoes": [
+        {
+          "nome": "Aguardando você",
+          "filtro": {
+            "tipo": "aguardandoVoce"
+          }
+        },
+        {
+          "nome": "Aguardando ações",
+          "filtro": {
+            "tipo": "etapas",
+            "etapas": [
+              "abrirAcoes"
+            ]
+          }
+        }
+      ],
+      "colunas": [
+        "codigo",
+        "titulo",
+        "etapa",
+        "prazo",
+        "situacao"
+      ],
+      "etapas": [
+        {
+          "id": "registrar",
+          "rotulo": "Registro"
+        },
+        {
+          "id": "planejar",
+          "rotulo": "Plano"
+        },
+        {
+          "id": "conferirImplementacao",
+          "rotulo": "Conferência"
+        }
+      ]
+    }
+  }
+}

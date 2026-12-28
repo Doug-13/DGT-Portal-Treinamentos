@@ -79,14 +79,30 @@ describe('Apresentação catálogo', () => {
     expect(abertos).toEqual(['r1']);
   });
 
-  it('painel do registro mostra totais e a situação de cada item', () => {
+  it('painel do registro sem cards mostra os totais padrão e não mostra a tabela de itens', () => {
     act(() => {
       ReactDOM.render(<PainelCatalogo config={CONFIG_CATALOGO_PADRAO} valores={valores} />, raiz);
     });
     const texto = raiz.textContent || '';
     expect(texto).toContain('Usado em adesões');
     expect(texto).toContain('R$ 1.500,00');
-    expect(texto).toContain('Esgotado');
-    expect(texto).toContain('Disponível');
+    expect(raiz.querySelector('table')).toBeNull();
+  });
+
+  it('painel do registro mostra os cards configurados', () => {
+    const config = {
+      ...CONFIG_CATALOGO_PADRAO,
+      cards: [
+        { id: 'total', rotulo: 'Valor da ata', calculo: 'somaProduto' as const, campo: 'itens', colunaA: 'quantidade', colunaB: 'valorUnitario', formato: 'moeda' as const },
+        { id: 'qtd', rotulo: 'Itens cadastrados', calculo: 'contagem' as const, campo: 'itens', formato: 'numero' as const, compararCom: 'total' }
+      ]
+    };
+    act(() => {
+      ReactDOM.render(<PainelCatalogo config={config} valores={valores} />, raiz);
+    });
+    const texto = raiz.textContent || '';
+    expect(texto).toContain('Valor da ata');
+    expect(texto).toContain('Itens cadastrados');
+    expect(texto).not.toContain('Usado em adesões');
   });
 });

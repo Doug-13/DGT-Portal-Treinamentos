@@ -325,6 +325,7 @@ const TabelaCampoFluxo: React.FC<ITabelaCampoFluxoProps> = ({
           dataverseService={dataverseService}
           usuarios={usuarios}
           placeholder="🔍 Buscar usuário..."
+          listaFlutuante={true}
           onAlterar={alterar}
         />
       );

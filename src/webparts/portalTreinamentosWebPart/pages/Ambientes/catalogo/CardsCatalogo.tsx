@@ -41,7 +41,9 @@ import {
 } from '../../Orcamento/orcamentoComum';
 
 import {
-  SeloAlerta
+  SeloAlerta,
+  corDoPercentual,
+  montarCards
 } from './PainelCatalogo';
 
 // ============================================================
@@ -70,6 +72,8 @@ const CORES_SITUACAO: Record<SituacaoRegistroAmbiente, { texto: string; cor: str
 const CardsCatalogo: React.FC<ICardsCatalogoProps> = (props) => {
   const { config, metadados } = props;
   const hoje = new Date();
+  // Cards marcados "na lista" (Personalizar telas › Cards).
+  const cardsLista = (config.cards || []).filter(card => !!card.lista);
   const campos = props.colunas
     .filter(chave => chave.indexOf(PREFIXO_CAMPO_COLUNA) === 0)
     .map(chave => metadados.find(item => item.chave === chave.substring(PREFIXO_CAMPO_COLUNA.length)))
@@ -134,6 +138,25 @@ const CardsCatalogo: React.FC<ICardsCatalogoProps> = (props) => {
               </div>
             )}
 
+            {cardsLista.length > 0 ? (
+              <div style={{ borderTop: `1px solid ${COR.borda}`, paddingTop: '8px', display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                {montarCards(config.cards || [], valores, metadados)
+                  .filter(item => !!item.card.lista)
+                  .map(item => (
+                    <div key={item.card.id}>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', gap: '8px', fontSize: '12px', color: COR.texto2 }}>
+                        <span>{item.card.rotulo} <strong style={{ color: COR.azul }}>{item.valor}</strong></span>
+                        {item.detalhe && <span style={{ whiteSpace: 'nowrap' }}>{item.detalhe}</span>}
+                      </div>
+                      {item.percentual !== undefined && (
+                        <div style={{ height: '6px', background: '#EEF2F6', borderRadius: '3px', marginTop: '4px' }} aria-label={`${item.card.rotulo}: ${formatarNumero(item.percentual, 1)}%`}>
+                          <div style={{ width: `${Math.min(100, Math.max(0, item.percentual))}%`, height: '6px', borderRadius: '3px', background: corDoPercentual(item.percentual) }} />
+                        </div>
+                      )}
+                    </div>
+                  ))}
+              </div>
+            ) : (config.cards || []).length === 0 && (
             <div style={{ borderTop: `1px solid ${COR.borda}`, paddingTop: '8px' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '12px', color: COR.texto2 }}>
                 <span>Saldo <strong style={{ color: COR.azul }}>{formatarMoeda(saldo.valorSaldo)}</strong></span>
@@ -147,6 +170,7 @@ const CardsCatalogo: React.FC<ICardsCatalogoProps> = (props) => {
                 {config.consumo.campo ? ` · ${saldo.consumos} em ${config.consumo.rotulo.toLowerCase()}` : ''}
               </div>
             </div>
+            )}
 
             {alertas.length > 0 && (
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: '4px' }}>

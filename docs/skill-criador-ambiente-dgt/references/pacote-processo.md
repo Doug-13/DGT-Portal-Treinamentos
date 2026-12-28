@@ -77,9 +77,27 @@ O fluxo do ambiente pode ser trocado depois em **Configuração → Trocar fluxo
 | `usuario` | pessoa da plataforma | |
 | `area` | área | |
 | `documento` / `documentos` | documento(s) referenciado(s) | |
-| `tabela` | linhas | `colunas` (obrigatório) |
+| `tabela` | linhas | `colunas` (obrigatório) — colunas podem ser `calculado` e ter `total` (ver abaixo) |
+| `titulo` | **seção** do formulário (só um título em destaque; não guarda valor) | `largura: "inteira"` |
 | `avaliacao` | matriz de critérios com nota, peso e faixas (Go/No-Go) | `avaliacao` (obrigatório) |
 | `componente` | tela personalizada: nativa (ex.: Montador de B.O.M.) ou HTML isolado | `componente` (obrigatório) — ver `docs/componentes.md` |
+
+### Colunas de tabela: `calculado` e `total`
+
+```json
+"colunas": [
+  { "chave": "quantidade", "rotulo": "Quantidade", "tipo": "numero", "total": true },
+  { "chave": "consumido", "rotulo": "Consumido", "tipo": "numero", "total": true },
+  { "chave": "saldo", "rotulo": "Saldo", "tipo": "calculado", "total": true,
+    "calculo": { "a": "quantidade", "operacao": "-", "b": "consumido", "casas": 2 } }
+]
+```
+
+- **`calculado`**: A (`-` `+` `*` `/`) B da mesma linha; `a`/`b` = colunas `numero`, `data` ou outra
+  `calculado`. Data − Data = dias. Em `-`/`+`, coluna vazia vale 0. Não é digitada nem obrigatória.
+- **`total: true`** (só `numero`/`calculado`): linha **Σ Total** no fim da tabela. Não some preços unitários.
+- **Chave da coluna**: em tabela já usada em etapas, a chave nasce `coluna`, `coluna2`… e não muda ao
+  renomear. Scripts e integrações usam a chave (aparece em Metadados › Colunas da tabela).
 
 ### Avaliação (`tipo: "avaliacao"`)
 
@@ -194,8 +212,11 @@ Todo fluxo tem **um** `inicio` e ao menos um `fim`.
   Opcionais: `obrigatorio`, `somenteLeitura`, `ajuda`, `mostrarQuando`, `obrigatorioQuando`
   (`{ campo, valor }`) e `validarNosResultados` (ex.: `["aprovado"]`: só exige ao aprovar).
 - **`modoColunas`** (campo `tabela`): como cada coluna aparece **nesta etapa** — `"oculta"` (não aparece;
-  o valor é mantido) ou `"leitura"` (aparece sem poder alterar). Coluna omitida = editável. Colunas ocultas ou
-  só de leitura não são exigidas na etapa. Ex.: o auditor preenche Resultado e Evidência; a coordenação vê tudo
+  o valor é mantido), `"leitura"` (aparece sem poder alterar), `"obrigatoria"` (exigida nesta etapa mesmo
+  que não seja obrigatória nos metadados) ou `"opcional"` (editável sem exigir, mesmo que obrigatória nos
+  metadados). Coluna omitida = como nos metadados. Colunas ocultas ou só de leitura não são exigidas na etapa.
+  Para ter colunas editáveis, o campo **não** pode estar com `somenteLeitura: true` (use o campo editável e
+  ponha as colunas travadas como `"leitura"`). Ex.: o auditor preenche Resultado e Evidência; a coordenação vê tudo
   e só preenche o Grau:
   `{ "chave": "checklist", "modoColunas": { "grau": "oculta", "natureza": "oculta" } }` na etapa do auditor e
   `{ "chave": "checklist", "modoColunas": { "numero": "leitura", "item": "leitura", "resultado": "leitura" } }` na da coordenação.
@@ -222,7 +243,7 @@ Todo fluxo tem **um** `inicio` e ao menos um `fim`.
 `acaoSistema`: `assinaturaDigital` (assinatura Clicksign — ver `docs/assinatura-digital.md`; signatários: `{ "origem": "campo", "campo": "<metadado usuario>" }` ou `{ "origem": "usuario", "email": "..." }`), `executarScript` (script — ver `docs/scripts.md`; também em ambientes), `publicarComRetreinamento`, `publicarSemRetreinamento`, `novaRevisao`,
 `novaSubRevisao`, `proximaRevisao`, `removerArquivoRevisao`.
 
-### Subprocesso (só documentos)
+### Subprocesso (documentos e ambientes)
 
 ```json
 {
@@ -256,7 +277,26 @@ Todo fluxo tem **um** `inicio` e ao menos um `fim`.
 | `titulo` | marcadores `{pai.codigo}`, `{pai.titulo}`, `{n}`, `{coluna:x}`, `{campo:x}` |
 | `autor` | `executor`, `autorPai` ou `coluna:<chave de coluna usuario>` |
 | `aguardar` | `nao` (segue) ou `todos` (espera todos os filhos concluírem) |
-| `mapeamentos` | `origem`: `coluna:x`, `campo:x`, `pai:referencia`, `pai:codigo`, `pai:titulo` → `destino`: chave de metadado do fluxo filho |
+| `mapeamentos` | `origem`: `coluna:x`, `campo:x`, `pai:referencia`, `pai:codigo`, `pai:titulo` → `destino`: chave de metadado do fluxo filho; `somenteLeitura: true` = o filho não altera |
+| `retornos` | **ambientes**, com `aguardar: "todos"`: quando cada filho termina, `origem` (`situacao`, `concluidoEm`, `codigo` ou `campo:<chave do filho>`) volta para `destino` = **coluna da linha de origem** (`origem: tabela`) ou campo do pai (`unico`) |
+
+**Uma ação por responsável (ex.: cada linha do 5W2H vai para o seu "Quem") = subprocesso**, não uma etapa
+"múltipla": cada linha vira **um registro** no ambiente filho (lista própria, "Aguardando você" de cada um,
+devolução só daquela ação dentro do fluxo filho; o administrador vê todos). No ambiente:
+
+- `autor: "coluna:quem"` (coluna **usuario**) → o filho é aberto em nome do responsável; no fluxo filho a
+  etapa de execução usa `autorRevisao`. Linha sem pessoa não vira registro.
+- `mapeamentos` levam as colunas do plano para o filho com `somenteLeitura: true`; no pacote do filho,
+  marque esses metadados com `"herdadoDoPai": true` (o validador aceita que só apareçam como leitura).
+- `retornos` trazem as respostas (Status, Data da implementação, Evidência, Link, código) para colunas do
+  5W2H no pai. Essas colunas ficam `"oculta"` na etapa de planejamento e `"leitura"` depois; elas **não**
+  fazem a linha virar registro novo numa nova passagem.
+- O pai fica parado no subprocesso e segue sozinho quando o último filho termina (ou é cancelado).
+- Importe **primeiro** o pacote do filho (ambiente + fluxo) e depois o do pai.
+
+Exemplos: `references/exemplos/pacote-plano-de-acao-nc.json` (filho: executar → conferir, com devolução)
+e `references/exemplos/pacote-nc-com-plano-de-acao.json` (pai: planejar 5W2H → subprocesso com retornos →
+conferir implementação).
 
 ## `fluxo.transicoes` (caminhos)
 
@@ -297,7 +337,9 @@ Se alguma falhar, o pacote ainda pode ser importado como **rascunho**; o portal 
 
 Cria um item no menu, ligado a este fluxo, com telas configuradas.
 **Use ambiente para solicitações/pedidos (não são documentos).** Fluxos com
-`subprocesso`, publicação ou revisão são de **documentos**: deixe sem `ambiente`.
+publicação são de **documentos**: deixe sem `ambiente`. `subprocesso` funciona nos dois (no ambiente,
+cria registros de outro ambiente).
+`eventoRevisao` vale no ambiente quando `telas.revisao.ativa` é `true` (abaixo).
 
 ```json
 {
@@ -327,8 +369,42 @@ Cria um item no menu, ligado a este fluxo, com telas configuradas.
 | `perfisPadrao` | `Funcionario`, `Editor`, `Gestor` |
 | `telas.visoes[].filtro.tipo` | `todos`, `aguardandoVoce`, `meus`, `atrasados`, `etapas` (`etapas: [ids]`), `situacao` (`situacoes: emAndamento/concluido/cancelado`), `campo` (`campo`, `valores`: campo lista/simNao) |
 | `telas.visoes[].cor` | `#0F6CBD` azul, `#B45309` laranja, `#B42318` vermelho, `#6B4FBB` roxo, `#107C10` verde, `#0E7490` ciano, `#64748B` cinza |
-| `telas.colunas` | `codigo, titulo, etapa, prazo, situacao, solicitante, area, criadoEm` ou `campo:<chave>` |
+| `telas.colunas` | `codigo, titulo, revisao, etapa, prazo, situacao, solicitante, area, criadoEm` ou `campo:<chave>` |
+| `telas.revisao` | `{ "ativa": true }` = **registros com revisão**: nasce Rev.00A e cada `eventoRevisao` do fluxo muda o número (`subrevisao` 00A→00B; `revisao` 00B→00 ou 00→01A; `novaRevisao` →01A; `fechar` 00B→00). Coluna `revisao` mostra na lista |
+| `telas.apresentacao` | `"lista"` (padrão) ou `"catalogo"` (cards por registro + indicadores no registro) |
+| `telas.catalogo` | itens/consumo/vigência do catálogo e `cards` (ver abaixo) |
 | `telas.etapas` | ids das etapas humanas, na ordem da barra; `rotulo` curto; `visivel: false` esconde |
+
+### Catálogo e cards (`telas.apresentacao: "catalogo"`)
+
+O fluxo é o mesmo; muda a apresentação: a lista vira cards e o registro mostra indicadores.
+
+```json
+"catalogo": {
+  "itens": { "campo": "itens", "colunaItem": "item", "colunaQuantidade": "quantidade", "colunaValor": "valorUnitario" },
+  "consumo": { "campo": "adesoes", "colunaItem": "item", "colunaQuantidade": "quantidade", "colunaValor": "valorUnitario", "rotulo": "Adesões" },
+  "vigencia": { "campo": "vigenciaFim", "alertaDias": 60 },
+  "saldoBaixoPercentual": 10,
+  "cards": [
+    { "id": "total", "rotulo": "Valor total", "calculo": "somaProduto", "campo": "itens", "colunaA": "quantidade", "colunaB": "valorUnitario", "formato": "moeda" },
+    { "id": "saldo", "rotulo": "Saldo", "calculo": "somaProduto", "campo": "itens", "colunaA": "quantidadeAtual", "colunaASeVazia": "quantidade", "colunaB": "valorUnitario", "formato": "moeda", "compararCom": "total", "lista": true },
+    { "id": "usado", "rotulo": "Usado", "calculo": "cards", "cardA": "total", "operacao": "-", "cardB": "saldo", "formato": "moeda" },
+    { "id": "pct", "rotulo": "% disponível", "calculo": "cards", "cardA": "saldo", "operacao": "/", "cardB": "total", "formato": "percentual" },
+    { "id": "fim", "rotulo": "Fim da vigência", "calculo": "campo", "campo": "vigenciaFim", "formato": "data", "lista": true }
+  ]
+}
+```
+
+| `calculo` | Usa | Resultado |
+|---|---|---|
+| `campo` | `campo` | valor do campo |
+| `somaColuna` | `campo` (tabela), `colunaA` [, `colunaASeVazia`] | Σ coluna A |
+| `somaProduto` | `campo` (tabela), `colunaA`, `colunaB` [, `colunaASeVazia`] | Σ (A × B) por linha |
+| `contagem` | `campo` (tabela) | nº de linhas preenchidas |
+| `cards` | `cardA`, `operacao`, `cardB` | conta entre cards (`/` em `percentual` = ×100) |
+
+`formato`: `moeda`, `numero`, `percentual`, `data`, `texto`. `compararCom`: barra e "de X".
+`lista: true`: aparece no card da visão geral. Sem `cards`, mostra os totais padrão (itens − consumo).
 
 Sem `telas`, as telas são geradas do fluxo. O ambiente ainda precisa ser **liberado
 em Usuários e acessos** (ou use `liberadoParaTodos` / `perfisPadrao`).

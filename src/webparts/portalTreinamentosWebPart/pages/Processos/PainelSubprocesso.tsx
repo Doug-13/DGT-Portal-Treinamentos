@@ -568,6 +568,69 @@ const PainelSubprocesso: React.FC<IPainelSubprocessoProps> = ({
           documento — assim ele mostra de onde veio.
         </div>
       </fieldset>
+
+      <fieldset style={grupo}>
+        <legend style={legenda}>Valores que voltam para este registro</legend>
+        <div style={{ ...ajuda, marginTop: 0 }}>
+          Quando cada registro criado <strong>terminar</strong>, estes valores voltam
+          {config.origem === 'tabela' ? <> para a <strong>linha de origem</strong> da tabela (ex.: Status, Data da implementação e Evidência nas colunas do 5W2H).</> : <> para um campo deste registro.</>}
+          {' '}Funciona nos ambientes; as colunas que recebem o retorno não fazem a linha virar registro novo.
+        </div>
+
+        {!fluxoEscolhido && <div style={ajuda}>Escolha primeiro o fluxo dos registros criados.</div>}
+
+        {fluxoEscolhido && (config.retornos || []).map((item, indice) => (
+          <div key={`ret-${indice}`} data-retorno={indice} style={{ display: 'grid', gridTemplateColumns: '1fr auto 1fr auto', gap: '6px', alignItems: 'center' }}>
+            <select
+              aria-label="Valor do registro criado"
+              value={item.origem}
+              disabled={!editavel}
+              onChange={evento => alterar({ retornos: (config.retornos || []).map((r, p) => (p === indice ? { ...r, origem: evento.target.value } : r)) })}
+              style={entrada}
+            >
+              <option value="">Valor do registro criado...</option>
+              <option value="situacao">Situação (Concluído / Cancelado)</option>
+              <option value="concluidoEm">Data em que terminou</option>
+              <option value="codigo">Código do registro criado</option>
+              {metadadosFilho.map(meta => <option key={meta.chave} value={`campo:${meta.chave}`}>{meta.rotulo}</option>)}
+            </select>
+            <span aria-hidden="true">→</span>
+            <select
+              aria-label={config.origem === 'tabela' ? 'Coluna da tabela de origem' : 'Campo deste registro'}
+              value={item.destino}
+              disabled={!editavel}
+              onChange={evento => alterar({ retornos: (config.retornos || []).map((r, p) => (p === indice ? { ...r, destino: evento.target.value } : r)) })}
+              style={entrada}
+            >
+              <option value="">{config.origem === 'tabela' ? 'Coluna da tabela...' : 'Campo deste registro...'}</option>
+              {(config.origem === 'tabela' ? colunas : metadados.filter(meta => meta.tipo !== 'tabela'))
+                .map(opcao => <option key={opcao.chave} value={opcao.chave}>{opcao.rotulo}</option>)}
+            </select>
+            <button
+              type="button"
+              disabled={!editavel}
+              onClick={() => alterar({ retornos: (config.retornos || []).filter((_r, p) => p !== indice) })}
+              style={botaoPequeno(true)}
+              aria-label="Remover retorno"
+            >
+              ✕
+            </button>
+          </div>
+        ))}
+
+        {fluxoEscolhido && editavel && (
+          <div>
+            <button type="button" onClick={() => alterar({ retornos: (config.retornos || []).concat({ origem: '', destino: '' }) })} style={botaoPequeno()}>
+              + Retorno
+            </button>
+          </div>
+        )}
+        {config.aguardar !== 'todos' && (config.retornos || []).length > 0 && (
+          <div style={{ ...ajuda, color: '#B45309' }}>
+            ⚠ O retorno é aplicado quando este registro confere os filhos — use “Aguardar todos terminarem” para que ele fique completo antes de seguir.
+          </div>
+        )}
+      </fieldset>
     </div>
   );
 };

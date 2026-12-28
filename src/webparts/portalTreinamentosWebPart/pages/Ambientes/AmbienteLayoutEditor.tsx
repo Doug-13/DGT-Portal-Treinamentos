@@ -32,6 +32,8 @@ import {
   normalizarConfigCatalogo
 } from '../../services/ambientes/catalogo';
 
+import EditorCardsCatalogo from './catalogo/EditorCardsCatalogo';
+
 import {
   COR,
   CaixaMensagem,
@@ -235,7 +237,7 @@ const AmbienteLayoutEditor: React.FC<IAmbienteLayoutEditorProps> = (props) => {
             <label style={{ display: 'flex', gap: '8px', alignItems: 'flex-start', fontSize: '13px', color: COR.azul, cursor: 'pointer', marginTop: '6px' }}>
               <input type="radio" name="apresentacao" checked={layout.apresentacao === 'catalogo'} onChange={() => setLayout(atual => ({ ...atual, apresentacao: 'catalogo', catalogo: normalizarConfigCatalogo(atual.catalogo) }))} />
               <span>
-                <strong>Catálogo</strong> — um card por registro com valor, saldo, vigência e alertas; no registro, o painel de itens e saldo.
+                <strong>Catálogo</strong> — um card por registro com os indicadores e alertas; no registro, os cards configurados abaixo.
                 Os campos escolhidos nas colunas da lista aparecem no card.
               </span>
             </label>
@@ -289,6 +291,13 @@ const AmbienteLayoutEditor: React.FC<IAmbienteLayoutEditorProps> = (props) => {
                     Saldo baixo (% da quantidade)
                     <input type="number" min={0} max={100} value={cfg.saldoBaixoPercentual} onChange={evento => alterar({ saldoBaixoPercentual: Math.min(100, Math.max(0, Number(evento.target.value) || 0)) })} style={{ ...campo, marginTop: '3px' }} />
                   </label>
+                  <div style={{ gridColumn: '1 / -1', marginTop: '4px' }}>
+                    <EditorCardsCatalogo
+                      cards={cfg.cards || []}
+                      metadados={metadados}
+                      onAlterar={cards => setLayout(atual => ({ ...atual, catalogo: normalizarConfigCatalogo({ ...(atual.catalogo || cfg), cards }) }))}
+                    />
+                  </div>
                   {avisos.length > 0 && (
                     <div style={{ gridColumn: '1 / -1' }}>
                       <CaixaMensagem tipo="alerta" texto={avisos.join('\n')} />

@@ -564,7 +564,8 @@ export class FluxoService {
   public async retomarSubprocesso(
     revisaoId: string,
     ator: IFluxoAtor,
-    avaliarFilhos: (pedido: ISubprocessoSolicitado) => Promise<boolean>,
+    // Pode alterar instancia.valores (retorno dos filhos para o pai).
+    avaliarFilhos: (pedido: ISubprocessoSolicitado, instancia: IFluxoInstancia) => Promise<boolean>,
     contexto?: IContextoExecucaoFluxo,
     forcarComentario?: string
   ): Promise<IResultadoExecucao> {
@@ -589,8 +590,15 @@ export class FluxoService {
     const forcado = forcarComentario !== undefined;
 
     if (!forcado) {
-      const todos = await avaliarFilhos(pedido);
+      const estadoAntes = JSON.stringify([instancia.valores || {}, instancia.subprocessos || []]);
+      const todos = await avaliarFilhos(pedido, instancia);
       if (!todos) {
+        // Filhos que já terminaram (marca de concluído e retorno dos
+        // valores): grava no pai sem seguir, para o painel mostrar o
+        // andamento real.
+        if (JSON.stringify([instancia.valores || {}, instancia.subprocessos || []]) !== estadoAntes && definicao) {
+          await this.gravar(instancia, this.contextoGravacao(definicao, instancia, contexto), contexto);
+        }
         const pendentes = pedido.filhos.filter(item => !item.concluido).length;
         return {
           ok: false,

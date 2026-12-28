@@ -1,0 +1,254 @@
+{
+  "formato": "dgt-portal/pacote-processo@1",
+  "processo": {
+    "codigo": "AUD",
+    "nome": "AUDITORIA",
+    "descricao": "Fluxo dos registros do ambiente \"Auditoria\" (criado pelo portal).",
+    "area": "PRO"
+  },
+  "metadados": [
+    {
+      "chave": "checklistDeAuditoria",
+      "rotulo": "CHECKLIST DE AUDITORIA",
+      "tipo": "titulo",
+      "largura": "inteira"
+    },
+    {
+      "chave": "processoAuditado",
+      "rotulo": "Processo auditado",
+      "tipo": "texto",
+      "largura": "metade"
+    },
+    {
+      "chave": "responsavelDoProcesso",
+      "rotulo": "Responsável do processo",
+      "tipo": "usuario",
+      "largura": "metade"
+    },
+    {
+      "chave": "documentosDeReferenciaCodigoRevisao",
+      "rotulo": "Documentos de referência (código / revisão)",
+      "tipo": "documentos",
+      "largura": "metade"
+    },
+    {
+      "chave": "tipoDeAuditoria",
+      "rotulo": "Tipo de auditoria",
+      "tipo": "texto",
+      "largura": "metade"
+    },
+    {
+      "chave": "registrosAmostrados",
+      "rotulo": "Registros amostrados",
+      "tipo": "texto",
+      "largura": "metade"
+    },
+    {
+      "chave": "horarioInicioFim",
+      "rotulo": "Horário (início / fim)",
+      "tipo": "texto",
+      "largura": "metade"
+    },
+    {
+      "chave": "dataDaAuditoria",
+      "rotulo": "Data da auditoria",
+      "tipo": "data",
+      "largura": "metade"
+    },
+    {
+      "chave": "setorArea",
+      "rotulo": "Setor / área",
+      "tipo": "area",
+      "largura": "metade"
+    },
+    {
+      "chave": "auditor",
+      "rotulo": "Auditor",
+      "tipo": "usuario",
+      "largura": "metade"
+    },
+    {
+      "chave": "entrevistados",
+      "rotulo": "Entrevistados",
+      "tipo": "tabela",
+      "colunas": [
+        {
+          "chave": "entrevistados",
+          "rotulo": "Entrevistados",
+          "tipo": "usuario",
+          "obrigatoria": true
+        }
+      ],
+      "largura": "metade"
+    },
+    {
+      "chave": "periodoDaAmostra",
+      "rotulo": "Período da amostra",
+      "tipo": "lista",
+      "opcoes": [
+        "presencial",
+        "remoto"
+      ],
+      "largura": "metade"
+    },
+    {
+      "chave": "aInformacaoDocumentada",
+      "rotulo": "Checklist de verificação",
+      "tipo": "tabela",
+      "colunas": [
+        {
+          "chave": "n",
+          "rotulo": "Nº",
+          "tipo": "numero",
+          "obrigatoria": true
+        },
+        {
+          "chave": "bloco",
+          "rotulo": "Bloco",
+          "tipo": "texto"
+        },
+        {
+          "chave": "resultado",
+          "rotulo": "Resultado",
+          "tipo": "lista",
+          "opcoes": [
+            "C",
+            "NC",
+            "OBS",
+            "OM",
+            "N/A"
+          ]
+        },
+        {
+          "chave": "itemVerificado",
+          "rotulo": "Item verificado",
+          "tipo": "texto"
+        }
+      ],
+      "largura": "inteira"
+    }
+  ],
+  "fluxo": {
+    "elementos": [
+      {
+        "id": "inicio",
+        "tipo": "inicio",
+        "nome": "Início",
+        "posicao": {
+          "x": 40,
+          "y": 76,
+          "largura": 36,
+          "altura": 36
+        }
+      },
+      {
+        "id": "preencherChecklist",
+        "tipo": "tarefaSistema",
+        "nome": "Preencher checklist",
+        "subtitulo": "Script",
+        "acaoSistema": "executarScript",
+        "script": {
+          "codigo": "// Script: Preencher checklist da auditoria\n// Roda no início do fluxo (antes da Elaboração) e preenche a tabela\n// do checklist com as 18 perguntas padrão. Se a tabela já tiver\n// linhas, não altera nada (não apaga respostas já dadas).\n\nconst TABELA = 'aInformacaoDocumentada'; // chave da tabela do checklist\n\nconst PERGUNTAS = [\n  ['Informação documentada', 'Os POPs, ITs, fluxogramas e formulários em uso estão na revisão vigente da Lista Mestra?'],\n  ['Informação documentada', 'Os documentos estão disponíveis no Portal de Treinamentos, sem cópias locais ou modelos antigos em uso?'],\n  ['Informação documentada', 'Os documentos foram aprovados pelo gestor da área e validados pela área de Processos?'],\n  ['Entradas e saídas', 'As entradas chegam completas, conforme o critério de entrada do POP?'],\n  ['Entradas e saídas', 'Entradas incompletas são devolvidas ou tratadas como o POP define, com registro?'],\n  ['Entradas e saídas', 'As saídas atendem ao que o POP define e são entregues a quem deve recebê-las?'],\n  ['Execução', 'A execução segue a sequência do fluxograma e as ITs vigentes?'],\n  ['Execução', 'Cada etapa é executada e aprovada pelo responsável definido no POP?'],\n  ['Execução', 'Os pontos de decisão e os prazos definidos no POP são cumpridos?'],\n  ['Execução', 'Não há tarefas fora do mapeamento nem mudanças na forma de trabalhar sem aviso à área de Processos?'],\n  ['Pessoas e recursos', 'Os responsáveis conhecem o POP e as etapas sob sua responsabilidade?'],\n  ['Pessoas e recursos', 'Os sistemas, ferramentas e modelos previstos estão disponíveis e são usados?'],\n  ['Interfaces', 'A passagem para a área seguinte ocorre pelo canal definido, com registro?'],\n  ['Interfaces', 'A área seguinte recebe a entrega completa, sem retrabalho por falta de informação?'],\n  ['Registros e rastreabilidade', 'Os registros previstos no POP existem, estão completos e guardados no local definido?'],\n  ['Registros e rastreabilidade', 'É possível rastrear a demanda do início ao fim (datas, responsáveis e versões)?'],\n  ['Melhoria e tratamento de desvios', 'As ações de auditorias anteriores foram implementadas e são eficazes?'],\n  ['Melhoria e tratamento de desvios', 'Desvios percebidos pela própria área foram registrados e comunicados à área de Processos?']\n];\n\nlet atuais = [];\ntry { atuais = JSON.parse(entrada.valores[TABELA] || '[]'); } catch (e) { atuais = []; }\nconst preenchidas = (Array.isArray(atuais) ? atuais : []).filter(l => l && Object.keys(l).some(c => String(l[c] || '').trim() !== ''));\n\nif (preenchidas.length > 0) {\n  return { mensagem: `Checklist já tinha ${preenchidas.length} linha(s); nada foi alterado.` };\n}\n\nconst linhas = PERGUNTAS.map((p, i) => ({ n: String(i + 1), bloco: p[0], itemVerificado: p[1] }));\n\nreturn {\n  valores: { [TABELA]: linhas },\n  mensagem: `Checklist preenchido com ${linhas.length} perguntas.`\n};\n",
+          "camposSaida": [
+            "aInformacaoDocumentada"
+          ],
+          "tempoLimiteSegundos": 20
+        },
+        "posicao": {
+          "x": 140,
+          "y": 54,
+          "largura": 136,
+          "altura": 80
+        }
+      },
+      {
+        "id": "elaboracao",
+        "tipo": "tarefaHumana",
+        "nome": "Elaboração",
+        "subtitulo": "Autor da revisão",
+        "prazoDiasUteis": 5,
+        "responsaveis": [
+          {
+            "tipo": "autorRevisao",
+            "descricao": "Autor da revisão"
+          }
+        ],
+        "acoes": [
+          {
+            "chave": "concluir",
+            "rotulo": "Concluir",
+            "resultado": "concluido",
+            "principal": true,
+            "exigeComentario": false
+          }
+        ],
+        "campos": [],
+        "statusDocumento": "Elaboração",
+        "posicao": {
+          "x": 330,
+          "y": 54,
+          "largura": 136,
+          "altura": 80
+        }
+      },
+      {
+        "id": "fim",
+        "tipo": "fim",
+        "nome": "Fim",
+        "posicao": {
+          "x": 550,
+          "y": 76,
+          "largura": 36,
+          "altura": 36
+        }
+      }
+    ],
+    "transicoes": [
+      {
+        "de": "inicio",
+        "para": "preencherChecklist",
+        "padrao": true,
+        "pontos": [
+          {
+            "x": 76,
+            "y": 94
+          },
+          {
+            "x": 140,
+            "y": 94
+          }
+        ]
+      },
+      {
+        "de": "preencherChecklist",
+        "para": "elaboracao",
+        "padrao": true,
+        "pontos": [
+          {
+            "x": 276,
+            "y": 94
+          },
+          {
+            "x": 330,
+            "y": 94
+          }
+        ]
+      },
+      {
+        "de": "elaboracao",
+        "para": "fim",
+        "padrao": true,
+        "pontos": [
+          {
+            "x": 466,
+            "y": 94
+          },
+          {
+            "x": 550,
+            "y": 94
+          }
+        ]
+      }
+    ]
+  }
+}

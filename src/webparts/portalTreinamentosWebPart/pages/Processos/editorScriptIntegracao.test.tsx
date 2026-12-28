@@ -67,6 +67,29 @@ describe('Editor do script: integrações liberadas', () => {
     expect(config.integracoes).toEqual([]);
   });
 
+  it('campo marcado que não existe mais aparece para desmarcar', async () => {
+    let config: IConfigScript = { codigo: 'return {};', camposSaida: ['aInformacaoDocumentada'] };
+    const render = (): void => {
+      ReactDOM.render(
+        <EditorScript
+          config={config}
+          editavel={true}
+          nomeTarefa="Script"
+          metadados={[{ chave: 'informacaoDocumentada', rotulo: 'Informação documentada', tipo: 'tabela', colunas: [] }]}
+          carregarIntegracoes={async () => []}
+          onAlterar={novo => { config = novo; render(); }}
+        />,
+        raiz
+      );
+    };
+    act(() => { render(); });
+    await esperar();
+    expect(raiz.textContent).toContain('não existe nos metadados');
+    act(() => { (raiz.querySelector('input[aria-label="Desmarcar aInformacaoDocumentada, que não existe mais"]') as HTMLInputElement).click(); });
+    expect(config.camposSaida).toEqual([]);
+    expect(raiz.textContent).not.toContain('não existe nos metadados');
+  });
+
   it('sem acesso à lista: o campo vira texto livre, em maiúsculas', async () => {
     let config: IConfigScript = { codigo: 'return {};', camposSaida: [] };
     act(() => {
