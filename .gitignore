@@ -56,3 +56,4 @@ analise-dataverse-*
 *.antes-*
 *.patch
 *.diff
+scripts/dataverse/vinculos-*.csv
