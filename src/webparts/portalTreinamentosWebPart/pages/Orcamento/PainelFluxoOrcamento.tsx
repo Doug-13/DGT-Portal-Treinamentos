@@ -145,7 +145,7 @@ export interface IPainelFluxoOrcamentoProps {
 // Ajuda do campo: ícone "?" ao lado do rótulo. O texto aparece ao passar
 // o mouse, ao focar com o teclado ou ao tocar (celular); fica oculto o
 // resto do tempo, para não poluir o formulário.
-const AjudaCampo: React.FC<{ texto: string; id: string }> = ({ texto, id }) => {
+export const AjudaCampo: React.FC<{ texto: string; id: string }> = ({ texto, id }) => {
   const [aberta, setAberta] = React.useState(false);
   return (
     <span style={{ position: 'relative', display: 'inline-flex', marginLeft: '6px', verticalAlign: 'middle' }}>
@@ -206,7 +206,7 @@ const AjudaCampo: React.FC<{ texto: string; id: string }> = ({ texto, id }) => {
 };
 
 // Valor de um campo só de leitura. Links longos viram "Abrir link".
-const ValorLeitura: React.FC<{ texto: string }> = ({ texto }) => {
+export const ValorLeitura: React.FC<{ texto: string }> = ({ texto }) => {
   if (!texto) {
     return <span style={{ color: COR.texto2 }}>—</span>;
   }
@@ -222,6 +222,105 @@ const ValorLeitura: React.FC<{ texto: string }> = ({ texto }) => {
 
 // Tipos que sempre ocupam a linha inteira e têm desenho próprio.
 const TIPOS_LARGOS = ['tabela', 'textoLongo', 'avaliacao', 'componente'];
+
+// ------------------------------------------------------------
+// CAMPOS SOMENTE LEITURA (etapa já concluída, ou o Fim)
+//
+// Mesmo desenho da tela de preenchimento — rótulo em cima, valor numa
+// caixa de campo, largura configurada no metadado (linha inteira,
+// metade, 1/3...), títulos de seção e regra de exibição — só que
+// ninguém edita. Tabelas, avaliação e componente usam o próprio
+// desenho, travados.
+// ------------------------------------------------------------
+export interface ICamposLeituraFluxoProps {
+  campos: IFluxoCampo[];
+  valores: Record<string, string>;
+  usuarios?: Array<{ id: string; nome: string }>;
+  dataverseService?: DataverseService;
+  // Prefixo dos ids (evita repetir ids entre etapas).
+  idPrefixo?: string;
+}
+
+export const CamposLeituraFluxo: React.FC<ICamposLeituraFluxoProps> = (props) => {
+  const prefixo = props.idPrefixo || 'leitura';
+  const usuarios = props.usuarios || [];
+  const visiveis = props.campos.filter(item => campoVisivel(item, props.valores));
+  if (visiveis.length === 0) {
+    return <div style={{ fontSize: '13px', color: COR.texto2 }}>Esta etapa não tem campos.</div>;
+  }
+  const grade = usaGradeDefinida(visiveis);
+  const caixa: React.CSSProperties = { ...campo, background: '#F8FAFC', minHeight: '36px', whiteSpace: 'pre-line' };
+  const valorDo = (item: IFluxoCampo): React.ReactNode => {
+    const valor = props.valores[item.chave] || '';
+    const id = `${prefixo}-${item.chave}`;
+    if (item.tipo === 'tabela') {
+      return (
+        <TabelaCampoFluxo
+          id={id}
+          rotulo={item.rotulo}
+          colunas={item.colunas || []}
+          modoColunas={item.modoColunas}
+          valor={valor}
+          somenteLeitura={true}
+          usuarios={usuarios}
+          dataverseService={props.dataverseService}
+          onAlterar={() => undefined}
+        />
+      );
+    }
+    if (item.tipo === 'avaliacao') {
+      return <CampoAvaliacaoFluxo id={id} rotulo={item.rotulo} config={item.avaliacao} valor={valor} desabilitado={true} />;
+    }
+    if (item.tipo === 'componente') {
+      return (
+        <CampoComponenteFluxo
+          id={id}
+          rotulo={item.rotulo}
+          config={item.componente}
+          valor={valor}
+          desabilitado={true}
+          dataverseService={props.dataverseService}
+          valoresRegistro={props.valores}
+        />
+      );
+    }
+    const arquivo = item.tipo === 'arquivo' ? lerValorArquivo(valor) : undefined;
+    return (
+      <div style={caixa} aria-readonly="true">
+        {arquivo
+          ? <a href={arquivo.url} target="_blank" rel="noopener noreferrer" style={{ color: '#0B5CAB', fontWeight: 600, overflowWrap: 'anywhere' }}>📄 {arquivo.nome}</a>
+          : <ValorLeitura texto={formatarValorCampo(item.tipo, valor)} />}
+      </div>
+    );
+  };
+  return (
+    <div
+      data-campos-leitura="sim"
+      style={{ display: 'grid', gridTemplateColumns: grade ? 'repeat(12, minmax(0, 1fr))' : 'repeat(auto-fill, minmax(260px, 1fr))', gap: '12px' }}
+    >
+      {visiveis.map(item => item.tipo === 'titulo'
+        ? (
+          <div key={item.chave} style={{ gridColumn: '1 / -1', display: 'flex', alignItems: 'center', fontSize: '12px', fontWeight: 700, color: COR.texto2, textTransform: 'uppercase', letterSpacing: '.5px', borderBottom: `1px solid ${COR.borda}`, paddingBottom: '4px', marginTop: '4px' }}>
+            {item.rotulo}
+            {item.ajuda && <AjudaCampo texto={item.ajuda} id={`ajuda-${prefixo}-${item.chave}`} />}
+          </div>
+        )
+        : (
+          <div
+            key={item.chave}
+            data-campo={item.chave}
+            style={{ minWidth: 0, gridColumn: grade ? `span ${colunasDoCampo(item)}` : (TIPOS_LARGOS.indexOf(item.tipo) >= 0 ? '1 / -1' : undefined) }}
+          >
+            <span style={{ display: 'flex', alignItems: 'center', fontSize: '12.5px', fontWeight: 700, color: COR.azul, marginBottom: '4px' }}>
+              {item.rotulo}
+              {item.ajuda && <AjudaCampo texto={item.ajuda} id={`ajuda-${prefixo}-${item.chave}`} />}
+            </span>
+            {valorDo(item)}
+          </div>
+        ))}
+    </div>
+  );
+};
 
 const PainelFluxoOrcamento: React.FC<IPainelFluxoOrcamentoProps> = (props) => {
 
