@@ -17,6 +17,10 @@ import {
 } from '../fluxo/valorDocumento';
 
 import {
+  formatarValorArquivo
+} from '../fluxo/valorArquivo';
+
+import {
   lerLinhasTabela
 } from '../fluxo/valoresTabela';
 
@@ -168,6 +172,9 @@ export const converterValor = (
       const documentos = lerValorDocumentos(bruto);
       return { texto: cortar(documentos.length > 0 ? documentos.map(rotuloDocumento).join('; ') : bruto) };
     }
+    // Arquivo numa célula de tabela: só o nome (o endereço fica no registro).
+    case 'arquivo':
+      return { texto: cortar(formatarValorArquivo(bruto)) };
     default:
       return { texto: cortar(bruto) };
   }

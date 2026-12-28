@@ -160,7 +160,11 @@ e `exigirCusto`: `sim`/`nao`). Exemplo completo: `docs/exemplos/pacote-arquitetu
 Componente **não** pode ser usado em condição de caminho.
 
 Colunas de `tabela`: `{ "chave", "rotulo", "tipo", "obrigatoria"?, "opcoes"? }` com
-`tipo` em `texto, textoLongo, numero, data, simNao, lista, usuario, documento, documentos, area`.
+`tipo` em `texto, textoLongo, numero, data, simNao, lista, usuario, documento, documentos, area, arquivo`.
+
+- **`arquivo`** (ambientes): botão *Anexar arquivo* em cada linha; vai para o SharePoint (pasta dos
+  anexos do registro) e a célula vira link para abrir. Um arquivo por célula; nomes repetidos são
+  numerados; não entra no *Colar do Excel*. Quem envia precisa de edição na biblioteca.
 
 ### Regra de exibição do campo (`exibirQuando`)
 

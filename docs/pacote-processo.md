@@ -81,6 +81,23 @@ O fluxo do ambiente pode ser trocado depois em **Configuração → Trocar fluxo
 | `avaliacao` | matriz de critérios com nota, peso e faixas (Go/No-Go) | `avaliacao` (obrigatório) |
 | `componente` | tela personalizada: nativa (ex.: Montador de B.O.M.) ou HTML isolado | `componente` (obrigatório) — ver `docs/componentes.md` |
 
+### Coluna de arquivo (tabela, ambientes)
+
+A coluna `tipo: "arquivo"` mostra o botão **Anexar arquivo** em cada linha. O
+arquivo vai para o SharePoint, na pasta dos anexos do registro, e a célula fica
+com o nome em forma de link (abre em outra aba, também nas etapas só de leitura).
+
+```json
+{ "chave": "arquivo", "rotulo": "Arquivo", "tipo": "arquivo", "obrigatoria": true }
+```
+
+- Um arquivo por célula; para vários, use mais de uma linha.
+- Se a pasta já tiver um arquivo com o mesmo nome, o novo é numerado: `print (2).png`.
+- **Limpar** ou remover a linha não apaga o arquivo da pasta.
+- A coluna não entra no *Colar do Excel*.
+- Quem envia precisa de permissão de **edição** na biblioteca do SharePoint.
+- Em fluxos de documento (fora dos ambientes) a coluna só mostra o que já foi enviado.
+
 ### Coluna calculada (tabela)
 
 Numa `tabela`, a coluna `tipo: "calculado"` é preenchida pelo portal a

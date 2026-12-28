@@ -8,29 +8,8 @@ começando por "- Novo:", "- Melhoria:" ou "- Correção:". No próximo
 
 ## [Não publicado]
 
-## [1.4.54] - 2026-12-28
-
-- Novo: ambientes — motor no servidor (Fase 3, parte 1). Plugin IndexarValoresAmbientePlugin mantém dgt_ambientevalor a cada gravação de dgt_valoresjson, venha de onde vier (mesma regra do portal, na mesma transação). Plugin GerarCodigoRegistroAmbientePlugin define o código PREFIXO-ANO-0001 no servidor com contador travado por ambiente (sem códigos repetidos); o portal lê o código definitivo após criar. Rodar criar-tabelas-ambientes.ps1 (colunas dgt_sequencialano, dgt_ultimosequencial, dgt_bloqueiosequencial), atualizar a DLL, registrar os passos (docs/ambientes.md) e usar Reindexar registros uma vez por ambiente.
-
-## [1.4.53] - 2026-12-28
-
-- Novo: Evento de revisão sobre um documento válido abre uma NOVA revisão. Revisão sem letra (Rev.00, Rev.01) é documento válido e nunca é alterada: quando o fluxo chega num Evento de revisão com ela, o portal cria um novo registro de revisão (ex.: Rev.01A, em Elaboração, sem arquivo), o fluxo continua nele e o fluxo da revisão válida termina ali com um passo "Fluxo continua na nova revisão". Rascunhos (com letra, ex.: Rev.01A → Rev.01B → Rev.01) continuam renumerados no próprio registro. O status das etapas passa a ser gravado sempre na revisão do próprio fluxo.
-
-## [1.4.52] - 2026-12-28
-
-- Corrigido: revisão vigente passa a ser imutável. Depois de publicada, o portal não muda mais o status (não volta para Elaboração/Aprovação nem é cancelada) nem o número dela; ao tentar, aparece a mensagem "A revisão Rev.XX já está vigente... crie uma nova revisão". As ações do fluxo (status da etapa, evento de revisão, remover arquivo, publicar) só agem na revisão do próprio fluxo. Na exclusão de documento, a revisão que foi vigente fica inativa mas mantém o status.
-
-## [1.4.51] - 2026-12-23
-
-- Melhoria: ao abrir uma atividade anterior do registro (barra de etapas) e no quadro do Fim, os metadados aparecem como na tela de preenchimento — rótulo em cima, valor numa caixa de campo, a largura configurada no metadado (linha inteira, metade, 1/3...), títulos de seção e regras de exibição —, só que somente leitura. Tabelas aparecem como tabela travada.
-
-## [1.4.50] - 2026-12-23
-
-- Corrigido: registro encerrado passa a mostrar os "Metadados exibidos no fim" da versão publicada do fluxo, mesmo que o registro tenha começado numa versão anterior (antes, campos marcados no Fim depois do início do registro não apareciam e a tela mostrava só "Fluxo encerrado").
-
-## [1.4.49] - 2026-12-23
-
-- Corrigido: voltou a seta ‹ / › que recolhe o painel esquerdo do registro dos ambientes (Dados do documento, Histórico, Ver fluxo). Recolhido, o painel mostra só os ícones e a tela usa a largura toda; a escolha fica guardada no navegador. A seta tinha sumido numa atualização da tela do registro.
+- Novo: tabelas dos fluxos — coluna do tipo "Arquivo": cada linha tem o botão "Anexar arquivo" (salvo no SharePoint, na pasta dos anexos do registro) e o nome do arquivo vira link para abrir o documento, inclusive nas etapas só de leitura. Arquivos com o mesmo nome são numerados ("print (2).png"). Vale nos ambientes. Ver docs/pacote-processo.md.
+- Melhoria: ambientes — ao consultar uma etapa ou um registro concluído, os campos de tabela aparecem inteiros (antes, só "3 linhas").
 - Melhoria: Fornecedores — opção "Providenciado pela DGT" no tipo de documento (ex.: código de ética e conduta): o documento continua no checklist, mas sai dos e-mails de pedido ao fornecedor ("Ficha recebida" e "Documentos pendentes"). Coluna nova dgt_providenciadodgt (rodar criar-tabelas-fornecedores.ps1) e DLL do plugin. Ver docs/fornecedores.md, seção 9e.
 - Correção: Fornecedores — webhook do Clicksign recusava a ficha assinada com "assinadoEm inválido" quando a data vinha com fuso (ex.: -03:00): o plugin lia a data do payload entre aspas. Datas ISO do payload passam a ser lidas corretamente (atualizar a DLL do plugin).
 - Melhoria: Fornecedores — Configuração não segura do plugin com JSON inválido deixa de passar em silêncio: o plugin usa os padrões, registra no rastreamento (sem o conteúdo) e as consultas, o lote, a consulta manual e o reenvio da ficha mostram um aviso no portal. Chaves obsoletas (clicksignSignatarioDgtNome/Email) são ignoradas e só o nome delas vai ao rastreamento. Referência de todas as chaves em docs/fornecedores.md, seção 4 (atualizar a DLL do plugin).

@@ -19,6 +19,10 @@ import {
 } from '../valorDocumento';
 
 import {
+  lerValorArquivo
+} from '../valorArquivo';
+
+import {
   PREFIXO_CAMPO,
   PREFIXO_COLUNA
 } from './regrasSubprocesso';
@@ -51,7 +55,7 @@ export interface ICompatibilidade {
 }
 
 const TEXTUAIS = ['texto', 'textoLongo'];
-const CONVERTIVEIS_EM_TEXTO = ['texto', 'textoLongo', 'numero', 'data', 'lista', 'simNao', 'usuario', 'area', 'documento', 'documentos'];
+const CONVERTIVEIS_EM_TEXTO = ['texto', 'textoLongo', 'numero', 'data', 'lista', 'simNao', 'usuario', 'area', 'documento', 'documentos', 'arquivo'];
 
 const normalizar = (texto: string): string =>
   (texto || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toLowerCase();
@@ -135,6 +139,8 @@ export const adaptarValor = (
       // Área e Usuário têm { id, nome }; a sigla identifica a Área.
       const area = /"sigla"\s*:/.test(texto) ? lerValorArea(texto) : undefined;
       if (area) { return area.sigla ? `${area.sigla} — ${area.nome}` : area.nome; }
+      const arquivo = lerValorArquivo(texto);
+      if (arquivo) { return arquivo.url ? `${arquivo.nome} — ${arquivo.url}` : arquivo.nome; }
       const usuario = lerValorUsuario(texto);
       if (usuario) { return usuario.nome; }
       const documentos = lerValorDocumentos(texto);
@@ -142,6 +148,9 @@ export const adaptarValor = (
       if (texto === 'sim' || texto === 'nao') { return texto === 'sim' ? 'Sim' : 'Não'; }
       return texto;
     }
+    // O filho aponta para o mesmo arquivo (não faz cópia no SharePoint).
+    case 'arquivo':
+      return lerValorArquivo(texto) ? texto : undefined;
     case 'usuario':
       return lerValorUsuario(texto) ? texto : undefined;
     case 'area':

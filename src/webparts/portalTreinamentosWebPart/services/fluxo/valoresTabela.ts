@@ -19,6 +19,11 @@ import {
   validarValorArea
 } from './valorArea';
 
+import {
+  formatarValorArquivo,
+  validarValorArquivo
+} from './valorArquivo';
+
 // ============================================================
 // VALORES DE METADADOS DO TIPO TABELA
 //
@@ -337,7 +342,9 @@ export const validarCelula = (
         ? validarValorDocumentos(coluna.rotulo, coluna.tipo, texto)
         : coluna.tipo === 'area'
           ? validarValorArea(coluna.rotulo, texto)
-          : '';
+          : coluna.tipo === 'arquivo'
+            ? validarValorArquivo(coluna.rotulo, texto)
+            : '';
 
   if (erroJson) {
     // Sem o ponto final (o chamador monta a frase).
@@ -472,6 +479,9 @@ export const formatarCelula = (
   }
   if (coluna.tipo === 'area') {
     return formatarValorArea(valor);
+  }
+  if (coluna.tipo === 'arquivo') {
+    return formatarValorArquivo(valor);
   }
 
   return valor;
