@@ -8,6 +8,10 @@ começando por "- Novo:", "- Melhoria:" ou "- Correção:". No próximo
 
 ## [Não publicado]
 
+## [1.4.53] - 2026-12-28
+
+- Novo: Evento de revisão sobre um documento válido abre uma NOVA revisão. Revisão sem letra (Rev.00, Rev.01) é documento válido e nunca é alterada: quando o fluxo chega num Evento de revisão com ela, o portal cria um novo registro de revisão (ex.: Rev.01A, em Elaboração, sem arquivo), o fluxo continua nele e o fluxo da revisão válida termina ali com um passo "Fluxo continua na nova revisão". Rascunhos (com letra, ex.: Rev.01A → Rev.01B → Rev.01) continuam renumerados no próprio registro. O status das etapas passa a ser gravado sempre na revisão do próprio fluxo.
+
 ## [1.4.52] - 2026-12-28
 
 - Corrigido: revisão vigente passa a ser imutável. Depois de publicada, o portal não muda mais o status (não volta para Elaboração/Aprovação nem é cancelada) nem o número dela; ao tentar, aparece a mensagem "A revisão Rev.XX já está vigente... crie uma nova revisão". As ações do fluxo (status da etapa, evento de revisão, remover arquivo, publicar) só agem na revisão do próprio fluxo. Na exclusão de documento, a revisão que foi vigente fica inativa mas mantém o status.

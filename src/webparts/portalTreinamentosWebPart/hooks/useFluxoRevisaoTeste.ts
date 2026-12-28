@@ -21,6 +21,11 @@ import {
 } from '../components/fluxo/executarScriptIsolado';
 
 import {
+  deveAbrirNovaRevisao,
+  separarInstanciaNovaRevisao
+} from '../services/fluxo/novaRevisaoPeloEvento';
+
+import {
   SubprocessoService
 } from '../services/fluxo/subprocesso/SubprocessoService';
 
@@ -701,41 +706,142 @@ export const useFluxoRevisaoTeste = (
       ),
 
     // Publicação REAL (só no Dataverse; no teste é apenas simulada).
-    executarAcoesSistema: local || !dataverseService || !revisaoEmAndamento
+    executarAcoesSistema: local || !dataverseService
       ? undefined
       : async (acoes: AcaoSistemaFluxo[], novaInstancia: IFluxoInstancia): Promise<void> => {
 
-        // Renumerar, remover arquivo, publicar: sempre na revisão DESTE
-        // fluxo, e nunca numa revisão que já esteja vigente (a vigente é
-        // imutável — ver utils/revisaoVigenteImutavel.ts).
-        const mexeNaRevisao =
-          acoes.some(acao =>
-            acao === 'novaRevisao' || acao === 'novaSubRevisao' || acao === 'proximaRevisao' ||
-            acao === 'removerArquivoRevisao' || acao === 'publicarComRetreinamento' || acao === 'publicarSemRetreinamento');
+        // A revisão DESTE fluxo (não a "em andamento" da tela, que pode
+        // ser outra). Sem ela na lista, lê do Dataverse.
+        const daLista: IDocumentoRevisao | undefined =
+          (revisoes || []).find(item => mesmaRevisao(item.id, novaInstancia.revisaoId));
 
-        if (mexeNaRevisao) {
-          if (!mesmaRevisao(novaInstancia.revisaoId, revisaoEmAndamento.id)) {
-            throw new Error(
-              `este fluxo é da revisão ${novaInstancia.revisao || ''}, mas a revisão em andamento do documento é ${revisaoEmAndamento.revisao}. Recarregue a página.`
-            );
-          }
-          await dataverseService.garantirRevisaoNaoVigente(revisaoEmAndamento.id);
-        }
+        const lidoAlvo =
+          await dataverseService.obterRegistro(
+            'dgt_documentorevisao',
+            novaInstancia.revisaoId,
+            ['dgt_revisao', 'dgt_arquivourl']
+          );
 
-        // 1) Evento de revisão: grava o rótulo que o motor calculou
-        //    (00 → 00A, 00B → 00) ANTES de publicar, para a revisão já
-        //    ser publicada com o número certo.
+        // Número gravado agora (fonte da verdade para "documento válido").
+        const rotuloGravado =
+          lidoAlvo
+            ? String((lidoAlvo.registro as Record<string, unknown>).dgt_revisao || '')
+            : (daLista ? daLista.revisao : '');
+
+        // Revisão em que as tarefas abaixo gravam (troca para a nova
+        // revisão quando o evento abre um registro novo).
+        const destino: { alvo: IDocumentoRevisao } = {
+          alvo: daLista || {
+            id: novaInstancia.revisaoId,
+            revisao: rotuloGravado,
+            arquivoUrl: lidoAlvo ? String((lidoAlvo.registro as Record<string, unknown>).dgt_arquivourl || '') : ''
+          } as IDocumentoRevisao
+        };
+
+        // 1) Evento de revisão.
+        //    • Revisão SEM letra (documento válido, ex.: Rev.00): nunca é
+        //      alterada — abre um NOVO registro (ex.: Rev.01A) e o fluxo
+        //      continua nele (services/fluxo/novaRevisaoPeloEvento.ts).
+        //    • Rascunho COM letra (Rev.01A): grava o novo número no próprio
+        //      registro (01A → 01B, 01B → 01), ANTES de publicar.
         const renumerou =
           acoes.some(acao => acao === 'novaRevisao' || acao === 'novaSubRevisao' || acao === 'proximaRevisao');
 
-        if (
+        let abriuNovaRevisao = false;
+
+        if (renumerou && deveAbrirNovaRevisao(rotuloGravado, novaInstancia.revisao)) {
+
+          const repetida =
+            (revisoes || []).find(
+              item =>
+                !revisaoCancelada(item) &&
+                (item.revisao || '').trim().toLowerCase() === novaInstancia.revisao.trim().toLowerCase()
+            );
+
+          if (repetida) {
+            throw new Error(
+              `o documento já possui a revisão ${repetida.revisao}. A ${rotuloGravado} é um documento válido e não é alterada; conclua ou cancele a ${repetida.revisao} antes.`
+            );
+          }
+
+          const statusElaboracao =
+            await dataverseService.getChoiceOptionValue('dgt_documentorevisao', 'dgt_status', 'Elaboração');
+
+          const motivo =
+            `Aberta pelo fluxo "${definicaoAtual ? definicaoAtual.nome : 'do processo'}" (evento de revisão) a partir da ${rotuloGravado}.`;
+
+          const criada =
+            await dataverseService.criarDocumentoRevisaoComResponsavel(
+              documento ? documento.id : novaInstancia.documentoId,
+              (contexto && contexto.usuarioId) || autorIdRef.current || '',
+              {
+                dgt_name: `${documento ? documento.codigo : 'Documento'} - ${novaInstancia.revisao}`.substring(0, 100),
+                dgt_revisao: novaInstancia.revisao,
+                dgt_datarevisao: dataIso(0),
+                dgt_motivoalteracao: motivo,
+                dgt_descricaoalteracoes: motivo,
+                dgt_requerretreinamento: false,
+                dgt_justificativa: '',
+                dgt_status: statusElaboracao,
+                // Só vira a ativa quando for publicada.
+                dgt_ativa: false
+              }
+            );
+
+          const novoId =
+            String(criada.dgt_documentorevisaoid || '').replace(/[{}]/g, '').toLowerCase();
+
+          if (!novoId) {
+            throw new Error('a nova revisão não pôde ser criada no Dataverse.');
+          }
+
+          const separada =
+            separarInstanciaNovaRevisao(novaInstancia, {
+              novoRevisaoId: novoId,
+              rotuloAnterior: rotuloGravado,
+              agora: new Date().toISOString()
+            });
+
+          // Fluxo do registro atual: encerrado no evento (número e status
+          // dele não mudam).
+          await persistencia.repositorio.salvar(
+            separada.anterior,
+            {
+              fluxoRegistroId: definicaoAtual ? definicaoAtual.registroId : undefined,
+              rotuloRevisao: `${documento ? documento.codigo : ''} ${rotuloGravado}`.trim()
+            }
+          );
+
+          // A gravação seguinte (FluxoService) vai para o novo registro.
+          Object.keys(novaInstancia).forEach(chave => { delete (novaInstancia as unknown as Record<string, unknown>)[chave]; });
+          Object.assign(novaInstancia, separada.nova);
+
+          if (documento) {
+            await new DocumentoHistoricoService(dataverseService)
+              .registrarSemInterromper({
+                documentoId: documento.id,
+                tipo: 'REVISAO_CRIADA',
+                titulo: 'Nova revisão criada pelo fluxo',
+                descricao: `Revisão ${separada.nova.revisao} aberta pelo evento de revisão. A ${rotuloGravado} é um documento válido e não foi alterada.`,
+                revisao: { id: novoId, revisao: separada.nova.revisao } as IDocumentoRevisao,
+                statusNovo: 'Elaboração',
+                motivo,
+                usuarioId: contexto ? contexto.usuarioId : undefined,
+                usuarioNome: contexto ? contexto.nome : 'Sistema'
+              });
+          }
+
+          destino.alvo = { id: novoId, revisao: separada.nova.revisao, arquivoUrl: '', responsavelId: contexto ? contexto.usuarioId : undefined } as IDocumentoRevisao;
+          abriuNovaRevisao = true;
+
+        } else if (
           renumerou &&
           novaInstancia.revisao &&
-          novaInstancia.revisao !== revisaoEmAndamento.revisao
+          novaInstancia.revisao !== rotuloGravado
         ) {
           await dataverseService.atualizarRegistro(
             'dgt_documentorevisao',
-            revisaoEmAndamento.id,
+            destino.alvo.id,
             {
               dgt_revisao: novaInstancia.revisao,
               dgt_name: `${documento ? documento.codigo : 'Documento'} - ${novaInstancia.revisao}`.substring(0, 100)
@@ -746,21 +852,25 @@ export const useFluxoRevisaoTeste = (
         // 2) Evento de revisão com "Remover o arquivo": a revisão segue
         //    SEM arquivo e o novo é anexado numa etapa seguinte. O
         //    arquivo anterior NÃO é apagado do SharePoint (continua no
-        //    histórico como "dados anteriores").
+        //    histórico como "dados anteriores"). Nova revisão já nasce
+        //    sem arquivo: nada a remover.
         if (
+          !abriuNovaRevisao &&
           acoes.indexOf('removerArquivoRevisao') >= 0 &&
-          revisaoEmAndamento.arquivoUrl
+          destino.alvo.arquivoUrl
         ) {
           // Guarda o endereço removido no estado do fluxo: se um
           // administrador voltar um passo, o arquivo é restaurado.
           Object.assign(
             novaInstancia.valores,
-            { [CHAVE_ARQUIVO_ANTERIOR]: revisaoEmAndamento.arquivoUrl }
+            { [CHAVE_ARQUIVO_ANTERIOR]: destino.alvo.arquivoUrl }
           );
+
+          await dataverseService.garantirRevisaoNaoVigente(destino.alvo.id);
 
           await dataverseService.atualizarRegistro(
             'dgt_documentorevisao',
-            revisaoEmAndamento.id,
+            destino.alvo.id,
             {
               dgt_arquivourl: ''
             }
@@ -773,9 +883,9 @@ export const useFluxoRevisaoTeste = (
                 tipo: 'ARQUIVO_SUBSTITUIDO',
                 titulo: 'Arquivo da revisão removido pelo fluxo',
                 descricao: 'O novo arquivo será anexado numa etapa seguinte. O arquivo anterior continua no SharePoint.',
-                revisao: revisaoEmAndamento,
+                revisao: destino.alvo,
                 dadosAnteriores: {
-                  arquivoUrl: revisaoEmAndamento.arquivoUrl
+                  arquivoUrl: destino.alvo.arquivoUrl
                 },
                 usuarioId: contexto ? contexto.usuarioId : undefined,
                 usuarioNome: contexto ? contexto.nome : 'Sistema'
@@ -806,8 +916,8 @@ export const useFluxoRevisaoTeste = (
                       titulo: documento.titulo,
                       areaId: documento.areaId || ''
                     },
-                    revisaoId: revisaoEmAndamento.id,
-                    autorPaiId: autorIdRef.current || revisaoEmAndamento.responsavelId,
+                    revisaoId: destino.alvo.id,
+                    autorPaiId: autorIdRef.current || destino.alvo.responsavelId,
                     usuarioId: contexto ? contexto.usuarioId : '',
                     usuarioNome: contexto ? contexto.nome : 'Sistema'
                   }
@@ -834,7 +944,7 @@ export const useFluxoRevisaoTeste = (
         // Rótulo fora do padrão (ex.: "Atualização") viraria "Rev.00" e
         // duplicaria a revisão vigente: bloqueia com mensagem clara.
         const rotuloParaPublicar =
-          novaInstancia.revisao || revisaoEmAndamento.revisao;
+          novaInstancia.revisao || destino.alvo.revisao;
 
         if (!rotuloRevisaoValido(rotuloParaPublicar)) {
           throw new Error(
@@ -849,7 +959,7 @@ export const useFluxoRevisaoTeste = (
         const mesmoNumero =
           (revisoes || []).find(
             item =>
-              item.id !== revisaoEmAndamento.id &&
+              item.id !== destino.alvo.id &&
               !revisaoCancelada(item) &&
               (item.revisao || '').trim().toLowerCase() === novaInstancia.revisao.toLowerCase()
           );
@@ -863,7 +973,7 @@ export const useFluxoRevisaoTeste = (
         const resultadoPublicacao =
           await new RevisaoDocumentoAdminService(dataverseService)
           .publicar({
-            documentoRevisaoId: revisaoEmAndamento.id,
+            documentoRevisaoId: destino.alvo.id,
             requerRetreinamento: comRetreinamento,
             justificativa:
               (valores.justificativaRetreinamento || '').trim() ||
@@ -883,7 +993,7 @@ export const useFluxoRevisaoTeste = (
             await new TreinamentoDocumentoControleService(dataverseService)
               .aoPublicarRevisao(
                 documento.id,
-                revisaoEmAndamento.id,
+                destino.alvo.id,
                 resultadoPublicacao,
                 contexto ? contexto.nome : ''
               );
@@ -913,15 +1023,14 @@ export const useFluxoRevisaoTeste = (
     instanciaAtual: IFluxoInstancia
   ): Promise<void> => {
 
-    if (local || !dataverseService || !revisaoEmAndamento || instanciaAtual.status === 'concluido') {
+    if (local || !dataverseService || instanciaAtual.status === 'concluido') {
       return;
     }
 
-    // Só a revisão DESTE fluxo. Fluxo de outra revisão (ex.: o da
-    // vigente, aberto para consulta) nunca muda o status de ninguém.
-    if (!mesmaRevisao(instanciaAtual.revisaoId, revisaoEmAndamento.id)) {
-      return;
-    }
+    // Sempre a revisão DESTE fluxo (pode ser uma revisão recém-aberta
+    // pelo evento de revisão, ainda fora da lista da tela).
+    const daLista =
+      (revisoes || []).find(item => mesmaRevisao(item.id, instanciaAtual.revisaoId));
 
     const etapa =
       definicaoAtual.elementos.find(item => item.id === instanciaAtual.elementoAtualId);
@@ -946,11 +1055,11 @@ export const useFluxoRevisaoTeste = (
     const normalizar = (valor: string): string =>
       (valor || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
 
-    if (normalizar(revisaoEmAndamento.status || '') === normalizar(status)) {
+    if (daLista && normalizar(daLista.status || '') === normalizar(status)) {
       return;
     }
 
-    await dataverseService.alterarStatusDocumentoRevisao(revisaoEmAndamento.id, status);
+    await dataverseService.alterarStatusDocumentoRevisao(instanciaAtual.revisaoId, status);
   };
 
   const carregar =
