@@ -8,7 +8,11 @@ import {
   interpretarPacote
 } from '../pacoteProcesso/pacoteProcesso';
 
+import { ehAcaoDeDevolucao } from '../fluxo/FluxoEngine';
+
 import {
+  bloqueioJustificativaIntegracoes,
+  textoIntegracoes,
   dadosConclusaoPeloFluxo,
   documentosManuaisPendentes,
   ETAPAS_FLUXO_HOMOLOGACAO,
@@ -183,6 +187,54 @@ describe('Homologação no motor de fluxos', () => {
     const doGateway = transicoes.filter(t => t.de === 'precisa-integracoes');
     expect(doGateway.filter(t => t.quando && t.quando.campo === 'encaminharIntegracoes' && t.quando.valor === 'Sim').map(t => t.para)).toEqual(['integracoes']);
     expect(doGateway.filter(t => t.padrao).map(t => t.para)).toEqual(['homologado']);
+  });
+
+  // Bug de dez/2026: "Voltar a pedir documentos" era tratada pelo motor
+  // como devolução (palavra "devol") e devolução só volta para etapa já
+  // percorrida — mas "Documentos pendentes" é pulada quando a documentação
+  // já chega completa. A ação agora é um avanço comum.
+  it('"Pedir mais documentos" na Análise Suprimentos não é devolução e vai para Documentos pendentes', () => {
+    const json = JSON.parse(pacote()) as {
+      fluxo: {
+        elementos: Array<{ id: string; acoes?: Array<{ chave: string; rotulo: string; resultado: string; exigeComentario?: boolean }> }>;
+        transicoes: Array<{ de: string; para: string; quando?: { resultado?: string } }>;
+      };
+    };
+    const sup = json.fluxo.elementos.filter(e => e.id === 'analise-suprimentos')[0];
+    const pedir = (sup.acoes || []).filter(a => a.chave === 'pedirDocumentos')[0];
+    expect(pedir).toBeDefined();
+    expect(pedir.exigeComentario).toBe(true);
+    expect(ehAcaoDeDevolucao(pedir)).toBe(false);
+    const destino = json.fluxo.transicoes.filter(t => t.de === 'analise-suprimentos' && t.quando && t.quando.resultado === pedir.resultado).map(t => t.para);
+    expect(destino).toEqual(['documentos-pendentes']);
+
+    // Toda ação de devolução que sobrou volta para etapa sempre percorrida
+    // antes dela (Jurídico → Análise Suprimentos).
+    json.fluxo.elementos.forEach(e => (e.acoes || []).filter(a => ehAcaoDeDevolucao(a)).forEach(a => {
+      const para = json.fluxo.transicoes.filter(t => t.de === e.id && t.quando && t.quando.resultado === a.resultado).map(t => t.para);
+      expect({ etapa: e.id, para }).toEqual({ etapa: 'analise-juridico', para: ['analise-suprimentos'] });
+    }));
+  });
+
+  it('Integrações = "Não" exige justificativa ao enviar ao Jurídico; o Jurídico vê (somente leitura)', () => {
+    expect(bloqueioJustificativaIntegracoes('analise-suprimentos', 'enviado', { encaminharIntegracoes: 'Não' })).toMatch(/justificativa/);
+    expect(bloqueioJustificativaIntegracoes('analise-suprimentos', 'enviado', { encaminharIntegracoes: 'Não', justificativaSemIntegracoes: '  ' })).toMatch(/justificativa/);
+    expect(bloqueioJustificativaIntegracoes('analise-suprimentos', 'enviado', { encaminharIntegracoes: 'Não', justificativaSemIntegracoes: 'Fornece só material, sem acesso às instalações' })).toBe('');
+    expect(bloqueioJustificativaIntegracoes('analise-suprimentos', 'enviado', { encaminharIntegracoes: 'Sim' })).toBe('');
+    // pedir mais documentos e outras etapas não exigem
+    expect(bloqueioJustificativaIntegracoes('analise-suprimentos', 'pedirDocumentos', { encaminharIntegracoes: 'Não' })).toBe('');
+    expect(bloqueioJustificativaIntegracoes('analise-juridico', 'aprovado', { encaminharIntegracoes: 'Não' })).toBe('');
+
+    expect(textoIntegracoes({ encaminharIntegracoes: 'Não', justificativaSemIntegracoes: 'Só material' })).toBe('Não — Só material');
+    expect(textoIntegracoes({ encaminharIntegracoes: 'Sim' })).toMatch(/^Sim/);
+    expect(textoIntegracoes({})).toBe('');
+
+    const json = JSON.parse(pacote()) as { metadados: Array<{ chave: string }>; fluxo: { elementos: Array<{ id: string; campos?: Array<{ chave: string; somenteLeitura?: boolean }> }> } };
+    expect(json.metadados.some(m => m.chave === 'justificativaSemIntegracoes')).toBe(true);
+    const campo = (etapa: string): { chave: string; somenteLeitura?: boolean } | undefined =>
+      (json.fluxo.elementos.filter(e => e.id === etapa)[0].campos || []).filter(c => c.chave === 'justificativaSemIntegracoes')[0];
+    expect(campo('analise-suprimentos')).toBeDefined();
+    expect(campo('analise-juridico') && campo('analise-juridico')!.somenteLeitura).toBe(true);
   });
 
   it('etapa Integrações do fluxo vira a coluna Integrações do kanban', () => {

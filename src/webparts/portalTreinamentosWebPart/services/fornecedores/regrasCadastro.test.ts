@@ -14,6 +14,7 @@ import {
 } from './modeloFornecedores';
 import {
   bloqueioEnvioJuridico,
+  declaracoesAssinadasManualmente,
   exigeProcuracao,
   fichaAssinada,
   podeMarcarPoderesConferidos,
@@ -102,6 +103,59 @@ describe('Declarações e ficha assinada', () => {
     expect(bloqueioEnvioJuridico(semAssinatura, ciclo('Atualização periódica'), 'analise-suprimentos', 'enviado')).toBe('');
     expect(bloqueioEnvioJuridico(semAssinatura, ciclo('Cadastro inicial'), 'analise-suprimentos', 'devolvido')).toBe('');
     expect(bloqueioEnvioJuridico(semAssinatura, ciclo('Cadastro inicial'), 'analise-juridico', 'aprovado')).toBe('');
+  });
+
+  // Caso real (dez/2026): ficha assinada durante a queda do webhook e
+  // registrada à mão em Documentos.
+  it('ficha registrada à mão (documento Vigente) libera o envio ao Jurídico', () => {
+    const semAssinatura = forn({ declaracoes: { aceitas: false, representante: '', cargo: '', local: '', data: '', situacao: 'Aguardando assinatura' } });
+    expect(bloqueioEnvioJuridico(semAssinatura, ciclo('Cadastro inicial'), 'analise-suprimentos', 'enviado', true)).toBe('');
+    expect(bloqueioEnvioJuridico(semAssinatura, ciclo('Cadastro inicial'), 'analise-suprimentos', 'enviado', false)).toMatch(/registre a ficha assinada em Documentos/);
+  });
+
+  it('registro manual marca as declarações como assinadas (data = emissão, sem envelope)', () => {
+    const aguardando: IDeclaracoesFicha = {
+      aceitas: false, representante: 'Fulano de Tal', cargo: 'Sócio', local: 'Cidade', data: '2026-12-01',
+      situacao: 'Aguardando assinatura', envelopeId: 'env-antigo', reenviadaEm: '2026-12-05'
+    };
+    const novo = declaracoesAssinadasManualmente(aguardando, '2026-12-10', { id: 'doc-1', url: 'https://x/ficha.pdf' });
+    expect(novo).toBeDefined();
+    expect(novo!.representante).toBe('Fulano de Tal');
+    expect(novo!.aceitas).toBe(true);
+    expect(novo!.envelopeId).toBeUndefined();
+    expect(novo!.documentoId).toBe('doc-1');
+    expect(novo!.origem).toBe('registro manual');
+    const sd = situacaoDeclaracoes(novo);
+    expect(sd.estado).toBe('assinadas');
+    expect(sd.texto).toBe('Assinadas em 10/12/2026 (registro manual)');
+    expect(fichaAssinada(forn({ declaracoes: novo }))).toBe(true);
+    // sem declarações (cadastro feito no portal) também marca
+    expect(situacaoDeclaracoes(declaracoesAssinadasManualmente(undefined, '2026-12-10', {})).estado).toBe('assinadas');
+    // já assinadas pelo Clicksign: não mexe; emissão inválida: não mexe
+    expect(declaracoesAssinadasManualmente({ ...aguardando, assinadoEm: '2026-12-08T14:30:00Z' }, '2026-12-10', {})).toBeUndefined();
+    expect(declaracoesAssinadasManualmente(aguardando, '', {})).toBeUndefined();
+  });
+
+  it('registrar a ficha assinada em Documentos grava as declarações e o histórico', async () => {
+    const atualizados: Array<Record<string, unknown>> = [];
+    const historico: string[] = [];
+    const dataverse = {
+      criarRegistro: (tabela: string, dados: Record<string, unknown>) => {
+        if (tabela.indexOf('historico') >= 0) { historico.push(String(dados.dgt_name)); }
+        return Promise.resolve('11111111-1111-1111-1111-111111111111');
+      },
+      referenciaLookup: () => Promise.resolve('/x(1)'),
+      atualizarRegistro: (_t: string, _id: string, dados: Record<string, unknown>) => { atualizados.push(dados); return Promise.resolve(); },
+      listarRegistros: () => Promise.resolve([{ dgt_declaracoes: JSON.stringify({ aceitas: false, representante: 'Fulano', cargo: '', local: '', data: '', situacao: 'Aguardando assinatura' }) }])
+    } as unknown as DataverseService;
+    const servico = new FornecedoresService(dataverse);
+    const tipo = { id: 't1', nome: 'Ficha cadastral assinada (SUP-CPL-01)', descricao: '', categorias: [], obrigatorio: true, exigeValidade: false, visibilidade: 'Interno', ordem: 100, ativo: true } as ITipoDocumentoFornecedor;
+    await servico.registrarDocumento(forn({ status: 'Em homologação' }),
+      { tipo, emissao: '2026-12-10', vencimento: '', linkArquivo: 'https://x/ficha.pdf', observacoes: '', titulo: '' } as never, [], 'Analista');
+    const gravado = atualizados.filter(d => d.dgt_declaracoes)[0];
+    expect(gravado).toBeDefined();
+    expect(situacaoDeclaracoes(JSON.parse(String(gravado.dgt_declaracoes))).estado).toBe('assinadas');
+    expect(historico).toContain('Ficha marcada como assinada (registro manual)');
   });
 });
 

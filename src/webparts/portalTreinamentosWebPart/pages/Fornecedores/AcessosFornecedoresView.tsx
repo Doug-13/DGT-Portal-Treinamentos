@@ -191,8 +191,8 @@ const AcessosFornecedoresView: React.FC<{
                         </td>
                         <td style={{ ...celula, fontSize: '13px' }}>
                           {PERMISSOES_FORNECEDORES.map(p => {
-                            // administrador já gerencia tipos; consultas manuais exigem a marcação
-                            const implicita = u.administra && p.id === 'tiposDocumento';
+                            // administrador já gerencia tipos e prestadores; consultas manuais exigem a marcação
+                            const implicita = u.administra && (p.id === 'tiposDocumento' || p.id === 'prestadores');
                             const marcada = implicita || (!!regra && regra.permissoes.indexOf(p.id) >= 0);
                             return (
                               <label key={p.id} style={{ display: 'flex', gap: '6px', alignItems: 'center', whiteSpace: 'nowrap' }}>

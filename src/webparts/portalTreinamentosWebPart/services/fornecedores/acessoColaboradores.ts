@@ -31,11 +31,12 @@ export type NivelColaboradores = 'nenhum' | 'semCpf' | 'completo';
 //                      criminais). Dado sensível: vale só para quem tem a
 //                      marcação, inclusive administradores. O plugin
 //                      confere de novo no servidor.
-export type PermissaoFornecedores = 'tiposDocumento' | 'consultasManuais';
+export type PermissaoFornecedores = 'tiposDocumento' | 'consultasManuais' | 'prestadores';
 
 export const PERMISSOES_FORNECEDORES: Array<{ id: PermissaoFornecedores; rotulo: string; descricao: string }> = [
   { id: 'tiposDocumento', rotulo: 'Gerencia tipos de documento', descricao: 'Cria e edita tipos de documento sem ser administrador do módulo.' },
-  { id: 'consultasManuais', rotulo: 'Executa consultas manuais', descricao: 'Consulta antecedentes criminais de sócios/representantes e vê o resultado. Vale também para administradores: marque só quem precisa.' }
+  { id: 'consultasManuais', rotulo: 'Executa consultas manuais', descricao: 'Consulta antecedentes criminais de sócios/representantes e vê o resultado. Vale também para administradores: marque só quem precisa.' },
+  { id: 'prestadores', rotulo: 'Gerencia prestadores terceiros', descricao: 'Vê a aba "Gestão de prestadores terceiros": documentos de todos os prestadores, vencimentos e exportação para Excel, sem CPF (ex.: técnico de segurança).' }
 ];
 
 // Linha de dgt_fornecedoracesso (uma por pessoa com regra própria).
@@ -71,6 +72,10 @@ export const podeGerenciarTipos = (administra: boolean, permissoes: PermissaoFor
 
 export const podeConsultasManuais = (permissoes: PermissaoFornecedores[]): boolean =>
   permissoes.indexOf('consultasManuais') >= 0;
+
+// Aba "Gestão de prestadores terceiros": administrador do módulo ou a permissão.
+export const podeGerenciarPrestadores = (administra: boolean, permissoes: PermissaoFornecedores[]): boolean =>
+  administra || permissoes.indexOf('prestadores') >= 0;
 
 // Pessoa com o módulo Fornecedores liberado (lista da aba Acessos).
 export interface IUsuarioModuloFornecedores {

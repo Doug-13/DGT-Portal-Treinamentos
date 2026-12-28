@@ -34,6 +34,7 @@ import {
   PermissaoFornecedores,
   nivelColaboradoresEfetivo,
   podeConsultasManuais,
+  podeGerenciarPrestadores,
   podeGerenciarTipos
 } from '../../services/fornecedores/acessoColaboradores';
 
@@ -57,6 +58,7 @@ import DetalheFornecedorView, { Secao } from './DetalheFornecedorView';
 import QuadroHomologacoesView from './QuadroHomologacoesView';
 import PendenciasHomologacaoView from './PendenciasHomologacaoView';
 import ContratosFornecedorView from './ContratosFornecedorView';
+import GestaoPrestadoresView from './GestaoPrestadoresView';
 import { IContextoFluxoHomologacao } from './HomologacaoFornecedorView';
 import TiposDocumentoView from './TiposDocumentoView';
 import RevisaoPeriodicaPainel, { fornecedoresEmRevisao } from './RevisaoPeriodicaPainel';
@@ -92,7 +94,7 @@ export interface IFornecedoresPageProps {
   siteUrl?: string;
 }
 
-type AbaFornecedores = 'visao' | 'pendencias' | 'lista' | 'homologacoes' | 'contratos' | 'tipos' | 'acessos';
+type AbaFornecedores = 'visao' | 'pendencias' | 'lista' | 'homologacoes' | 'contratos' | 'prestadores' | 'tipos' | 'acessos';
 
 const ABAS: Array<{ id: AbaFornecedores; rotulo: string }> = [
   { id: 'visao', rotulo: 'Visão geral' },
@@ -100,6 +102,7 @@ const ABAS: Array<{ id: AbaFornecedores; rotulo: string }> = [
   { id: 'lista', rotulo: 'Fornecedores' },
   { id: 'homologacoes', rotulo: 'Homologações' },
   { id: 'contratos', rotulo: 'Contratos' },
+  { id: 'prestadores', rotulo: 'Gestão de prestadores terceiros' },
   { id: 'tipos', rotulo: 'Tipos de documento' },
   { id: 'acessos', rotulo: 'Acessos' }
 ];
@@ -265,6 +268,7 @@ const FornecedoresPage: React.FC<IFornecedoresPageProps> = ({ dataverseService, 
   }, [servico, contexto]);
   const gerenciaTipos = podeGerenciarTipos(administra, permissoes);
   const consultasManuais = podeConsultasManuais(permissoes);
+  const gerenciaPrestadores = podeGerenciarPrestadores(administra, permissoes);
   const nivelColaboradores: NivelColaboradores = nivelCarregado
     ? nivelColaboradoresEfetivo(administra, nivelGravado)
     : 'nenhum';
@@ -330,7 +334,7 @@ const FornecedoresPage: React.FC<IFornecedoresPageProps> = ({ dataverseService, 
       </div>
 
       <div role="tablist" aria-label="Seções de Fornecedores" style={{ display: 'flex', gap: '2px', borderBottom: `1px solid ${COR.cinzaClaro}`, marginBottom: '18px', overflowX: 'auto' }}>
-        {ABAS.filter(a => administra || ABAS_ADMIN.indexOf(a.id) < 0).map(a => {
+        {ABAS.filter(a => (administra || ABAS_ADMIN.indexOf(a.id) < 0) && (a.id !== 'prestadores' || gerenciaPrestadores)).map(a => {
           const ativo = a.id === aba;
           return (
             <button
@@ -426,6 +430,15 @@ const FornecedoresPage: React.FC<IFornecedoresPageProps> = ({ dataverseService, 
               fornecedores={dados.fornecedores}
               usuarioNome={usuarioNome}
               abrir={id => abrirFornecedor(id, 'contratos')}
+            />
+          )}
+
+          {aba === 'prestadores' && gerenciaPrestadores && (
+            <GestaoPrestadoresView
+              servico={servico}
+              fornecedores={dados.fornecedores}
+              tiposColaborador={dados.tiposColaborador}
+              abrir={id => abrirFornecedor(id)}
             />
           )}
 

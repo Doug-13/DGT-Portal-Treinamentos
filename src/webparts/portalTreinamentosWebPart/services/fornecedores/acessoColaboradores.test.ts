@@ -12,6 +12,7 @@ import {
   lerNivelColaboradores,
   lerPermissoes,
   podeConsultasManuais,
+  podeGerenciarPrestadores,
   podeGerenciarTipos,
   nivelColaboradoresEfetivo,
   podeVerColaboradores,
@@ -75,6 +76,11 @@ describe('Permissões extras (tipos de documento, consultas manuais)', () => {
     expect(podeGerenciarTipos(false, ['tiposDocumento'])).toBe(true);
     expect(podeConsultasManuais([])).toBe(false);
     expect(podeConsultasManuais(['consultasManuais'])).toBe(true);
+    // Gestão de prestadores terceiros: administrador ou a permissão
+    expect(podeGerenciarPrestadores(false, [])).toBe(false);
+    expect(podeGerenciarPrestadores(false, ['prestadores'])).toBe(true);
+    expect(podeGerenciarPrestadores(true, [])).toBe(true);
+    expect(lerPermissoes('["prestadores","xyz"]')).toEqual(['prestadores']);
   });
 });
 
