@@ -1,3 +1,7 @@
+import {
+  ehSimNao
+} from '../../services/fluxo/tipoFlag';
+
 import * as React from 'react';
 
 import {
@@ -90,7 +94,7 @@ const RegraExibicao: React.FC<{
 
   const valorPadrao = (chave: string): string => {
     const outro = metadados.find(item => item.chave === chave);
-    return outro && outro.tipo === 'simNao' ? 'sim' : outro && outro.tipo === 'lista' && outro.opcoes && outro.opcoes.length > 0 ? outro.opcoes[0] : '';
+    return outro && ehSimNao(outro.tipo) ? 'sim' : outro && outro.tipo === 'lista' && outro.opcoes && outro.opcoes.length > 0 ? outro.opcoes[0] : '';
   };
 
   if (!regra && !aberta) {
@@ -124,7 +128,7 @@ const RegraExibicao: React.FC<{
         {candidatos.map(item => <option key={item.chave} value={item.chave}>{item.rotulo}</option>)}
       </select>
       <span>for</span>
-      {alvo && alvo.tipo === 'simNao'
+      {alvo && ehSimNao(alvo.tipo)
         ? (
           <select aria-label={`Valor da regra de exibição de ${metadado.rotulo}`} value={atual.valor} disabled={!editavel} onChange={evento => onAlterar({ campo: atual.campo, valor: evento.target.value })} style={campoMenor}>
             <option value="sim">Sim</option>
@@ -161,6 +165,7 @@ const TIPOS: Array<{ valor: TipoCampoFluxo; rotulo: string }> = [
   { valor: 'numero', rotulo: 'Número' },
   { valor: 'data', rotulo: 'Data' },
   { valor: 'simNao', rotulo: 'Sim / Não' },
+  { valor: 'flag', rotulo: 'Flag (caixa de marcação)' },
   { valor: 'lista', rotulo: 'Lista de opções' },
   { valor: 'tabela', rotulo: 'Tabela' },
   // Matriz de critérios com nota, peso e faixas (Go/No-Go).
@@ -184,6 +189,7 @@ const TIPOS_COLUNA: Array<{ valor: TipoColunaTabela; rotulo: string }> = [
   { valor: 'numero', rotulo: 'Número' },
   { valor: 'data', rotulo: 'Data' },
   { valor: 'simNao', rotulo: 'Sim / Não' },
+  { valor: 'flag', rotulo: 'Flag (caixa de marcação)' },
   { valor: 'lista', rotulo: 'Lista de opções' },
   { valor: 'usuario', rotulo: 'Usuário (busca na plataforma)' },
   { valor: 'documento', rotulo: 'Documento referenciado' },

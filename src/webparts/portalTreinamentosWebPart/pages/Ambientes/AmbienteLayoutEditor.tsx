@@ -1,3 +1,7 @@
+import {
+  ehSimNao
+} from '../../services/fluxo/tipoFlag';
+
 import * as React from 'react';
 
 import {
@@ -191,7 +195,7 @@ const AmbienteLayoutEditor: React.FC<IAmbienteLayoutEditorProps> = (props) => {
     if (meta.tipo === 'avaliacao') {
       return (meta.avaliacao ? meta.avaliacao.faixas : []).map(faixa => ({ valor: faixa.chave, nome: faixa.rotulo }));
     }
-    return meta.tipo === 'simNao'
+    return ehSimNao(meta.tipo)
       ? [{ valor: 'sim', nome: 'Sim' }, { valor: 'nao', nome: 'Não' }]
       : (meta.opcoes || []).map(opcao => ({ valor: opcao, nome: opcao }));
   };

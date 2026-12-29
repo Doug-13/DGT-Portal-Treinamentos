@@ -25,7 +25,7 @@ namespace DGT.Treinamentos.Plugins
     {
         public static readonly string[] TiposGravados =
         {
-            "texto", "textoLongo", "lista", "simNao", "numero", "data",
+            "texto", "textoLongo", "lista", "simNao", "flag", "numero", "data",
             "usuario", "area", "documento", "documentos", "tabela"
         };
 
@@ -198,6 +198,7 @@ namespace DGT.Treinamentos.Plugins
                     var data = LerData(bruto);
                     return new Linha { Texto = data != null ? DataBr(data) : Cortar(bruto), Data = data };
                 }
+                case "flag":
                 case "simNao":
                 {
                     var v = bruto.ToLowerInvariant();

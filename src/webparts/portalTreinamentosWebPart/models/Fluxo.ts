@@ -229,6 +229,8 @@ export type TipoCampoFluxo =
   // services/fluxo/valorComponente.ts.
   | 'componente'
   | 'simNao'
+  // Caixa de marcação: grava "sim"/"nao" como o Sim/Não (tipoFlag.ts).
+  | 'flag'
   | 'texto'
   | 'textoLongo'
   | 'numero'
@@ -273,6 +275,7 @@ export type TipoColunaTabela =
   | 'numero'
   | 'data'
   | 'simNao'
+  | 'flag'
   | 'lista'
   | 'usuario'
   | 'documento'

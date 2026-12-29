@@ -1,3 +1,9 @@
+import {
+  ehFlag,
+  ehSimNao,
+  valorFlag
+} from '../../services/fluxo/tipoFlag';
+
 import * as React from 'react';
 import * as ReactDOM from 'react-dom';
 
@@ -356,7 +362,13 @@ const PainelFluxoOrcamento: React.FC<IPainelFluxoOrcamentoProps> = (props) => {
     }
   }, [valores]);
 
-  const valoresConsolidados = { ...instancia.valores, ...(props.valoresExternos || {}), ...valores };
+  const valoresConsolidados: Record<string, string> = { ...instancia.valores, ...(props.valoresExternos || {}), ...valores };
+  // Flag sem valor conta como desmarcada (regras de exibição da etapa).
+  (elemento ? elemento.campos : []).forEach(item => {
+    if (ehFlag(item.tipo) && !valoresConsolidados[item.chave]) {
+      valoresConsolidados[item.chave] = 'nao';
+    }
+  });
 
   const camposExibidos =
     !elemento || props.camposOcultos === 'todos'
@@ -493,7 +505,23 @@ const PainelFluxoOrcamento: React.FC<IPainelFluxoOrcamentoProps> = (props) => {
       return <textarea rows={3} value={valor} onChange={evento => alterar(evento.target.value)} style={{ ...campo, resize: 'vertical' }} />;
     }
 
-    if (item.tipo === 'simNao') {
+    if (ehFlag(item.tipo)) {
+      const marcada = valorFlag(valor) === 'sim';
+      return (
+        <label style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', minHeight: '36px', fontSize: '13.5px', color: COR.azul, cursor: 'pointer' }}>
+          <input
+            type="checkbox"
+            aria-label={item.rotulo}
+            checked={marcada}
+            onChange={evento => alterar(evento.target.checked ? 'sim' : 'nao')}
+            style={{ width: '18px', height: '18px', accentColor: COR.azul, cursor: 'pointer' }}
+          />
+          {marcada ? 'Sim' : 'Não'}
+        </label>
+      );
+    }
+
+    if (ehSimNao(item.tipo)) {
       return (
         <select value={valor} onChange={evento => alterar(evento.target.value)} style={campo}>
           <option value="">Selecione...</option>

@@ -1,3 +1,7 @@
+import {
+  ehSimNao
+} from '../../services/fluxo/tipoFlag';
+
 import * as React from 'react';
 
 import {
@@ -866,12 +870,12 @@ const PainelPropriedadesFluxo: React.FC<IPainelPropriedadesFluxoProps> = ({
       atual ? (atual.obrigatorioQuando || atual.mostrarQuando) : undefined;
 
     const campoSugerido =
-      metadados.find(item => item.chave !== metadado.chave && item.tipo === 'simNao') ||
+      metadados.find(item => item.chave !== metadado.chave && ehSimNao(item.tipo)) ||
       metadados.find(item => item.chave !== metadado.chave);
 
     const condicao =
       condicaoAtual ||
-      (campoSugerido ? { campo: campoSugerido.chave, valor: campoSugerido.tipo === 'simNao' ? 'nao' : '' } : undefined);
+      (campoSugerido ? { campo: campoSugerido.chave, valor: ehSimNao(campoSugerido.tipo) ? 'nao' : '' } : undefined);
 
     const novo: IFluxoCampo =
       modo === 'condicional'
@@ -1172,7 +1176,7 @@ const PainelPropriedadesFluxo: React.FC<IPainelPropriedadesFluxoProps> = ({
                             const outro = metadados.find(item => item.chave === evento.target.value);
                             alterarCondicaoCampo(metadado.chave, {
                               campo: evento.target.value,
-                              valor: outro && outro.tipo === 'simNao' ? 'nao' : outro && outro.tipo === 'lista' && outro.opcoes && outro.opcoes.length ? outro.opcoes[0] : ''
+                              valor: outro && ehSimNao(outro.tipo) ? 'nao' : outro && outro.tipo === 'lista' && outro.opcoes && outro.opcoes.length ? outro.opcoes[0] : ''
                             });
                           }}
                           style={{ ...estiloEntradaPainel, minHeight: '28px', fontSize: '12px', width: 'auto', maxWidth: '200px' }}
@@ -1182,7 +1186,7 @@ const PainelPropriedadesFluxo: React.FC<IPainelPropriedadesFluxoProps> = ({
                           ))}
                         </select>
                         <span>for</span>
-                        {campoCondicao && campoCondicao.tipo === 'simNao'
+                        {campoCondicao && ehSimNao(campoCondicao.tipo)
                           ? (
                             <select
                               aria-label={`Valor da condição de ${metadado.rotulo}`}

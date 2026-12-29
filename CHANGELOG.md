@@ -8,6 +8,10 @@ começando por "- Novo:", "- Melhoria:" ou "- Correção:". No próximo
 
 ## [Não publicado]
 
+## [1.4.56] - 2026-12-29
+
+- Novo: tipo de metadado "Flag (caixa de marcação)", também como coluna de tabela. Grava sim/não como o Sim/Não (vale em regras de exibição, decisões, scripts, subprocesso e relatórios); desmarcada = Não; obrigatória = precisa estar marcada (ex.: "Li e concordo"). Disponível no editor de metadados, nos pacotes JSON e na skill criador-ambiente-dgt.
+
 ## [1.4.55] - 2026-12-29
 
 - Novo: tabelas dos fluxos — coluna do tipo "Arquivo": cada linha tem o botão "Anexar arquivo" (salvo no SharePoint, na pasta dos anexos do registro) e o nome do arquivo vira link para abrir o documento, inclusive nas etapas só de leitura. Arquivos com o mesmo nome são numerados ("print (2).png"). Vale nos ambientes. Ver docs/pacote-processo.md.

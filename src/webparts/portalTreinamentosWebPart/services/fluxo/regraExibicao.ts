@@ -1,4 +1,8 @@
 import {
+  ehSimNao
+} from './tipoFlag';
+
+import {
   IFluxoCampo,
   IFluxoMetadado
 } from '../../models/Fluxo';
@@ -15,7 +19,7 @@ import {
 // ============================================================
 
 // Tipos que podem servir de condição.
-export const TIPOS_CONDICAO_EXIBICAO = ['simNao', 'lista', 'texto', 'numero', 'data'];
+export const TIPOS_CONDICAO_EXIBICAO = ['simNao', 'flag', 'lista', 'texto', 'numero', 'data'];
 
 export const aplicarRegraExibicao = (
   campo: IFluxoCampo,
@@ -42,7 +46,7 @@ export const descreverRegraExibicao = (
     return '';
   }
   const campo = metadados.find(item => item.chave === regra.campo);
-  const valor = campo && campo.tipo === 'simNao' ? (regra.valor === 'sim' ? 'Sim' : regra.valor === 'nao' ? 'Não' : regra.valor) : regra.valor;
+  const valor = campo && ehSimNao(campo.tipo) ? (regra.valor === 'sim' ? 'Sim' : regra.valor === 'nao' ? 'Não' : regra.valor) : regra.valor;
   return `Exibir só quando "${campo ? campo.rotulo : regra.campo}" for ${valor || '(vazio)'}`;
 };
 

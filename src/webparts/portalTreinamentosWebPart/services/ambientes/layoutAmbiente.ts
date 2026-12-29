@@ -1,4 +1,8 @@
 import {
+  ehSimNao
+} from '../fluxo/tipoFlag';
+
+import {
   faixaDoValor
 } from '../fluxo/valorAvaliacao';
 
@@ -402,7 +406,7 @@ export const descreverFiltro = (
 export const camposFiltraveis = (
   definicao?: IFluxoDefinicao
 ): IFluxoMetadado[] =>
-  ((definicao && definicao.metadados) || []).filter(item => item.tipo === 'lista' || item.tipo === 'simNao' || item.tipo === 'avaliacao');
+  ((definicao && definicao.metadados) || []).filter(item => item.tipo === 'lista' || ehSimNao(item.tipo) || item.tipo === 'avaliacao');
 
 // ------------------------------------------------------------
 // Barra de etapas do registro

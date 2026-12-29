@@ -195,7 +195,7 @@ const EditorComponente: React.FC<IEditorComponenteProps> = ({ config, editavel, 
                       >
                         <option value="">{parametro.obrigatorio ? 'Selecione...' : '(nenhum)'}</option>
                         {metadados
-                          .filter(item => (parametro.tiposCampo || ['texto', 'lista', 'simNao']).indexOf(item.tipo) >= 0)
+                          .filter(item => (parametro.tiposCampo || ['texto', 'lista', 'simNao', 'flag']).indexOf(item.tipo) >= 0)
                           .filter(item => !parametro.nativoDoCampo || (!!item.componente && item.componente.nativo === parametro.nativoDoCampo))
                           .map(item => <option key={item.chave} value={item.chave}>{item.rotulo}</option>)}
                       </select>

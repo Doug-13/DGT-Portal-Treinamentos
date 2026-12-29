@@ -73,6 +73,7 @@ O fluxo do ambiente pode ser trocado depois em **Configuração → Trocar fluxo
 | `numero` | número | |
 | `data` | data (`AAAA-MM-DD`) | |
 | `simNao` | Sim / Não (valores `sim` / `nao`) | |
+| `flag` | Caixa de marcação (grava `sim` / `nao`; desmarcada = `nao`) | obrigatório = precisa estar marcada (ex.: "Li e concordo"). Vale como `simNao` em condições, scripts e subprocesso |
 | `lista` | uma opção | `opcoes` (obrigatório) |
 | `usuario` | pessoa da plataforma | |
 | `area` | área | |
@@ -160,7 +161,7 @@ e `exigirCusto`: `sim`/`nao`). Exemplo completo: `docs/exemplos/pacote-arquitetu
 Componente **não** pode ser usado em condição de caminho.
 
 Colunas de `tabela`: `{ "chave", "rotulo", "tipo", "obrigatoria"?, "opcoes"? }` com
-`tipo` em `texto, textoLongo, numero, data, simNao, lista, usuario, documento, documentos, area, arquivo`.
+`tipo` em `texto, textoLongo, numero, data, simNao, flag, lista, usuario, documento, documentos, area, arquivo`.
 
 - **`arquivo`** (ambientes): botão *Anexar arquivo* em cada linha; vai para o SharePoint (pasta dos
   anexos do registro) e a célula vira link para abrir. Um arquivo por célula; nomes repetidos são
@@ -175,7 +176,7 @@ Definida no **metadado** (vale em todas as etapas que exibem o campo):
   "exibirQuando": { "campo": "exigeRetreinamento", "valor": "nao" } }
 ```
 
-O campo da condição deve ser `simNao` (`sim`/`nao`), `lista` (uma das opções), `texto`, `numero` ou `data`.
+O campo da condição deve ser `simNao` ou `flag` (`sim`/`nao`), `lista` (uma das opções), `texto`, `numero` ou `data`.
 Na etapa, use só o modo (`obrigatorio`, `somenteLeitura`); se o campo for obrigatório na etapa, ele é
 exigido apenas quando aparece. Prefira `exibirQuando` no metadado a `mostrarQuando`/`obrigatorioQuando`
 na etapa (formato antigo, ainda aceito).

@@ -1,4 +1,9 @@
 import {
+  ehFlag,
+  ehSimNao
+} from './tipoFlag';
+
+import {
   IColunaTabela,
   ModoColunaEtapa,
   OperacaoCalculoColuna
@@ -312,6 +317,11 @@ export const validarCelula = (
     return undefined;
   }
 
+  // Flag: vazio = desmarcada; obrigatória = precisa estar marcada.
+  if (ehFlag(coluna.tipo)) {
+    return coluna.obrigatoria && texto !== 'sim' ? `marque "${coluna.rotulo}"` : undefined;
+  }
+
   if (!texto) {
     return coluna.obrigatoria
       ? `preencha "${coluna.rotulo}"`
@@ -330,7 +340,7 @@ export const validarCelula = (
     return `"${coluna.rotulo}" precisa ser uma das opções`;
   }
 
-  if (coluna.tipo === 'simNao' && texto !== 'sim' && texto !== 'nao') {
+  if (ehSimNao(coluna.tipo) && texto !== 'sim' && texto !== 'nao') {
     return `"${coluna.rotulo}" precisa ser Sim ou Não`;
   }
 
@@ -457,7 +467,7 @@ export const formatarCelula = (
     return '';
   }
 
-  if (coluna.tipo === 'simNao') {
+  if (ehSimNao(coluna.tipo)) {
     return valor === 'sim' ? 'Sim' : 'Não';
   }
 

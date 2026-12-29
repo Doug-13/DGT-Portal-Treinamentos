@@ -1,3 +1,9 @@
+import {
+  ehFlag,
+  ehSimNao,
+  valorFlag
+} from '../../services/fluxo/tipoFlag';
+
 import * as React from 'react';
 
 import {
@@ -136,7 +142,7 @@ export const linhasColadas = (
         const br = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(valor);
         valor = br ? `${br[3]}-${br[2]}-${br[1]}` : valor;
       }
-      if (valor && coluna.tipo === 'simNao') {
+      if (valor && ehSimNao(coluna.tipo)) {
         valor = /^(s|sim|yes|true|1)$/i.test(valor) ? 'sim' : /^(n|nao|não|no|false|0)$/i.test(valor) ? 'nao' : valor;
       }
       if (valor) {
@@ -273,7 +279,7 @@ const TabelaCampoFluxo: React.FC<ITabelaCampoFluxoProps> = ({
   const [erroColado, setErroColado] = React.useState('');
 
   const colunasColaveis =
-    colunas.filter(coluna => !soLeitura(coluna) && ['texto', 'textoLongo', 'numero', 'data', 'lista', 'simNao'].indexOf(coluna.tipo) >= 0);
+    colunas.filter(coluna => !soLeitura(coluna) && ['texto', 'textoLongo', 'numero', 'data', 'lista', 'simNao', 'flag'].indexOf(coluna.tipo) >= 0);
 
   const incluirColadas = (): void => {
     const resultado = linhasColadas(textoColado, colunasColaveis);
@@ -452,7 +458,20 @@ const TabelaCampoFluxo: React.FC<ITabelaCampoFluxoProps> = ({
       );
     }
 
-    if (coluna.tipo === 'simNao' || coluna.tipo === 'lista') {
+    if (ehFlag(coluna.tipo)) {
+      return (
+        <input
+          type="checkbox"
+          aria-label={rotuloCelula}
+          checked={valorFlag(atual) === 'sim'}
+          disabled={desabilitado}
+          onChange={evento => alterar(evento.target.checked ? 'sim' : 'nao')}
+          style={{ width: '18px', height: '18px', margin: '6px auto', display: 'block', cursor: desabilitado ? 'default' : 'pointer' }}
+        />
+      );
+    }
+
+    if (ehSimNao(coluna.tipo) || coluna.tipo === 'lista') {
       return (
         <select
           aria-label={rotuloCelula}
@@ -463,7 +482,7 @@ const TabelaCampoFluxo: React.FC<ITabelaCampoFluxoProps> = ({
         >
           <option value="">—</option>
           {
-            coluna.tipo === 'simNao'
+            ehSimNao(coluna.tipo)
               ? [
                 <option key="sim" value="sim">Sim</option>,
                 <option key="nao" value="nao">Não</option>

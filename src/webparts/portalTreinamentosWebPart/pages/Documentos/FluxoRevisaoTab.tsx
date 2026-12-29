@@ -1,3 +1,9 @@
+import {
+  ehFlag,
+  ehSimNao,
+  valorFlag
+} from '../../services/fluxo/tipoFlag';
+
 import * as React from 'react';
 
 import RetornarEtapaPainel from './RetornarEtapaPainel';
@@ -1024,7 +1030,25 @@ const FluxoRevisaoTab: React.FC<IFluxoRevisaoTabProps> = ({
       );
     }
 
-    if (campo.tipo === 'simNao') {
+    if (ehFlag(campo.tipo)) {
+      return (
+        <div key={campo.chave}>
+          <label style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', cursor: desabilitado ? 'default' : 'pointer' }}>
+            <input
+              type="checkbox"
+              checked={valorFlag(valor) === 'sim'}
+              disabled={desabilitado}
+              onChange={evento => definirValor(campo.chave, evento.target.checked ? 'sim' : 'nao')}
+              style={{ width: '18px', height: '18px', cursor: desabilitado ? 'default' : 'pointer' }}
+            />
+            <span style={{ ...estiloRotuloCampo, marginBottom: 0 }}>{campo.rotulo}{obrigatorio ? ' *' : ''}</span>
+          </label>
+          {ajuda}
+        </div>
+      );
+    }
+
+    if (ehSimNao(campo.tipo)) {
       return (
         <fieldset
           key={campo.chave}

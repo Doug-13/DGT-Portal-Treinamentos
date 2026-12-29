@@ -1,4 +1,10 @@
 import {
+  ehFlag,
+  ehSimNao,
+  valorFlag
+} from './tipoFlag';
+
+import {
   MomentoNotificacao,
   normalizarNotificacaoAtividade,
   notificacaoSeAplica
@@ -330,6 +336,14 @@ export const validarAcao = (
         return;
       }
 
+      // Flag obrigatória: precisa estar marcada.
+      if (ehFlag(campo.tipo)) {
+        if (obrigatorio && valor !== 'sim') {
+          erros.push(`Marque: ${campo.rotulo}`);
+        }
+        return;
+      }
+
       if (obrigatorio && !valor) {
         erros.push(
           `Preencha: ${campo.rotulo}`
@@ -364,7 +378,7 @@ export const validarAcao = (
       }
 
       if (
-        campo.tipo === 'simNao' &&
+        ehSimNao(campo.tipo) &&
         valor !== 'sim' &&
         valor !== 'nao'
       ) {
@@ -406,7 +420,7 @@ export const formatarValorCampo = (
     return '';
   }
 
-  if (tipo === 'simNao') {
+  if (ehSimNao(tipo)) {
     return valor === 'sim' ? 'Sim' : 'Não';
   }
 
@@ -1504,6 +1518,18 @@ export const executarAcao = (
       }
     }
   );
+
+  // Flag editável desmarcada (ou nunca tocada) fica gravada como "nao".
+  elemento.campos.forEach(campo => {
+    if (
+      ehFlag(campo.tipo) &&
+      !campo.somenteLeitura &&
+      (instanciaOriginal.camposSomenteLeitura || []).indexOf(campo.chave) < 0
+    ) {
+      valoresEtapa[campo.chave] =
+        valorFlag(valoresEtapa[campo.chave] !== undefined ? valoresEtapa[campo.chave] : instanciaOriginal.valores[campo.chave]);
+    }
+  });
 
   const valoresConsolidados: Record<string, string> = {
     ...instanciaOriginal.valores,

@@ -1,4 +1,8 @@
 import {
+  ehSimNao
+} from '../tipoFlag';
+
+import {
   IFiltroLinhasSubprocesso,
   IConfigSubprocesso,
   IFluxoElemento,
@@ -98,7 +102,7 @@ export const validarConfigSubprocesso = (
     const coluna = (tabela.colunas || []).find(item => item.chave === config.filtroLinhas?.coluna);
     if (!coluna) {
       erros.push(`O filtro de linhas do subprocesso "${nome}" usa uma coluna que não existe na tabela de origem.`);
-    } else if (coluna.tipo !== 'lista' && coluna.tipo !== 'simNao') {
+    } else if (coluna.tipo !== 'lista' && !ehSimNao(coluna.tipo)) {
       erros.push(`O filtro de linhas do subprocesso "${nome}" precisa usar uma coluna do tipo Lista ou Sim/Não ("${coluna.rotulo}" é de outro tipo).`);
     } else if ((config.filtroLinhas.valores || []).length === 0) {
       erros.push(`Marque ao menos um valor no filtro de linhas do subprocesso "${nome}" (coluna "${coluna.rotulo}").`);

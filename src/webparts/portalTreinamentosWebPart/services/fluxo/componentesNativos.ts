@@ -106,7 +106,7 @@ export const validarParametrosNativo = (
     }
     if (parametro.tipo === 'campo' && metadados) {
       const campo = metadados.find(item => item.chave === valor);
-      const tipos = parametro.tiposCampo || ['texto', 'lista', 'simNao'];
+      const tipos = parametro.tiposCampo || ['texto', 'lista', 'simNao', 'flag'];
       if (!campo) {
         erros.push(`Componente "${rotulo}": o campo "${valor}" (${parametro.rotulo}) não existe no processo.`);
       } else if (tipos.indexOf(campo.tipo) < 0) {

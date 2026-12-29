@@ -1,3 +1,7 @@
+import {
+  ehSimNao
+} from '../../services/fluxo/tipoFlag';
+
 import * as React from 'react';
 
 import {
@@ -242,7 +246,7 @@ export const FormCondicaoLigacao: React.FC<IFormCondicaoLigacaoProps> = ({
                       }
                     </select>
                   )
-                  : metadado && (metadado.tipo === 'simNao' || metadado.tipo === 'lista')
+                  : metadado && (ehSimNao(metadado.tipo) || metadado.tipo === 'lista')
                   ? (
                     <select
                       id={`${prefixoId}-valor`}
@@ -253,7 +257,7 @@ export const FormCondicaoLigacao: React.FC<IFormCondicaoLigacaoProps> = ({
                     >
                       <option value="">Selecione...</option>
                       {
-                        metadado.tipo === 'simNao'
+                        ehSimNao(metadado.tipo)
                           ? [
                             <option key="sim" value="sim">Sim</option>,
                             <option key="nao" value="nao">Não</option>
@@ -326,7 +330,7 @@ export const descreverCondicao = (
         : undefined;
 
     const valor =
-      metadado.tipo === 'simNao'
+      ehSimNao(metadado.tipo)
         ? (config.valorEsperado === 'sim' ? 'Sim' : config.valorEsperado === 'nao' ? 'Não' : '…')
         : faixa
           ? faixa.rotulo

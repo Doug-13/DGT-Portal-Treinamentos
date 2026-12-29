@@ -30,12 +30,12 @@ import re
 import sys
 from collections import deque
 
-TIPOS_CAMPO = {"texto", "textoLongo", "numero", "data", "simNao", "lista", "usuario",
+TIPOS_CAMPO = {"texto", "textoLongo", "numero", "data", "simNao", "flag", "lista", "usuario",
                "area", "documento", "documentos", "tabela", "avaliacao", "componente", "titulo"}
 # Campos que nao se preenchem (secao do formulario / tela propria).
 TIPOS_SEM_VALOR = {"titulo"}
-TIPOS_CONDICAO = {"simNao", "lista", "texto", "numero", "data", "avaliacao"}
-TIPOS_COLUNA = {"texto", "textoLongo", "numero", "data", "simNao", "lista", "usuario",
+TIPOS_CONDICAO = {"simNao", "flag", "lista", "texto", "numero", "data", "avaliacao"}
+TIPOS_COLUNA = {"texto", "textoLongo", "numero", "data", "simNao", "flag", "lista", "usuario",
                 "documento", "documentos", "area", "arquivo", "calculado"}
 OPERACOES = {"-", "+", "*", "/"}
 # Metadados com "herdadoDoPai": preenchidos pelo subprocesso que cria o registro.
@@ -136,7 +136,7 @@ def validar(p):
                 erro(f"metadado {ch}: exibirQuando usa '{alvo['chave']}' ({alvo['tipo']}); use simNao, lista, texto, numero ou data.")
             elif alvo["tipo"] == "lista" and r.get("valor") not in (alvo.get("opcoes") or []):
                 erro(f"metadado {ch}: exibirQuando.valor '{r.get('valor')}' nao e opcao de '{alvo['chave']}'.")
-            elif alvo["tipo"] == "simNao" and r.get("valor") not in ("sim", "nao"):
+            elif alvo["tipo"] in ("simNao", "flag") and r.get("valor") not in ("sim", "nao"):
                 erro(f"metadado {ch}: exibirQuando.valor de Sim/Nao deve ser 'sim' ou 'nao'.")
 
     # ---------------- fluxo ----------------
@@ -464,7 +464,7 @@ def validar_ambiente(amb, els, metas, ordem):
                     erro(f"visao '{v.get('nome')}': etapa '{x}' nao e atividade do fluxo.")
         if f.get("tipo") == "campo":
             m = metas.get(f.get("campo"))
-            if not m or m["tipo"] not in ("lista", "simNao", "avaliacao"):
+            if not m or m["tipo"] not in ("lista", "simNao", "flag", "avaliacao"):
                 erro(f"visao '{v.get('nome')}': filtro por campo exige campo lista/simNao/avaliacao.")
     rev = telas.get("revisao") or {}
     if "revisao" in (telas.get("colunas") or []) and not rev.get("ativa"):

@@ -1,3 +1,7 @@
+import {
+  ehSimNao
+} from '../../services/fluxo/tipoFlag';
+
 import * as React from 'react';
 
 import {
@@ -148,13 +152,13 @@ const PainelSubprocesso: React.FC<IPainelSubprocessoProps> = ({
   const colunasUsuario = colunas.filter(item => item.tipo === 'usuario');
 
   // Filtro de linhas: colunas Lista ou Sim/Não e seus valores.
-  const colunasFiltro = colunas.filter(item => item.tipo === 'lista' || item.tipo === 'simNao');
+  const colunasFiltro = colunas.filter(item => item.tipo === 'lista' || ehSimNao(item.tipo));
   const colunaFiltro =
     config.filtroLinhas ? colunasFiltro.find(item => item.chave === config.filtroLinhas?.coluna) : undefined;
   const opcoesFiltro: Array<{ valor: string; rotulo: string }> =
     !colunaFiltro
       ? []
-      : colunaFiltro.tipo === 'simNao'
+      : ehSimNao(colunaFiltro.tipo)
         ? [{ valor: 'sim', rotulo: 'Sim' }, { valor: 'nao', rotulo: 'Não' }]
         : (colunaFiltro.opcoes || []).map(opcao => ({ valor: opcao, rotulo: opcao }));
   const metadadosFilho = fluxoEscolhido ? fluxoEscolhido.metadados : [];

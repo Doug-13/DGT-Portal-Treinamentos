@@ -54,6 +54,7 @@ export const TIPOS_GRAVADOS: TipoCampoFluxo[] = [
   'textoLongo',
   'lista',
   'simNao',
+  'flag',
   'numero',
   'data',
   'usuario',
@@ -148,6 +149,7 @@ export const converterValor = (
       const data = lerDataCampo(bruto);
       return { texto: data ? dataBr(data) : cortar(bruto), data };
     }
+    case 'flag':
     case 'simNao': {
       const v = bruto.toLowerCase();
       return { texto: v === 'sim' ? 'Sim' : v === 'nao' || v === 'não' ? 'Não' : cortar(bruto) };

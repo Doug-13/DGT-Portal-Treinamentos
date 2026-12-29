@@ -55,7 +55,7 @@ export interface ICompatibilidade {
 }
 
 const TEXTUAIS = ['texto', 'textoLongo'];
-const CONVERTIVEIS_EM_TEXTO = ['texto', 'textoLongo', 'numero', 'data', 'lista', 'simNao', 'usuario', 'area', 'documento', 'documentos', 'arquivo'];
+const CONVERTIVEIS_EM_TEXTO = ['texto', 'textoLongo', 'numero', 'data', 'lista', 'simNao', 'flag', 'usuario', 'area', 'documento', 'documentos', 'arquivo'];
 
 const normalizar = (texto: string): string =>
   (texto || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toLowerCase();
@@ -118,7 +118,7 @@ export const compatibilidade = (
   if (para === 'documento' && de === 'documentos') {
     return { nivel: 'aviso', mensagem: 'O filho aceita um documento: só o primeiro é levado.' };
   }
-  if (TEXTUAIS.indexOf(de) >= 0 && ['lista', 'simNao', 'numero', 'data'].indexOf(para) >= 0) {
+  if (TEXTUAIS.indexOf(de) >= 0 && ['lista', 'simNao', 'flag', 'numero', 'data'].indexOf(para) >= 0) {
     return { nivel: 'aviso', mensagem: 'Só é levado quando o texto for um valor válido no filho (senão fica em branco).' };
   }
   return { nivel: 'incompativel', mensagem: `Tipos diferentes (${de} → ${para}): o valor não pode ser levado.` };
@@ -165,6 +165,7 @@ export const adaptarValor = (
       const opcao = (destino.opcoes || []).find(item => normalizar(item) === normalizar(texto));
       return opcao;
     }
+    case 'flag':
     case 'simNao': {
       const v = normalizar(texto);
       return ['sim', 's', 'true', 'yes'].indexOf(v) >= 0 ? 'sim' : ['nao', 'n', 'false', 'no'].indexOf(v) >= 0 ? 'nao' : undefined;

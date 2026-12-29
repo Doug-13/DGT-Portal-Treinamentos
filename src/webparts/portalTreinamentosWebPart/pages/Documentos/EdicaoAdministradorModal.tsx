@@ -380,6 +380,7 @@ const EdicaoAdministradorModal: React.FC<IEdicaoAdministradorModalProps> = (prop
         return <input id={id} type="number" value={valor} onChange={e => definirValor(item.chave, e.target.value)} style={entrada} />;
       case 'data':
         return <input id={id} type="date" value={valor.substring(0, 10)} onChange={e => definirValor(item.chave, e.target.value)} style={entrada} />;
+      case 'flag':
       case 'simNao':
         return (
           <select id={id} value={valor} onChange={e => definirValor(item.chave, e.target.value)} style={entrada}>
