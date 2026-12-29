@@ -8,6 +8,10 @@ começando por "- Novo:", "- Melhoria:" ou "- Correção:". No próximo
 
 ## [Não publicado]
 
+## [1.4.59] - 2026-12-29
+
+- Melhoria: Arquitetura de Soluções — Tipo de projeto (Dados da demanda) aceita várias opções. Todas ficam na coluna nova dgt_bom_tiposprojeto (rodar criar-fluxo-bom.ps1); a coluna de escolha antiga guarda a primeira. No fluxo ARQ-SOL, várias opções vão como lista (metadado Lista de várias opções). Sem a coluna nova, grava só a primeira, como antes.
+
 ## [1.4.58] - 2026-12-29
 
 - Novo: tipo de metadado "Lista (várias opções)" (listaMultipla): caixas de marcar com as opções cadastradas; grava a lista das marcadas (["A","B"]). Em regras de exibição, decisões e filtros de visão vale "contém a opção". Obrigatória = ao menos uma marcada. Scripts recebem a lista em JSON e podem devolver ['A','B']. Disponível no editor de metadados, nos pacotes, na indexação (texto "A; B") e na skill criador-ambiente-dgt. Não existe como coluna de tabela.

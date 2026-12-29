@@ -41,6 +41,8 @@ export const DEMANDA = {
   tipoEntrega: 'dgt_bom_tipoentrega',
   solucoesInteresse: 'dgt_bom_solucoesinteresse',
   tipoProjeto: 'dgt_bom_tipoprojeto',
+  // Todas as opções marcadas ("A; B"); a coluna de escolha acima fica com a primeira.
+  tiposProjeto: 'dgt_bom_tiposprojeto',
   pontosEstimados: 'dgt_bom_pontosestimados',
   escopo: 'dgt_bom_escopo',
   linkEdital: 'dgt_bom_linkedital',

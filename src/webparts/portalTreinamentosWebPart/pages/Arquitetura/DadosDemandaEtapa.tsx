@@ -1,3 +1,8 @@
+import {
+  alternarTipoProjeto,
+  lerTiposProjeto
+} from '../../services/bom/tiposProjeto';
+
 import * as React from 'react';
 import RodapeAcoes from './RodapeAcoes';
 
@@ -183,7 +188,11 @@ const DadosDemandaEtapa: React.FC<IDadosDemandaEtapaProps> = ({
           : modalidadesDoCanal(canal).indexOf(atual.modalidade) >= 0 ? atual.modalidade : ''
     }));
 
-  const Escolha: React.FC<{ chave: keyof IDemandaBom; mapa: Record<string, number>; travado?: boolean; erroCampo?: ErroCampo; somente?: string[]; aoEscolher?: (opcao: string) => void }> = ({ chave, mapa, travado, erroCampo, somente, aoEscolher }) => (
+  // multipla: marca/desmarca várias opções (texto "A; B"), ex.: Tipo de projeto.
+  const Escolha: React.FC<{ chave: keyof IDemandaBom; mapa: Record<string, number>; travado?: boolean; erroCampo?: ErroCampo; somente?: string[]; aoEscolher?: (opcao: string) => void; multipla?: boolean }> = ({ chave, mapa, travado, erroCampo, somente, aoEscolher, multipla }) => {
+    const marcada = (opcao: string): boolean =>
+      multipla ? lerTiposProjeto(String(d[chave] || '')).indexOf(opcao) >= 0 : d[chave] === opcao;
+    return (
     <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
       {
         chaves(mapa).filter(opcao => !somente || somente.indexOf(opcao) >= 0).map(opcao => (
@@ -191,16 +200,19 @@ const DadosDemandaEtapa: React.FC<IDadosDemandaEtapaProps> = ({
             key={opcao}
             type="button"
             disabled={travado || salvando}
-            aria-pressed={d[chave] === opcao}
-            onClick={() => (aoEscolher ? aoEscolher(opcao) : alterar(chave, opcao as never))}
-            style={{ ...chip(d[chave] === opcao), ...(erroCampo ? erro(erroCampo) : {}), opacity: travado ? 0.6 : 1 }}
+            aria-pressed={marcada(opcao)}
+            onClick={() => (aoEscolher
+              ? aoEscolher(opcao)
+              : alterar(chave, (multipla ? alternarTipoProjeto(String(d[chave] || ''), opcao) : opcao) as never))}
+            style={{ ...chip(marcada(opcao)), ...(erroCampo ? erro(erroCampo) : {}), opacity: travado ? 0.6 : 1 }}
           >
-            {d[chave] === opcao ? '✓ ' : ''}{opcao}
+            {marcada(opcao) ? '✓ ' : ''}{opcao}
           </button>
         ))
       }
     </div>
-  );
+    );
+  };
 
   return (
     <fieldset disabled={!!somenteLeitura} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
@@ -338,7 +350,7 @@ const DadosDemandaEtapa: React.FC<IDadosDemandaEtapaProps> = ({
         </div>
         <div style={{ marginBottom: '12px' }}>
           <span style={rotulo}>Tipo de projeto</span>
-          <Escolha chave="tipoProjeto" mapa={OPCOES_BOM.tipoProjeto} />
+          <Escolha chave="tipoProjeto" mapa={OPCOES_BOM.tipoProjeto} multipla />
         </div>
         <Grade>
           <div>

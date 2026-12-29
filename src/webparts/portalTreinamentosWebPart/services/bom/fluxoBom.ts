@@ -1,4 +1,8 @@
 import {
+  tipoProjetoParaFluxo
+} from './tiposProjeto';
+
+import {
   IFluxoDefinicao,
   IFluxoElemento,
   IFluxoInstancia,
@@ -421,7 +425,7 @@ export const valoresDoBom = (entrada: IEntradaValoresBom): Record<string, string
     observacaoEtapa: demanda.observacaoEtapa,
     tipoEntrega: demanda.tipoEntrega,
     solucoesInteresse: gravarLinhasTabela(demanda.solucoes.map(solucao => ({ solucao }))),
-    tipoProjeto: demanda.tipoProjeto,
+    tipoProjeto: tipoProjetoParaFluxo(demanda.tipoProjeto),
     pontosEstimados: demanda.pontosEstimados === undefined ? '' : String(demanda.pontosEstimados),
     linkEdital: demanda.linkEdital,
     escopo: demanda.escopo,

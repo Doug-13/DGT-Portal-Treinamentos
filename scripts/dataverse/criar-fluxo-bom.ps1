@@ -12,6 +12,9 @@
        100000008 Encerrado (NO-GO)
      Os valores são fixos: o portal usa os mesmos números em
      services/bom/esquemaBom.ts.
+  3) Cria "Tipos de projeto (várias opções)" em dgt_bom_demanda
+     (dgt_bom_tiposprojeto): o Tipo de projeto passa a aceitar várias
+     opções; a coluna de escolha antiga guarda só a primeira.
 
   Pode ser executado mais de uma vez: o que já existe não é alterado.
   Nenhum registro é apagado. Nenhuma credencial é gravada: o acesso é
@@ -224,13 +227,24 @@ Add-Opcao 'dgt_bom_bom' 'dgt_bom_etapa' 100000007 'Aprovado'
 Add-Opcao 'dgt_bom_bom' 'dgt_bom_etapa' 100000008 'Encerrado (NO-GO)'
 
 # ------------------------------------------------------------
-# 3) Publicação
+# 3) Tipo de projeto com várias opções (Dados da demanda)
+#    A coluna de escolha dgt_bom_tipoprojeto aceita uma só opção: ela
+#    continua com a PRIMEIRA marcada (relatórios antigos). Todas as
+#    marcadas ficam em dgt_bom_tiposprojeto ("Aquisição; Locação 60 meses").
 # ------------------------------------------------------------
 
-Write-Host "`n3) Publicando..." -ForegroundColor Cyan
+Write-Host "`n3) dgt_bom_demanda.dgt_bom_tiposprojeto" -ForegroundColor Cyan
+
+New-TextoLongo 'dgt_bom_demanda' 'dgt_bom_TiposProjeto' 'Tipos de projeto (várias opções)' 1000
+
+# ------------------------------------------------------------
+# 4) Publicação
+# ------------------------------------------------------------
+
+Write-Host "`n4) Publicando..." -ForegroundColor Cyan
 
 Invoke-Dv -Metodo 'POST' -Caminho 'PublishXml' -Corpo @{
-  ParameterXml = '<importexportxml><entities><entity>dgt_bom_bom</entity></entities></importexportxml>'
+  ParameterXml = '<importexportxml><entities><entity>dgt_bom_bom</entity><entity>dgt_bom_demanda</entity></entities></importexportxml>'
 } | Out-Null
 
 Write-Host "`nConcluído." -ForegroundColor Green

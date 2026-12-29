@@ -1,4 +1,10 @@
 import {
+  juntarTiposProjeto,
+  lerTiposProjeto,
+  primeiroTipoProjeto
+} from './tiposProjeto';
+
+import {
   ISelecaoKit,
   normalizarSelecao
 } from './montadorBom';
@@ -221,7 +227,8 @@ export class BomService {
       observacaoEtapa: texto(registro, DEMANDA.observacaoEtapa),
       tipoEntrega: textoOpcao(OPCOES_BOM.tipoEntrega, registro[DEMANDA.tipoEntrega]),
       solucoes,
-      tipoProjeto: textoOpcao(OPCOES_BOM.tipoProjeto, registro[DEMANDA.tipoProjeto]),
+      // Várias opções (coluna nova); sem ela, a única da coluna de escolha.
+      tipoProjeto: texto(registro, DEMANDA.tiposProjeto) || textoOpcao(OPCOES_BOM.tipoProjeto, registro[DEMANDA.tipoProjeto]),
       pontosEstimados: pontos === null || pontos === undefined ? undefined : Number(pontos),
       escopo: texto(registro, DEMANDA.escopo),
       linkEdital: texto(registro, DEMANDA.linkEdital),
@@ -543,7 +550,7 @@ export class BomService {
     principalId: string
   ): Promise<void> {
 
-    await this.dataverse.atualizarRegistro(TABELAS_BOM.demanda, demanda.id, {
+    const corpoDemanda: Record<string, unknown> = {
       [DEMANDA.nome]: demanda.nome.trim(),
       [DEMANDA.cliente]: demanda.cliente.trim(),
       [DEMANDA.codigoCigam]: demanda.codigoCigam.trim(),
@@ -563,12 +570,25 @@ export class BomService {
       [DEMANDA.solucoesInteresse]: demanda.solucoes.length > 0
         ? demanda.solucoes.map(item => valorOpcao(OPCOES_BOM.solucoesInteresse, item)).filter(item => item !== null).join(',')
         : null,
-      [DEMANDA.tipoProjeto]: valorOpcao(OPCOES_BOM.tipoProjeto, demanda.tipoProjeto),
+      [DEMANDA.tipoProjeto]: valorOpcao(OPCOES_BOM.tipoProjeto, primeiroTipoProjeto(demanda.tipoProjeto)),
+      [DEMANDA.tiposProjeto]: juntarTiposProjeto(lerTiposProjeto(demanda.tipoProjeto)),
       [DEMANDA.pontosEstimados]: demanda.pontosEstimados === undefined ? null : demanda.pontosEstimados,
       [DEMANDA.escopo]: demanda.escopo,
       [DEMANDA.linkEdital]: demanda.linkEdital.trim(),
       [DEMANDA.cadastroCompleto]: demanda.cadastroCompleto
-    });
+    };
+
+    try {
+      await this.dataverse.atualizarRegistro(TABELAS_BOM.demanda, demanda.id, corpoDemanda);
+    } catch (erro) {
+      // Coluna dos vários tipos ainda não criada (criar-fluxo-bom.ps1):
+      // grava só a primeira opção, como antes.
+      if (!/tiposprojeto/i.test((erro as Error).message || '')) {
+        throw erro;
+      }
+      delete corpoDemanda[DEMANDA.tiposProjeto];
+      await this.dataverse.atualizarRegistro(TABELAS_BOM.demanda, demanda.id, corpoDemanda);
+    }
 
     // Responsáveis: inclui os novos, reativa e desativa (nunca exclui).
     const atuais = demanda.responsaveis;
