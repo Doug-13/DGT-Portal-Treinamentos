@@ -343,6 +343,8 @@ export interface IItemBom {
   pendente: boolean;
   // Entrou por substituição manual na Seleção de kit.
   substituto?: boolean;
+  // Vários tipos de projeto: tipo (Aquisição, Locação…) a que o item pertence.
+  tipoProjeto?: string;
 }
 
 export interface IAlertaBom {

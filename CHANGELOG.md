@@ -8,6 +8,10 @@ começando por "- Novo:", "- Melhoria:" ou "- Correção:". No próximo
 
 ## [Não publicado]
 
+## [1.4.64] - 2026-12-29
+
+- Melhoria: Arquitetura de Soluções — com vários tipos de projeto, a lista de itens do B.O.M. pronto fica agrupada por tipo (Aquisição, Locação…), cada grupo com o número de linhas e o subtotal; o CSV ganha a coluna "Tipo de projeto" e a lista copiada para o CIGAM traz o tipo no fim de cada linha. Cada item guarda o seu tipo, inclusive na lista congelada no envio (listas enviadas antes desta versão são agrupadas pela origem).
+
 ## [1.4.63] - 2026-12-29
 
 - Correção: Arquitetura de Soluções — o envio do B.O.M. falhava no script da margem ("Não há itens para analisar"): a lista congelada agora vai junto para os scripts do fluxo (dados.bomEnviado: itens, preços do CIGAM e valores do HH).

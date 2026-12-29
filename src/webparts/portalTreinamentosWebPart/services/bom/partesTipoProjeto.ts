@@ -188,7 +188,7 @@ export const resultadoConsolidado = (
   return {
     partes,
     itens: partes.reduce((lista, parte) =>
-      lista.concat(parte.resultado.itens.map(item => ({ ...item, origem: prefixo(parte.tipo, item.origem) }))), [] as IResultadoBom['itens']),
+      lista.concat(parte.resultado.itens.map(item => ({ ...item, origem: prefixo(parte.tipo, item.origem), tipoProjeto: parte.tipo }))), [] as IResultadoBom['itens']),
     porPonto: partes.reduce((lista, parte) =>
       lista.concat(parte.resultado.porPonto.map(item => ({
         ...item,

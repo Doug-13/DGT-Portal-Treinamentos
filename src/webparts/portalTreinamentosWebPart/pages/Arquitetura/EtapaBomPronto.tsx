@@ -161,10 +161,27 @@ const EtapaBomPronto: React.FC<IEtapaBomProntoProps> = ({
   }, [andamentoCigam ? andamentoCigam.emProcessamento : false]);
 
   // Depois do envio vale a lista congelada; antes, o montador.
-  const itensBase: IItemBom[] = congelado ? congelado.itens : resultado ? resultado.itens : [];
+  // Listas enviadas antes do campo tipoProjeto: o tipo sai do começo da
+  // origem ("Locação 24 meses · Torre 1").
+  const tiposDasPartes: string[] = ((congelado && congelado.partes) || partesTipo || []).map(parte => parte.tipo);
+  const itensBase: IItemBom[] = (congelado ? congelado.itens : resultado ? resultado.itens : []).map(item =>
+    item.tipoProjeto || tiposDasPartes.length < 2
+      ? item
+      : { ...item, tipoProjeto: tiposDasPartes.find(tipo => item.origem.indexOf(`${tipo} · `) === 0) });
   const alertasBase: string[] = congelado
     ? congelado.alertas
     : resultado ? resultado.alertas.map(a => `${a.nivel === 'erro' ? 'Bloqueio' : 'Aviso'} · ${a.origem}: ${a.mensagem}`) : [];
+
+  // Vários tipos de projeto: a lista fica agrupada por tipo, na ordem
+  // das partes (Aquisição, Locação…), cada grupo com o seu subtotal.
+  const ordemTipos: string[] = tiposDasPartes.slice();
+  itensBase.forEach(item => {
+    if (item.tipoProjeto && ordemTipos.indexOf(item.tipoProjeto) < 0) {
+      ordemTipos.push(item.tipoProjeto);
+    }
+  });
+  const porTipo = ordemTipos.length > 1;
+  const posicaoTipo = (item: IItemBom): number => (item.tipoProjeto ? ordemTipos.indexOf(item.tipoProjeto) : ordemTipos.length);
 
   const linhas: ILinhaBom[] = itensBase
     .map(item => {
@@ -174,9 +191,19 @@ const EtapaBomPronto: React.FC<IEtapaBomProntoProps> = ({
       return { ...item, valorUnitario: valor, total: valor !== undefined ? valor * item.quantidade : undefined };
     })
     .sort((a, b) =>
+      (porTipo ? posicaoTipo(a) - posicaoTipo(b) : 0) ||
       (ORDEM_CATEGORIA.indexOf(a.categoria) - ORDEM_CATEGORIA.indexOf(b.categoria)) ||
       a.descricao.localeCompare(b.descricao)
     );
+  // Origem sem o nome do tipo na frente (o grupo já diz o tipo).
+  const origemNaLista = (l: ILinhaBom): string =>
+    porTipo && l.tipoProjeto && l.origem.indexOf(`${l.tipoProjeto} · `) === 0
+      ? l.origem.substring(l.tipoProjeto.length + 3)
+      : l.origem;
+  const resumoDoTipo = (tipo: string | undefined): { linhas: number; total: number } => {
+    const doTipo = linhas.filter(l => l.tipoProjeto === tipo);
+    return { linhas: doTipo.length, total: doTipo.reduce((t, l) => t + (l.total || 0), 0) };
+  };
 
   // Trocas e cancelamentos de itens: os congelados no envio ou os atuais.
   const historico: IRegistroAlteracaoBom[] = congelado
@@ -238,7 +265,7 @@ const EtapaBomPronto: React.FC<IEtapaBomProntoProps> = ({
   // Código e quantidade, uma linha por item: cola direto no CIGAM / Excel.
   const copiarCigam = (): void => {
     const texto = ['Código\tQuantidade\tDescrição']
-      .concat(linhas.map(l => `${l.pendente ? '' : l.codigo}\t${l.quantidade}\t${l.descricao}`))
+      .concat(linhas.map(l => `${l.pendente ? '' : l.codigo}\t${l.quantidade}\t${l.descricao}${porTipo && l.tipoProjeto ? `\t${l.tipoProjeto}` : ''}`))
       .join('\n');
     copiarTexto(texto, 'Lista copiada: código, quantidade e descrição.');
   };
@@ -246,8 +273,11 @@ const EtapaBomPronto: React.FC<IEtapaBomProntoProps> = ({
   const baixarCsv = (): void => {
     const c = (v: string | number | undefined): string => `"${String(v === undefined ? '' : v).replace(/"/g, '""')}"`;
     const n = (v: number | undefined): string => (v === undefined ? '' : v.toFixed(2).replace('.', ','));
-    const conteudo = ['Código CIGAM;Descrição;Categoria;Quantidade;Valor unitário;Total;Origem']
-      .concat(linhas.map(l => [c(l.pendente ? '' : l.codigo), c(l.descricao), c(l.categoria), l.quantidade, n(l.valorUnitario), n(l.total), c(l.origem)].join(';')))
+    const conteudo = [`${porTipo ? 'Tipo de projeto;' : ''}Código CIGAM;Descrição;Categoria;Quantidade;Valor unitário;Total;Origem`]
+      .concat(linhas.map(l => [
+        ...(porTipo ? [c(l.tipoProjeto)] : []),
+        c(l.pendente ? '' : l.codigo), c(l.descricao), c(l.categoria), l.quantidade, n(l.valorUnitario), n(l.total), c(origemNaLista(l))
+      ].join(';')))
       .join('\r\n');
     const blob = new Blob(['\ufeff' + conteudo], { type: 'text/csv;charset=utf-8' });
     const url = URL.createObjectURL(blob);
@@ -558,27 +588,38 @@ const EtapaBomPronto: React.FC<IEtapaBomProntoProps> = ({
       <div style={{ ...cartao, padding: 0, overflow: 'hidden' }}>
         <h3 style={{ ...titulo, padding: '14px 18px 0' }}>
           Itens do B.O.M.
-          <span style={{ fontSize: '12.5px', fontWeight: 400, color: COR.texto2 }}>{linhas.length} linhas · código CIGAM e valor unitário do CIGAM</span>
+          <span style={{ fontSize: '12.5px', fontWeight: 400, color: COR.texto2 }}>{linhas.length} linhas{porTipo ? ` · agrupadas por tipo de projeto (${ordemTipos.join(', ')})` : ''} · código CIGAM e valor unitário do CIGAM</span>
         </h3>
         <div style={{ overflowX: 'auto' }}>
           <table style={{ width: '100%', borderCollapse: 'collapse', minWidth: '820px' }}>
             <thead><tr>{['Código CIGAM', 'Descrição', 'Categoria', 'Qtd.', 'Valor unit.', 'Total'].map((t, i) => <th key={t} style={{ ...th, textAlign: i >= 3 ? 'right' : 'left' }}>{t}</th>)}</tr></thead>
             <tbody>
               {linhas.map((l, i) => (
-                <tr key={`${l.codigo}-${i}`} style={{ background: i % 2 ? COR.fundo : '#FFFFFF' }}>
+                <React.Fragment key={`${l.tipoProjeto || ''}-${l.codigo}-${i}`}>
+                {porTipo && (i === 0 || linhas[i - 1].tipoProjeto !== l.tipoProjeto) && (
+                  <tr>
+                    <td colSpan={5} style={{ ...td, fontWeight: 800, color: COR.azul, background: '#E8F1FA', borderTop: `2px solid ${COR.azul}` }}>
+                      {l.tipoProjeto || 'Sem tipo de projeto'}
+                      <span style={{ marginLeft: '10px', fontSize: '12px', fontWeight: 400, color: COR.texto2 }}>{resumoDoTipo(l.tipoProjeto).linhas} linhas</span>
+                    </td>
+                    <td style={{ ...num, fontWeight: 800, color: COR.azul, background: '#E8F1FA', borderTop: `2px solid ${COR.azul}` }}>{moeda(resumoDoTipo(l.tipoProjeto).total)}</td>
+                  </tr>
+                )}
+                <tr style={{ background: i % 2 ? COR.fundo : '#FFFFFF' }}>
                   <td style={{ ...td, fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }}>
                     {l.pendente ? <Selo texto="sem código" cor="#B45309" fundo="#FFF4E5" /> : l.codigo}
                   </td>
                   <td style={td}>
                     {l.descricao}
                     {l.substituto && <span style={{ marginLeft: '6px' }}><Selo texto="substituto" cor="#107C10" fundo="#E7F6EC" /></span>}
-                    <div style={{ fontSize: '11.5px', color: COR.texto2 }}>{l.origem}</div>
+                    <div style={{ fontSize: '11.5px', color: COR.texto2 }}>{origemNaLista(l)}</div>
                   </td>
                   <td style={{ ...td, fontSize: '12.5px' }}>{l.categoria}</td>
                   <td style={{ ...num, fontWeight: 700 }}>{l.quantidade}</td>
                   <td style={num}>{l.valorUnitario !== undefined ? moeda(l.valorUnitario) : <span style={{ color: '#B45309' }}>sem preço</span>}</td>
                   <td style={num}>{l.total !== undefined ? moeda(l.total) : '—'}</td>
                 </tr>
+                </React.Fragment>
               ))}
             </tbody>
             <tfoot>

@@ -356,7 +356,8 @@ export const envelopeSelecaoKit = (selecao?: ISelecaoKit, tipos: string[] = ['']
             descricao: item.descricao,
             categoria: item.categoria,
             quantidade: item.quantidade,
-            pendente: item.pendente || undefined
+            pendente: item.pendente || undefined,
+            tipoProjeto: item.tipoProjeto
           })),
           precos: enviado.precos,
           valorTotal: enviado.valorTotal,

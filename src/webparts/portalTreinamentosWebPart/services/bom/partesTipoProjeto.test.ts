@@ -85,6 +85,9 @@ describe('B.O.M. com vários tipos de projeto', () => {
     expect(consolidado.totais.pontos).toBe(5);
     expect(consolidado.itens.length).toBe(sozinho.itens.length * 2);
     expect(consolidado.itens[0].origem.indexOf('Aquisição · ')).toBe(0);
+    // Cada item sabe a que tipo pertence (B.O.M. pronto agrupa por tipo).
+    expect(consolidado.itens.filter(item => item.tipoProjeto === 'Aquisição').length).toBe(sozinho.itens.length);
+    expect(consolidado.itens.filter(item => item.tipoProjeto === 'Locação 60 meses').length).toBe(sozinho.itens.length);
     const tela = selecaoConsolidadaParaTela(raiz, TIPOS) as ISelecaoKit;
     expect(tela.pontos.length).toBe(2);
     expect(tela.pontos[1].nome.indexOf('Locação 60 meses · ')).toBe(0);
