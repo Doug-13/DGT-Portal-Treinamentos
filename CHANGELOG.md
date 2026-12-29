@@ -8,6 +8,10 @@ começando por "- Novo:", "- Melhoria:" ou "- Correção:". No próximo
 
 ## [Não publicado]
 
+## [1.4.62] - 2026-12-29
+
+- Correção: Arquitetura de Soluções — com vários tipos de projeto, trocar de aba na Seleção de kit não perde mais o que foi montado: cada aba guarda o seu rascunho, a aba com alteração não salva fica marcada e Salvar ou Concluir grava todos os tipos de uma vez.
+
 ## [1.4.61] - 2026-12-29
 
 - Correção: Arquitetura de Soluções — nas etapas com tela própria (Dados da demanda, Go/No-Go, Seleção de kit, Cálculo de HH, B.O.M. pronto) o painel do fluxo não repete mais as instruções da atividade nem o aviso "Para concluir esta etapa, use…": a tela já explica a etapa e tem o botão.

@@ -40,7 +40,8 @@ import {
   IBomEnviado,
   IRevisaoBomArquivada,
   ISelecaoKit,
-  montarBom
+  montarBom,
+  normalizarSelecao
 } from '../../services/bom/montadorBom';
 
 import {
@@ -681,6 +682,9 @@ const ArquiteturaPage: React.FC<IArquiteturaPageProps> = ({
   const complementosAlterados = Object.keys(complementosEditados).length > 0;
   // Vários tipos de projeto: aba (tipo) aberta na Seleção de kit e no HH.
   const [tipoAtivo, setTipoAtivo] = React.useState('');
+  // Seleção de kit de cada tipo ainda não salva (trocar de aba não perde;
+  // Salvar/Concluir grava todos os tipos de uma vez).
+  const [rascunhosKit, setRascunhosKit] = React.useState<Record<string, ISelecaoKit>>({});
   const [analises, setAnalises] = React.useState<IAnaliseGoNoGo[]>([]);
 
   // Fluxo do B.O.M. (processo ARQ-SOL, motor de fluxos).
@@ -771,6 +775,29 @@ const ArquiteturaPage: React.FC<IArquiteturaPageProps> = ({
   const tiposBom = tiposDoBom(demanda ? demanda.tipoProjeto : undefined);
   const tipoAberto = tiposBom.indexOf(tipoAtivo) >= 0 ? tipoAtivo : tiposBom[0];
   const selecaoDoTipoAberto = selecaoDoTipo(selecaoKit, tipoAberto, tiposBom);
+  // Raiz com os rascunhos de todas as abas aplicados.
+  const selecaoComRascunhos = (raiz: ISelecaoKit | undefined): ISelecaoKit | undefined =>
+    Object.keys(rascunhosKit)
+      .filter(tipo => tiposBom.indexOf(tipo) >= 0)
+      .reduce((atual: ISelecaoKit | undefined, tipo) => gravarSelecaoDoTipo(atual, tipo, tiposBom, rascunhosKit[tipo]), raiz);
+  // Tipos com alteração não salva (diferente do que está gravado).
+  const tiposComRascunho = tiposBom.filter(tipo => {
+    const rascunho = rascunhosKit[tipo];
+    if (!rascunho) {
+      return false;
+    }
+    const gravada = selecaoDoTipo(selecaoKit, tipo, tiposBom);
+    const resumo = (item?: ISelecaoKit): string =>
+      item ? JSON.stringify({ p: item.pontos, s: item.softwares, v: item.servidores }) : '';
+    return resumo(rascunho) !== resumo(gravada ? normalizarSelecao(gravada) : undefined);
+  });
+  // Seleção inicial da aba aberta: o rascunho dela (se houver) ou a
+  // gravada. Só muda ao trocar de aba ou ao gravar (a tela não reinicia
+  // a cada alteração).
+  const inicialKitAba = React.useMemo(
+    () => rascunhosKit[tipoAberto] || selecaoDoTipoAberto,
+    [tipoAberto, selecaoKit]
+  );
   // Abas dos tipos de projeto (só com mais de um tipo). "marcados" =
   // tipos com pendência (aparecem com um aviso na aba).
   const abasTipos = (marcados: string[], legenda: string): JSX.Element | undefined => (
@@ -1074,6 +1101,7 @@ const ArquiteturaPage: React.FC<IArquiteturaPageProps> = ({
 
   React.useEffect(() => {
     setComplementosEditados({});
+    setRascunhosKit({});
   }, [selecaoKit]);
 
   // Data de envio do B.O.M. aberto (etapa 5).
@@ -1384,12 +1412,17 @@ const ArquiteturaPage: React.FC<IArquiteturaPageProps> = ({
               : (
                 <>
                 {abasTipos(
-                  tiposSemKit(selecaoKit, tiposBom),
-                  'Cada tipo de projeto tem a sua seleção de kit, montada do zero. Salve cada aba; para concluir, todos os tipos precisam de pontos.'
+                  Array.from(new Set([...tiposSemKit(selecaoComRascunhos(selecaoKit), tiposBom), ...tiposComRascunho])),
+                  tiposComRascunho.length > 0
+                    ? `Cada tipo de projeto tem a sua seleção de kit, montada do zero. Alterações ainda não salvas em: ${tiposComRascunho.join(', ')} — Salvar ou Concluir grava todos os tipos.`
+                    : 'Cada tipo de projeto tem a sua seleção de kit, montada do zero. Troque de aba à vontade: Salvar ou Concluir grava todos os tipos de uma vez; para concluir, todos precisam de pontos.'
                 )}
                 <SelecaoKitEtapa
                   key={`kit-${tipoAberto}`}
-                  selecaoInicial={selecaoDoTipoAberto}
+                  selecaoInicial={inicialKitAba}
+                  onAlterar={variosTipos(tiposBom)
+                    ? (alterada => setRascunhosKit(atual => ({ ...atual, [tipoAberto]: alterada })))
+                    : undefined}
                   semColuna={kitSemColuna}
                   canal={demanda.canal}
                   salvando={salvando}
@@ -1398,8 +1431,9 @@ const ArquiteturaPage: React.FC<IArquiteturaPageProps> = ({
                   usuarioId={contexto && contexto.usuarioId ? contexto.usuarioId : undefined}
                   precos={precos}
                   onSalvar={async (selecaoTela, concluir) => {
-                    // A seleção da aba entra na parte do tipo; o resto fica.
-                    const selecao = gravarSelecaoDoTipo(selecaoKit, tipoAberto, tiposBom, selecaoTela);
+                    // A seleção da aba e os rascunhos das outras abas entram
+                    // cada um na parte do seu tipo; o resto fica.
+                    const selecao = gravarSelecaoDoTipo(selecaoComRascunhos(selecaoKit), tipoAberto, tiposBom, selecaoTela);
                     const faltando = concluir ? tiposSemKit(selecao, tiposBom) : [];
                     if (faltando.length > 0) {
                       await executar(async () => {
