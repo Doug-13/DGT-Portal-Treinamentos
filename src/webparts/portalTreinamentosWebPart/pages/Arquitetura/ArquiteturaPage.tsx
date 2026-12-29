@@ -1183,8 +1183,10 @@ const ArquiteturaPage: React.FC<IArquiteturaPageProps> = ({
                   onValoresAlterados={novos => { extrasPainel.current = novos; }}
                   encaixeCampos={papelFluxo === 'demanda' && aba === 'demanda' ? encaixeDemanda : undefined}
                   acoesOcultas={principal ? [principal.chave] : []}
+                  // Etapas com tela: a tela já explica a etapa e tem o botão.
+                  ocultarInstrucoes={comTela}
                   observacaoAcoesOcultas={
-                    principal && papelFluxo
+                    principal && papelFluxo && !comTela
                       ? `Para concluir esta etapa, use “${ROTULO_TELA[papelFluxo] || principal.rotulo}” na tela abaixo: os dados são gravados e a etapa avança no mesmo clique.`
                       : undefined
                   }

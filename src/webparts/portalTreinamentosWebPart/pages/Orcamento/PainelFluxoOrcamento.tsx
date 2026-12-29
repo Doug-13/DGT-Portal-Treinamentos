@@ -144,6 +144,9 @@ export interface IPainelFluxoOrcamentoProps {
   acoesOcultas?: string[];
   // Texto no lugar das ações ocultas (ex.: onde concluir a etapa).
   observacaoAcoesOcultas?: string;
+  // true = não mostra as instruções da atividade (a tela do módulo já
+  // explica a etapa; evita o mesmo texto duas vezes).
+  ocultarInstrucoes?: boolean;
   // Cor dos botões de devolução (ex.: "Devolver a Suprimentos"). Padrão
   // vermelho; Fornecedores usa âmbar para não parecer reprovação. Quem
   // decide que a ação é devolução continua sendo o motor (ehAcaoDeDevolucao).
@@ -668,7 +671,7 @@ const PainelFluxoOrcamento: React.FC<IPainelFluxoOrcamentoProps> = (props) => {
       {!concluido && elemento && elemento.tipo === 'tarefaHumana' && (
         <div style={props.modoCompacto ? undefined : { marginTop: '14px', borderTop: `1px solid ${COR.borda}`, paddingTop: '12px' }}>
 
-          {elemento.instrucoes && (
+          {elemento.instrucoes && !props.ocultarInstrucoes && (
             <div style={{ fontSize: '13px', color: COR.azul, background: '#F8FAFC', borderRadius: '8px', padding: '8px 12px', marginBottom: '10px', whiteSpace: 'pre-line' }}>
               {elemento.instrucoes}
             </div>

@@ -8,6 +8,10 @@ começando por "- Novo:", "- Melhoria:" ou "- Correção:". No próximo
 
 ## [Não publicado]
 
+## [1.4.61] - 2026-12-29
+
+- Correção: Arquitetura de Soluções — nas etapas com tela própria (Dados da demanda, Go/No-Go, Seleção de kit, Cálculo de HH, B.O.M. pronto) o painel do fluxo não repete mais as instruções da atividade nem o aviso "Para concluir esta etapa, use…": a tela já explica a etapa e tem o botão.
+
 ## [1.4.60] - 2026-12-29
 
 - Melhoria: Arquitetura de Soluções — com mais de um tipo de projeto na demanda, a Seleção de kit e o Cálculo de HH ganham uma aba por tipo (cada tipo montado do zero, com integração e manutenção próprias). O B.O.M. pronto mostra o "Compilado por tipo de projeto" e o total geral (soma dos tipos), que é o valor congelado no envio. Concluir o kit ou o HH exige todos os tipos preenchidos. B.O.M. com um só tipo continua igual.
