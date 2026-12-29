@@ -8,6 +8,10 @@ começando por "- Novo:", "- Melhoria:" ou "- Correção:". No próximo
 
 ## [Não publicado]
 
+## [1.4.65] - 2026-12-29
+
+- Melhoria: Arquitetura de Soluções — depois de concluir uma etapa, a página volta ao topo e o aviso diz a etapa atual do fluxo. Quando ela não tem tela no módulo (Suprimentos, Supply, Controladoria), o aviso indica concluí-la no painel do fluxo; antes a tela anterior ficava aberta e parecia que nada tinha avançado.
+
 ## [1.4.64] - 2026-12-29
 
 - Melhoria: Arquitetura de Soluções — com vários tipos de projeto, a lista de itens do B.O.M. pronto fica agrupada por tipo (Aquisição, Locação…), cada grupo com o número de linhas e o subtotal; o CSV ganha a coluna "Tipo de projeto" e a lista copiada para o CIGAM traz o tipo no fim de cada linha. Cada item guarda o seu tipo, inclusive na lista congelada no envio (listas enviadas antes desta versão são agrupadas pela origem).

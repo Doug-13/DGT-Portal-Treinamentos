@@ -705,7 +705,7 @@ const ArquiteturaPage: React.FC<IArquiteturaPageProps> = ({
 
   const avisar = (texto: string): void => {
     setMensagem(texto);
-    window.setTimeout(() => setMensagem(''), 4000);
+    window.setTimeout(() => setMensagem(''), texto.length > 90 ? 9000 : 4000);
   };
 
   const carregar = React.useCallback(async (): Promise<void> => {
@@ -1057,7 +1057,20 @@ const ArquiteturaPage: React.FC<IArquiteturaPageProps> = ({
       setKitCarregado('');
       await carregar();
       const todosAvisos = resultado.avisos.concat(avisosPais);
-      avisar(todosAvisos.length > 0 ? `${sucesso} ${todosAvisos.join(' ')}` : sucesso);
+      // Diz para onde o fluxo foi. Atividade sem tela no módulo (ex.:
+      // Suprimentos, Supply, Controladoria): a tela atual fica só para
+      // consulta e a tarefa aparece no painel do fluxo, no topo.
+      let destino = '';
+      if (resultado.estado && resultado.estado.instancia.status === 'emAndamento') {
+        const proximo = obterElementoAtual(resultado.estado.definicao, resultado.estado.instancia);
+        if (proximo) {
+          destino = abaDoPapel(papelDoElemento(proximo))
+            ? ` Etapa atual: ${proximo.nome}.`
+            : ` Etapa atual: ${proximo.nome} — acompanhe e conclua no painel do fluxo, no topo da página.`;
+        }
+      }
+      avisar(`${sucesso}${destino}${todosAvisos.length > 0 ? ` ${todosAvisos.join(' ')}` : ''}`);
+      window.scrollTo(0, 0);
       window.scrollTo(0, 0);
       return [];
     } catch (error) {
