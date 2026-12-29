@@ -3,6 +3,16 @@ import {
 } from './tiposProjeto';
 
 import {
+  pendenciasHHPorTipo,
+  resultadoConsolidado,
+  somarResumos,
+  tiposDoBom,
+  tiposSemKit,
+  valoresPorTipo,
+  variosTipos
+} from './partesTipoProjeto';
+
+import {
   IFluxoDefinicao,
   IFluxoElemento,
   IFluxoInstancia,
@@ -21,8 +31,7 @@ import {
 } from './esquemaBom';
 
 import {
-  ISelecaoKit,
-  montarBom
+  ISelecaoKit
 } from './montadorBom';
 
 import {
@@ -41,9 +50,6 @@ import {
   gravarLinhasTabela
 } from '../fluxo/valoresTabela';
 
-import {
-  pendenciasComplementos
-} from '../hh/complementosHH';
 import { resumoValoresBom } from '../hh/valoresProjeto';
 
 // ============================================================
@@ -311,9 +317,9 @@ export const valorGoNoGo = (
   });
 };
 
-export const envelopeSelecaoKit = (selecao?: ISelecaoKit): string => {
+export const envelopeSelecaoKit = (selecao?: ISelecaoKit, tipos: string[] = ['']): string => {
 
-  if (!selecao || selecao.pontos.length === 0) {
+  if (!selecao) {
     return '';
   }
 
@@ -324,26 +330,36 @@ export const envelopeSelecaoKit = (selecao?: ISelecaoKit): string => {
     });
   }
 
-  const resultado = montarBom(selecao);
-  const erros =
-    resultado.alertas
+  // Vários tipos de projeto: cada tipo precisa da sua seleção.
+  const semKit = tiposSemKit(selecao, tipos);
+  const faltando = variosTipos(tipos) ? semKit : [];
+  const resultado = semKit.length === tipos.length ? undefined : resultadoConsolidado(selecao, tipos);
+  if (!resultado) {
+    return '';
+  }
+  const erros = [
+    ...faltando.map(tipo => `${tipo}: monte a Seleção de kit deste tipo de projeto`),
+    ...resultado.alertas
       .filter(item => item.nivel === 'erro')
-      .map(item => `${item.origem}: ${item.mensagem}`);
+      .map(item => `${item.origem}: ${item.mensagem}`)
+  ];
 
   return gravarEnvelopeComponente({
     valido: erros.length === 0,
     erros,
-    resumo: `${resultado.totais.pontos} ponto(s) · ${resultado.itens.length} itens`
+    resumo: variosTipos(tipos)
+      ? `${tipos.length} tipos de projeto · ${resultado.totais.pontos} ponto(s) · ${resultado.itens.length} itens`
+      : `${resultado.totais.pontos} ponto(s) · ${resultado.itens.length} itens`
   });
 };
 
-export const envelopeCalculoHH = (selecao?: ISelecaoKit): string => {
+export const envelopeCalculoHH = (selecao?: ISelecaoKit, tipos: string[] = ['']): string => {
 
-  if (!selecao || selecao.pontos.length === 0) {
+  if (!selecao || tiposSemKit(selecao, tipos).length === tipos.length) {
     return '';
   }
 
-  const pendencias = pendenciasComplementos(selecao.complementosHH);
+  const pendencias = pendenciasHHPorTipo(selecao, tipos);
 
   return gravarEnvelopeComponente({
     valido: pendencias.length === 0,
@@ -361,6 +377,11 @@ const totalDoProjeto = (entrada: IEntradaValoresBom): string => {
   if (selecao && selecao.bomEnviado && selecao.bomEnviado.resumoValores) {
     return String(selecao.bomEnviado.resumoValores.total);
   }
+  const tipos = tiposDoBom(entrada.demanda.tipoProjeto);
+  if (selecao && variosTipos(tipos)) {
+    const soma = somarResumos(valoresPorTipo(resultadoConsolidado(selecao, tipos), entrada.precos).map(parte => parte.resumoValores));
+    return soma ? String(soma.total) : '';
+  }
   if (entrada.custoProjeto === undefined) {
     return '';
   }
@@ -374,6 +395,8 @@ export interface IEntradaValoresBom {
   usuarios: Array<{ id: string; nome: string; email?: string }>;
   selecao?: ISelecaoKit;
   custoProjeto?: number;
+  // Preços do CIGAM (vários tipos de projeto: total de cada tipo).
+  precos?: Record<string, number>;
   configGoNoGo?: IConfigAvaliacao;
   // Etapa B.O.M. pronto: o envio só sai depois da revisão da lista.
   itensConferidos?: boolean;
@@ -431,12 +454,12 @@ export const valoresDoBom = (entrada: IEntradaValoresBom): Record<string, string
     escopo: demanda.escopo,
     goNoGo: valorGoNoGo(analise, entrada.configGoNoGo),
     parecer: analise ? analise.parecer : '',
-    selecaoKit: envelopeSelecaoKit(selecao),
+    selecaoKit: envelopeSelecaoKit(selecao, tiposDoBom(demanda.tipoProjeto)),
     custoProjeto: entrada.custoProjeto === undefined ? '' : String(Math.round(entrada.custoProjeto * 100) / 100),
     // Total do projeto (itens + Implantação + Supply + integração +
     // manutenção): o congelado no envio ou a prévia com as respostas.
     totalProjeto: totalDoProjeto(entrada),
-    calculoHH: envelopeCalculoHH(selecao),
+    calculoHH: envelopeCalculoHH(selecao, tiposDoBom(demanda.tipoProjeto)),
     revisaoBom: bom.revisao,
     itensConferidos: entrada.itensConferidos ? 'sim' : ''
   };

@@ -8,6 +8,10 @@ começando por "- Novo:", "- Melhoria:" ou "- Correção:". No próximo
 
 ## [Não publicado]
 
+## [1.4.60] - 2026-12-29
+
+- Melhoria: Arquitetura de Soluções — com mais de um tipo de projeto na demanda, a Seleção de kit e o Cálculo de HH ganham uma aba por tipo (cada tipo montado do zero, com integração e manutenção próprias). O B.O.M. pronto mostra o "Compilado por tipo de projeto" e o total geral (soma dos tipos), que é o valor congelado no envio. Concluir o kit ou o HH exige todos os tipos preenchidos. B.O.M. com um só tipo continua igual.
+
 ## [1.4.59] - 2026-12-29
 
 - Melhoria: Arquitetura de Soluções — Tipo de projeto (Dados da demanda) aceita várias opções. Todas ficam na coluna nova dgt_bom_tiposprojeto (rodar criar-fluxo-bom.ps1); a coluna de escolha antiga guarda a primeira. No fluxo ARQ-SOL, várias opções vão como lista (metadado Lista de várias opções). Sem a coluna nova, grava só a primeira, como antes.

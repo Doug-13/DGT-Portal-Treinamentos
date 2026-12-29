@@ -250,6 +250,22 @@ export interface ISelecaoKit {
   // revisão (ex.: Rev.00A → Rev.00B), o retrato da anterior fica aqui,
   // só para consulta, marcado como obsoleto. Nunca é apagado.
   revisoesAnteriores?: IRevisaoBomArquivada[];
+  // Vários tipos de projeto na demanda (ex.: Aquisição + Locação 60):
+  // cada tipo tem a sua Seleção de kit e o seu Cálculo de HH. A raiz
+  // (pontos, softwares, servidores, complementosHH) é a do tipo
+  // "tipoProjeto" (sem ele: o primeiro tipo); os demais ficam em
+  // "partes". Ver services/bom/partesTipoProjeto.ts.
+  tipoProjeto?: string;
+  partes?: Record<string, IParteTipoProjeto>;
+}
+
+export interface IParteTipoProjeto {
+  pontos: IPontoKit[];
+  softwares: ISoftwaresKit;
+  servidores?: ISelecaoKit['servidores'];
+  complementosHH?: IComplementosHH;
+  atualizadoEm?: string;
+  atualizadoPor?: string;
 }
 
 export interface IRevisaoBomArquivada {
@@ -305,6 +321,16 @@ export interface IBomEnviado {
   // Totais do projeto (itens + Implantação + Supply + integração +
   // manutenção), como estavam no envio.
   resumoValores?: IResumoValoresBom;
+  // Vários tipos de projeto: valores de cada tipo no envio (o B.O.M.
+  // enviado é a soma de todos).
+  partes?: IParteBomEnviado[];
+}
+
+export interface IParteBomEnviado {
+  tipo: string;
+  totais: IResultadoBom['totais'];
+  itens: number;
+  resumoValores: IResumoValoresBom;
 }
 
 export interface IItemBom {

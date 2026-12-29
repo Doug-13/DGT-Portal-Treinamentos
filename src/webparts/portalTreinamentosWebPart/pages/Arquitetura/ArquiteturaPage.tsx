@@ -58,6 +58,19 @@ import {
 import EtapaBomPronto from './EtapaBomPronto';
 
 import {
+  gravarSelecaoDoTipo,
+  pendenciasHHPorTipo,
+  resultadoConsolidado,
+  selecaoConsolidadaParaTela,
+  selecaoDoTipo,
+  somarResumos,
+  tiposDoBom,
+  tiposSemKit,
+  valoresPorTipo,
+  variosTipos
+} from '../../services/bom/partesTipoProjeto';
+
+import {
   BomFluxoService,
   IDisponibilidadeFluxoBom,
   IEstadoFluxoBom,
@@ -663,8 +676,11 @@ const ArquiteturaPage: React.FC<IArquiteturaPageProps> = ({
   const [kitSemColuna, setKitSemColuna] = React.useState(false);
   const [kitCarregado, setKitCarregado] = React.useState('');
   // Etapa 4 — integração e contrato de manutenção (rascunho na tela).
-  const [complementosHH, setComplementosHH] = React.useState<IComplementosHH | undefined>(undefined);
-  const [complementosAlterados, setComplementosAlterados] = React.useState(false);
+  // Respostas alteradas e ainda não salvas, por tipo de projeto.
+  const [complementosEditados, setComplementosEditados] = React.useState<Record<string, IComplementosHH | undefined>>({});
+  const complementosAlterados = Object.keys(complementosEditados).length > 0;
+  // Vários tipos de projeto: aba (tipo) aberta na Seleção de kit e no HH.
+  const [tipoAtivo, setTipoAtivo] = React.useState('');
   const [analises, setAnalises] = React.useState<IAnaliseGoNoGo[]>([]);
 
   // Fluxo do B.O.M. (processo ARQ-SOL, motor de fluxos).
@@ -751,6 +767,62 @@ const ArquiteturaPage: React.FC<IArquiteturaPageProps> = ({
 
   const bom = visao && bomId ? visao.boms.find(item => item.id === bomId) : undefined;
   const demanda = visao && bom ? visao.demandas.find(item => item.id === bom.demandaId) : undefined;
+  // Tipos de projeto da demanda: cada um com a sua Seleção de kit e HH.
+  const tiposBom = tiposDoBom(demanda ? demanda.tipoProjeto : undefined);
+  const tipoAberto = tiposBom.indexOf(tipoAtivo) >= 0 ? tipoAtivo : tiposBom[0];
+  const selecaoDoTipoAberto = selecaoDoTipo(selecaoKit, tipoAberto, tiposBom);
+  // Abas dos tipos de projeto (só com mais de um tipo). "marcados" =
+  // tipos com pendência (aparecem com um aviso na aba).
+  const abasTipos = (marcados: string[], legenda: string): JSX.Element | undefined => (
+    variosTipos(tiposBom)
+      ? (
+        <div style={{ ...cartao, padding: '12px 14px' }}>
+          <div style={{ fontSize: '12px', color: COR.texto2, marginBottom: '8px' }}>{legenda}</div>
+          <div role="tablist" style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
+            {tiposBom.map(tipo => {
+              const ativo = tipo === tipoAberto;
+              const pendente = marcados.indexOf(tipo) >= 0;
+              return (
+                <button
+                  key={tipo}
+                  type="button"
+                  role="tab"
+                  aria-selected={ativo}
+                  onClick={() => setTipoAtivo(tipo)}
+                  style={{
+                    padding: '7px 14px',
+                    borderRadius: '999px',
+                    border: `1px solid ${ativo ? COR.azul : COR.borda}`,
+                    background: ativo ? COR.azul : '#FFFFFF',
+                    color: ativo ? '#FFFFFF' : COR.azul,
+                    fontWeight: 700,
+                    fontSize: '13px',
+                    cursor: 'pointer'
+                  }}
+                >
+                  {tipo}
+                  {pendente && <span style={{ marginLeft: '6px', color: ativo ? '#FFD27A' : '#B45309' }} title="Pendente">●</span>}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )
+      : undefined
+  );
+
+  // Seleção com as respostas de HH ainda não salvas aplicadas.
+  const selecaoComRespostas = (nome: string): ISelecaoKit | undefined =>
+    Object.keys(complementosEditados).reduce((raiz: ISelecaoKit | undefined, tipo) => {
+      const doTipo = selecaoDoTipo(raiz, tipo, tiposBom);
+      if (!doTipo) {
+        return raiz;
+      }
+      return gravarSelecaoDoTipo(raiz, tipo, tiposBom, {
+        ...doTipo,
+        complementosHH: { ...complementosEditados[tipo], atualizadoEm: new Date().toISOString(), atualizadoPor: nome }
+      });
+    }, selecaoKit);
 
   // Ao abrir um B.O.M., carrega o histórico das análises.
   React.useEffect(() => {
@@ -790,7 +862,7 @@ const ArquiteturaPage: React.FC<IArquiteturaPageProps> = ({
       return undefined;
     }
     const selecao = selecaoKit && kitCarregado === bom.id ? selecaoKit : undefined;
-    const resultadoKit = selecao && !selecao.bomEnviado ? montarBom(selecao) : undefined;
+    const resultadoKit = selecao && !selecao.bomEnviado ? resultadoConsolidado(selecao, tiposBom) : undefined;
     const custo =
       selecao && selecao.bomEnviado
         ? selecao.bomEnviado.valorTotal
@@ -802,6 +874,7 @@ const ArquiteturaPage: React.FC<IArquiteturaPageProps> = ({
       usuarios,
       selecao,
       custoProjeto: custo,
+      precos,
       configGoNoGo: configAvaliacaoDaDefinicao(estadoFluxo ? estadoFluxo.definicao : undefined)
     };
   };
@@ -1000,8 +1073,7 @@ const ArquiteturaPage: React.FC<IArquiteturaPageProps> = ({
   }, [servico, bomId, aba, kitCarregado]);
 
   React.useEffect(() => {
-    setComplementosHH(selecaoKit ? selecaoKit.complementosHH : undefined);
-    setComplementosAlterados(false);
+    setComplementosEditados({});
   }, [selecaoKit]);
 
   // Data de envio do B.O.M. aberto (etapa 5).
@@ -1308,8 +1380,14 @@ const ArquiteturaPage: React.FC<IArquiteturaPageProps> = ({
             kitCarregado !== bom.id
               ? <div style={{ ...cartao, color: COR.texto2 }}>Carregando a seleção de kit...</div>
               : (
+                <>
+                {abasTipos(
+                  tiposSemKit(selecaoKit, tiposBom),
+                  'Cada tipo de projeto tem a sua seleção de kit, montada do zero. Salve cada aba; para concluir, todos os tipos precisam de pontos.'
+                )}
                 <SelecaoKitEtapa
-                  selecaoInicial={selecaoKit}
+                  key={`kit-${tipoAberto}`}
+                  selecaoInicial={selecaoDoTipoAberto}
                   semColuna={kitSemColuna}
                   canal={demanda.canal}
                   salvando={salvando}
@@ -1317,7 +1395,20 @@ const ArquiteturaPage: React.FC<IArquiteturaPageProps> = ({
                   usuarioNome={contexto && contexto.nome ? contexto.nome : ''}
                   usuarioId={contexto && contexto.usuarioId ? contexto.usuarioId : undefined}
                   precos={precos}
-                  onSalvar={async (selecao, concluir) => {
+                  onSalvar={async (selecaoTela, concluir) => {
+                    // A seleção da aba entra na parte do tipo; o resto fica.
+                    const selecao = gravarSelecaoDoTipo(selecaoKit, tipoAberto, tiposBom, selecaoTela);
+                    const faltando = concluir ? tiposSemKit(selecao, tiposBom) : [];
+                    if (faltando.length > 0) {
+                      await executar(async () => {
+                        await servico.salvarSelecaoKit(bom.id, selecao, contexto && contexto.nome ? contexto.nome : '');
+                        setSelecaoKit(selecao);
+                      }, 'Seleção de kit salva.');
+                      setTipoAtivo(faltando[0]);
+                      setErro(`Monte também a seleção de kit de: ${faltando.join(', ')}.`);
+                      window.scrollTo(0, 0);
+                      return;
+                    }
                     if (comFluxo) {
                       if (!editavel('kit')) {
                         setErro(avisoEdicao('kit'));
@@ -1356,6 +1447,7 @@ const ArquiteturaPage: React.FC<IArquiteturaPageProps> = ({
                     }
                   }}
                 />
+                </>
               )
           )
         }
@@ -1363,10 +1455,20 @@ const ArquiteturaPage: React.FC<IArquiteturaPageProps> = ({
         {
           !fluxoCarregando && vistaBom === 'etapa' && aba === 'hh' && (
             <>
+              {abasTipos(
+                (() => {
+                  const comRespostas = selecaoComRespostas('');
+                  return tiposBom.filter(tipo => {
+                    const doTipo = selecaoDoTipo(comRespostas, tipo, tiposBom);
+                    return !doTipo || doTipo.pontos.length === 0 || pendenciasComplementos(doTipo.complementosHH).length > 0;
+                  });
+                })(),
+                'Cada tipo de projeto tem o seu Cálculo de HH (integração e manutenção sobre os itens do próprio tipo). O total do projeto é a soma, no B.O.M. pronto.'
+              )}
               {(() => {
                 // Valor dos itens da Seleção de kit (preços do CIGAM): base
                 // da alocação de horas e dos % fixos de Implantação/Supply.
-                const resultadoKit = selecaoKit ? montarBom(selecaoKit) : undefined;
+                const resultadoKit = selecaoDoTipoAberto ? montarBom(selecaoDoTipoAberto) : undefined;
                 const valores = resultadoKit ? totalizarItens(resultadoKit.itens, precos) : undefined;
                 return (
               <EtapaHHBom
@@ -1376,16 +1478,24 @@ const ArquiteturaPage: React.FC<IArquiteturaPageProps> = ({
                 custoFixo={!!valores}
                 notaCusto="total dos itens da Seleção de kit, valores do CIGAM"
                 itensSemPreco={valores ? valores.semValor + valores.semCodigo : 0}
-                complementos={complementosHH}
-                somenteLeitura={envioFechado(etapa) || !selecaoKit || ETAPAS[etapa].passo < 4 || (comFluxo && !editavel('hh'))}
-                onAlterarComplementos={c => { setComplementosHH(c); setComplementosAlterados(true); }}
+                key={`hh-${tipoAberto}`}
+                complementos={tipoAberto in complementosEditados
+                  ? complementosEditados[tipoAberto]
+                  : selecaoDoTipoAberto ? selecaoDoTipoAberto.complementosHH : undefined}
+                somenteLeitura={envioFechado(etapa) || !selecaoDoTipoAberto || ETAPAS[etapa].passo < 4 || (comFluxo && !editavel('hh'))}
+                onAlterarComplementos={c => setComplementosEditados(atual => ({ ...atual, [tipoAberto]: c }))}
               />
                 );
               })()}
               {
-                selecaoKit && selecaoKit.pontos.length > 0 && ETAPAS[etapa].passo >= 4 && (() => {
+                selecaoKit && tiposSemKit(selecaoKit, tiposBom).length < tiposBom.length && ETAPAS[etapa].passo >= 4 && (() => {
                   const enviado = envioFechado(etapa) || (comFluxo && !editavel('hh'));
-                  const pendencias = pendenciasComplementos(complementosHH);
+                  // Todos os tipos: kit montado e perguntas respondidas.
+                  const semKit = variosTipos(tiposBom) ? tiposSemKit(selecaoKit, tiposBom) : [];
+                  const pendencias = [
+                    ...semKit.map(tipo => `${tipo}: monte a Seleção de kit.`),
+                    ...pendenciasHHPorTipo(selecaoComRespostas(''), tiposBom)
+                  ];
                   const avancarNoFluxo = comFluxo && editavel('hh');
                   // Grava as respostas na seleção de kit (mesmo JSON do B.O.M.).
                   const salvarComplementos = async (): Promise<void> => {
@@ -1393,10 +1503,10 @@ const ArquiteturaPage: React.FC<IArquiteturaPageProps> = ({
                       return;
                     }
                     const nome = contexto && contexto.nome ? contexto.nome : '';
-                    const selecao: ISelecaoKit = {
-                      ...selecaoKit,
-                      complementosHH: { ...complementosHH, atualizadoEm: new Date().toISOString(), atualizadoPor: nome }
-                    };
+                    const selecao = selecaoComRespostas(nome);
+                    if (!selecao) {
+                      return;
+                    }
                     await servico.salvarSelecaoKit(bom.id, selecao, nome);
                     setSelecaoKit(selecao);
                   };
@@ -1437,15 +1547,19 @@ const ArquiteturaPage: React.FC<IArquiteturaPageProps> = ({
                                 return;
                               }
                               const nome = contexto && contexto.nome ? contexto.nome : '';
-                              const selecaoNova: ISelecaoKit = complementosAlterados
-                                ? { ...selecaoKit, complementosHH: { ...complementosHH, atualizadoEm: new Date().toISOString(), atualizadoPor: nome } }
-                                : selecaoKit;
+                              const selecaoNova: ISelecaoKit = (complementosAlterados ? selecaoComRespostas(nome) : selecaoKit) || selecaoKit;
                               const entrada = entradaValores();
                               // Total do projeto no histórico (vale também para fluxos
                               // publicados antes do campo "Total do projeto").
-                              const totalHH = entrada && entrada.custoProjeto !== undefined
-                                ? resumoValoresBom(entrada.custoProjeto, selecaoNova.complementosHH).total
+                              // Vários tipos: soma do total de cada tipo.
+                              const somaTipos = variosTipos(tiposBom)
+                                ? somarResumos(valoresPorTipo(resultadoConsolidado(selecaoNova, tiposBom), precos).map(parte => parte.resumoValores))
                                 : undefined;
+                              const totalHH = somaTipos
+                                ? somaTipos.total
+                                : entrada && entrada.custoProjeto !== undefined
+                                  ? resumoValoresBom(entrada.custoProjeto, selecaoNova.complementosHH).total
+                                  : undefined;
                               await acaoFluxo({
                                 papelEsperado: 'hh',
                                 comentario: totalHH !== undefined
@@ -1500,8 +1614,25 @@ const ArquiteturaPage: React.FC<IArquiteturaPageProps> = ({
                       ? { ...ultima, parecer: estadoFluxo.instancia.valores.parecer }
                       : ultima
                   }
-                  selecao={selecaoKit}
-                  resultado={selecaoKit && !selecaoKit.bomEnviado ? montarBom(selecaoKit) : undefined}
+                  selecao={selecaoConsolidadaParaTela(selecaoKit, tiposBom)}
+                  resultado={(() => {
+                    // Compilado de todos os tipos de projeto; tipo sem kit bloqueia o envio.
+                    const consolidado = selecaoKit && !selecaoKit.bomEnviado ? resultadoConsolidado(selecaoKit, tiposBom) : undefined;
+                    if (!consolidado || !variosTipos(tiposBom)) {
+                      return consolidado;
+                    }
+                    const faltando = tiposSemKit(selecaoKit, tiposBom);
+                    return {
+                      ...consolidado,
+                      alertas: [
+                        ...faltando.map(tipo => ({ nivel: 'erro' as const, origem: tipo, mensagem: 'tipo de projeto sem Seleção de kit' })),
+                        ...consolidado.alertas
+                      ]
+                    };
+                  })()}
+                  partesTipo={variosTipos(tiposBom) && selecaoKit && !selecaoKit.bomEnviado
+                    ? valoresPorTipo(resultadoConsolidado(selecaoKit, tiposBom), precos)
+                    : undefined}
                   precos={precos}
                   dataverseService={dataverseService}
                   dataEnvio={dataEnvio}

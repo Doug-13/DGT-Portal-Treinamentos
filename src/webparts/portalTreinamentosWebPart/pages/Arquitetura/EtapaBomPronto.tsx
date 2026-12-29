@@ -46,6 +46,11 @@ import { gerarJsonBom, nomeArquivoJsonBom } from './jsonBom';
 import LancarCigamPainel from './LancarCigamPainel';
 
 import {
+  IValoresDoTipo,
+  somarResumos
+} from '../../services/bom/partesTipoProjeto';
+
+import {
   IEnvioCigam,
   andamentoEnvio,
   envioQueBloqueia,
@@ -104,6 +109,9 @@ export interface IEtapaBomProntoProps {
   lancamentoPeloFluxo?: boolean;
   aoVoltarKit?: () => void;
   aoVoltarHH?: () => void;
+  // Vários tipos de projeto (antes do envio): valores de cada tipo. A
+  // seleção e o resultado recebidos já são o compilado de todos.
+  partesTipo?: IValoresDoTipo[];
 }
 
 const moeda = (v: number): string =>
@@ -116,7 +124,7 @@ const ORDEM_CATEGORIA = ['Estrutura', 'Câmera', 'Equipamento', 'Infraestrutura'
 // ------------------------------------------------------------
 
 const EtapaBomPronto: React.FC<IEtapaBomProntoProps> = ({
-  bom, demanda, analise, selecao, resultado, precos, dataverseService, dataEnvio, salvando, podeEnviar = true, tituloSituacao, textoSituacao, lancamentoPeloFluxo = false, onEnviar, aoVoltarKit, aoVoltarHH
+  bom, demanda, analise, selecao, resultado, precos, dataverseService, dataEnvio, salvando, podeEnviar = true, tituloSituacao, textoSituacao, lancamentoPeloFluxo = false, onEnviar, aoVoltarKit, aoVoltarHH, partesTipo
 }) => {
 
   const congelado = selecao ? selecao.bomEnviado : undefined;
@@ -183,9 +191,16 @@ const EtapaBomPronto: React.FC<IEtapaBomProntoProps> = ({
   const semPreco = linhas.filter(l => l.valorUnitario === undefined).length;
   // Totais do projeto: congelados no envio ou calculados agora com o
   // valor dos itens e as respostas de integração/manutenção.
+  // Vários tipos de projeto: cada tipo tem o seu HH; o total é a soma.
+  const partes: IValoresDoTipo[] = congelado
+    ? (congelado.partes || [])
+    : (partesTipo && partesTipo.length > 1 ? partesTipo : []);
+  const resumoAtual = (): IResumoValoresBom =>
+    (partes.length > 1 && somarResumos(partes.map(parte => parte.resumoValores))) ||
+    resumoValoresBom(valorTotal, selecao ? selecao.complementosHH : undefined, semPreco);
   const resumoValores: IResumoValoresBom = congelado && congelado.resumoValores
     ? congelado.resumoValores
-    : resumoValoresBom(valorTotal, selecao ? selecao.complementosHH : undefined, semPreco);
+    : resumoAtual();
   const semCodigo = linhas.filter(l => l.pendente).length;
   const erros = congelado ? 0 : resultado ? resultado.alertas.filter(a => a.nivel === 'erro').length : 0;
 
@@ -313,7 +328,8 @@ const EtapaBomPronto: React.FC<IEtapaBomProntoProps> = ({
       precos: precosUsados,
       valorTotal,
       alteracoes: historicoAlteracoes(resultado),
-      resumoValores: { ...resumoValoresBom(valorTotal, selecao.complementosHH, semPreco), calculadoEm: new Date().toISOString() }
+      resumoValores: { ...resumoAtual(), calculadoEm: new Date().toISOString() },
+      partes: partes.length > 1 ? partes : undefined
     });
   };
 
@@ -602,7 +618,56 @@ const EtapaBomPronto: React.FC<IEtapaBomProntoProps> = ({
           : <p style={{ fontSize: '13px', color: COR.texto2, margin: 0 }}>Nenhuma pendência.</p>}
       </div>
 
+      {/* Compilado por tipo de projeto */}
+      {partes.length > 1 && (
+        <div style={{ ...cartao, padding: 0, overflow: 'hidden' }}>
+          <h3 style={{ ...titulo, padding: '14px 18px 0' }}>
+            Compilado por tipo de projeto
+            {congelado && <span style={{ fontSize: '12px', fontWeight: 400, color: COR.texto2 }}>como no envio para aprovação</span>}
+          </h3>
+          <div style={{ overflowX: 'auto' }}>
+            <table style={{ width: '100%', borderCollapse: 'collapse', minWidth: '860px' }}>
+              <thead>
+                <tr>
+                  {['Tipo de projeto', 'Pontos', 'Itens', 'Valor dos itens', 'Implantação / Supply', 'Integração', 'Manutenção', 'Total'].map((t, i) => (
+                    <th key={t} style={{ ...th, textAlign: i === 0 ? 'left' : 'right' }}>{t}</th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {partes.map(parte => (
+                  <tr key={parte.tipo}>
+                    <td style={{ ...td, fontWeight: 700 }}>{parte.tipo}</td>
+                    <td style={num}>{parte.totais.pontos}</td>
+                    <td style={num}>{parte.itens}</td>
+                    <td style={num}>{moeda(parte.resumoValores.valorItens)}</td>
+                    <td style={num}>{moeda(parte.resumoValores.totalAreas)}</td>
+                    <td style={num}>{moeda(parte.resumoValores.integracao)}</td>
+                    <td style={num}>{moeda(parte.resumoValores.manutencao)}</td>
+                    <td style={{ ...num, fontWeight: 700 }}>{moeda(parte.resumoValores.total)}</td>
+                  </tr>
+                ))}
+                <tr style={{ background: '#F2F7FB' }}>
+                  <td style={{ ...td, fontWeight: 800 }}>Total geral</td>
+                  <td style={{ ...num, fontWeight: 800 }}>{partes.reduce((t, parte) => t + parte.totais.pontos, 0)}</td>
+                  <td style={{ ...num, fontWeight: 800 }}>{partes.reduce((t, parte) => t + parte.itens, 0)}</td>
+                  <td style={{ ...num, fontWeight: 800 }}>{moeda(resumoValores.valorItens)}</td>
+                  <td style={{ ...num, fontWeight: 800 }}>{moeda(resumoValores.totalAreas)}</td>
+                  <td style={{ ...num, fontWeight: 800 }}>{moeda(resumoValores.integracao)}</td>
+                  <td style={{ ...num, fontWeight: 800 }}>{moeda(resumoValores.manutencao)}</td>
+                  <td style={{ ...num, fontWeight: 800, color: COR.azul }}>{moeda(resumoValores.total)}</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <p style={{ margin: 0, padding: '10px 18px 14px', fontSize: '12.5px', color: COR.texto2 }}>
+            Cada tipo tem a sua Seleção de kit e o seu Cálculo de HH (abas por tipo nas etapas 3 e 4). A lista de itens junta todos os tipos.
+          </p>
+        </div>
+      )}
+
       {/* HH (prévia) */}
+      {partes.length <= 1 && (
       <EtapaHHBom
         dataverseService={dataverseService}
         resumoKit={resultado || { itens: itensBase, porPonto: [], alertas: [], totais }}
@@ -614,6 +679,7 @@ const EtapaBomPronto: React.FC<IEtapaBomProntoProps> = ({
         somenteLeitura
         complementos={selecao.complementosHH}
       />
+      )}
 
       <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', marginTop: '16px' }}>
         {aoVoltarKit && <button type="button" style={botao('secundario')} onClick={aoVoltarKit}>← Ver a Seleção de kit</button>}
