@@ -55,7 +55,7 @@ export interface ICompatibilidade {
 }
 
 const TEXTUAIS = ['texto', 'textoLongo'];
-const CONVERTIVEIS_EM_TEXTO = ['texto', 'textoLongo', 'numero', 'data', 'lista', 'simNao', 'flag', 'usuario', 'area', 'documento', 'documentos', 'arquivo'];
+const CONVERTIVEIS_EM_TEXTO = ['texto', 'textoLongo', 'numero', 'data', 'lista', 'listaMultipla', 'simNao', 'flag', 'usuario', 'area', 'documento', 'documentos', 'arquivo'];
 
 const normalizar = (texto: string): string =>
   (texto || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toLowerCase();

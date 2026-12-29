@@ -1,4 +1,11 @@
 import {
+  ehListaMultipla,
+  formatarOpcoesMarcadas,
+  lerOpcoesMarcadas,
+  valorAtendeCondicao
+} from './valorListaMultipla';
+
+import {
   ehFlag,
   ehSimNao,
   valorFlag
@@ -377,6 +384,17 @@ export const validarAcao = (
         erros.push(`"${campo.rotulo}" precisa ser uma das opções da lista.`);
       }
 
+      if (ehListaMultipla(campo.tipo)) {
+        const marcadas = lerOpcoesMarcadas(valor);
+        if (obrigatorio && marcadas.length === 0) {
+          erros.push(`Preencha: ${campo.rotulo}`);
+        }
+        const fora = campo.opcoes ? marcadas.filter(item => (campo.opcoes || []).indexOf(item) < 0) : [];
+        if (fora.length > 0) {
+          erros.push(`"${campo.rotulo}": ${fora.join(', ')} não ${fora.length === 1 ? 'é opção' : 'são opções'} da lista.`);
+        }
+      }
+
       if (
         ehSimNao(campo.tipo) &&
         valor !== 'sim' &&
@@ -422,6 +440,10 @@ export const formatarValorCampo = (
 
   if (ehSimNao(tipo)) {
     return valor === 'sim' ? 'Sim' : 'Não';
+  }
+
+  if (ehListaMultipla(tipo)) {
+    return formatarOpcoesMarcadas(valor);
   }
 
   if (tipo === 'tabela') {
@@ -489,7 +511,8 @@ const transicaoAtende = (
       if (faixa !== undefined) {
         return faixa === (transicao.valorEsperado || '');
       }
-      return valor === (transicao.valorEsperado || '');
+      // Lista de várias opções: vale se a opção esperada está marcada.
+      return valorAtendeCondicao(valor, transicao.valorEsperado);
     }
 
     default:
@@ -2843,7 +2866,7 @@ export const campoVisivel = (
   valores: Record<string, string>
 ): boolean => {
   const condicao = campo.obrigatorioQuando || campo.mostrarQuando;
-  return !condicao || (valores[condicao.campo] || '') === condicao.valor;
+  return !condicao || valorAtendeCondicao(valores[condicao.campo], condicao.valor);
 };
 
 // ============================================================

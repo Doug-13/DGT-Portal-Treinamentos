@@ -1,4 +1,8 @@
 import {
+  ehLista
+} from '../../services/fluxo/valorListaMultipla';
+
+import {
   ehSimNao
 } from '../../services/fluxo/tipoFlag';
 
@@ -246,7 +250,7 @@ export const FormCondicaoLigacao: React.FC<IFormCondicaoLigacaoProps> = ({
                       }
                     </select>
                   )
-                  : metadado && (ehSimNao(metadado.tipo) || metadado.tipo === 'lista')
+                  : metadado && (ehSimNao(metadado.tipo) || ehLista(metadado.tipo))
                   ? (
                     <select
                       id={`${prefixoId}-valor`}

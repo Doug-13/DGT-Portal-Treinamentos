@@ -1,4 +1,9 @@
 import {
+  lerOpcoesMarcadas,
+  pareceListaMultipla
+} from '../fluxo/valorListaMultipla';
+
+import {
   ehSimNao
 } from '../fluxo/tipoFlag';
 
@@ -367,6 +372,11 @@ export const registroAtendeVisao = (
       const bruto = (registro.valores || {})[filtro.campo] || '';
       // Avaliação: compara a faixa atingida (ex.: "nogo").
       const valor = (faixaDoValor(bruto) || bruto).trim().toLowerCase();
+      // Várias opções: entra se tiver alguma das opções do filtro.
+      if (pareceListaMultipla(bruto)) {
+        const marcadas = lerOpcoesMarcadas(bruto).map(item => item.toLowerCase());
+        return filtro.valores.some(item => marcadas.indexOf((item || '').trim().toLowerCase()) >= 0);
+      }
       return filtro.valores.some(item => (item || '').trim().toLowerCase() === valor);
     }
     default:
@@ -406,7 +416,7 @@ export const descreverFiltro = (
 export const camposFiltraveis = (
   definicao?: IFluxoDefinicao
 ): IFluxoMetadado[] =>
-  ((definicao && definicao.metadados) || []).filter(item => item.tipo === 'lista' || ehSimNao(item.tipo) || item.tipo === 'avaliacao');
+  ((definicao && definicao.metadados) || []).filter(item => item.tipo === 'lista' || item.tipo === 'listaMultipla' || ehSimNao(item.tipo) || item.tipo === 'avaliacao');
 
 // ------------------------------------------------------------
 // Barra de etapas do registro

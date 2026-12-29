@@ -25,7 +25,7 @@ namespace DGT.Treinamentos.Plugins
     {
         public static readonly string[] TiposGravados =
         {
-            "texto", "textoLongo", "lista", "simNao", "flag", "numero", "data",
+            "texto", "textoLongo", "lista", "listaMultipla", "simNao", "flag", "numero", "data",
             "usuario", "area", "documento", "documentos", "tabela"
         };
 
@@ -234,6 +234,15 @@ namespace DGT.Treinamentos.Plugins
                         ? $"{sigla} — {nome}"
                         : !string.IsNullOrEmpty(nome) ? nome : !string.IsNullOrEmpty(sigla) ? sigla : id;
                     return new Linha { Texto = Cortar(texto), AreaId = Guid.IsMatch(id) ? id : null };
+                }
+                case "listaMultipla":
+                {
+                    // ["A","B"] → "A; B" (como no portal).
+                    var opcoes = JsonLeve.LerSeguro(bruto.Trim()) is List<object> marcadas
+                        ? marcadas.Select(JsonLeve.ComoTexto).Select(o => o.Trim()).Where(o => o.Length > 0).ToList()
+                        : bruto.Split(';').Select(o => o.Trim()).Where(o => o.Length > 0).ToList();
+                    var texto = string.Join("; ", opcoes);
+                    return new Linha { Texto = Cortar(texto.Length > 0 ? texto : bruto) };
                 }
                 case "documento":
                 case "documentos":

@@ -92,7 +92,7 @@ const pequeno = (perigo = false): React.CSSProperties => ({
 
 // Campos que um script pode preencher.
 // Tabela: o script devolve a lista de linhas (array ou texto JSON).
-const PREENCHIVEIS = ['texto', 'textoLongo', 'numero', 'data', 'simNao', 'flag', 'lista', 'usuario', 'area', 'documento', 'documentos', 'tabela'];
+const PREENCHIVEIS = ['texto', 'textoLongo', 'numero', 'data', 'simNao', 'flag', 'lista', 'listaMultipla', 'usuario', 'area', 'documento', 'documentos', 'tabela'];
 
 const EditorScript: React.FC<IEditorScriptProps> = ({ config, editavel, nomeTarefa, metadados, dataverseService, onAlterar, carregarIntegracoes }) => {
 

@@ -1,3 +1,8 @@
+import {
+  alternarOpcao,
+  lerOpcoesMarcadas
+} from '../../services/fluxo/valorListaMultipla';
+
 import * as React from 'react';
 
 import {
@@ -389,6 +394,21 @@ const EdicaoAdministradorModal: React.FC<IEdicaoAdministradorModalProps> = (prop
             <option value="nao">Não</option>
           </select>
         );
+      case 'listaMultipla':
+        return (
+        <div role="group" style={{ display: 'flex', flexWrap: 'wrap', gap: '6px 16px' }}>
+          {(item.opcoes || []).map(opcao => (
+            <label key={opcao} style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontSize: '13px', cursor: 'pointer' }}>
+              <input
+                type="checkbox"
+                checked={lerOpcoesMarcadas(valor).indexOf(opcao) >= 0}
+                onChange={evento => definirValor(item.chave, alternarOpcao(valor, opcao, evento.target.checked, item.opcoes))}
+              />
+              {opcao}
+            </label>
+          ))}
+        </div>
+      );
       case 'lista':
         return (
           <select id={id} value={valor} onChange={e => definirValor(item.chave, e.target.value)} style={entrada}>

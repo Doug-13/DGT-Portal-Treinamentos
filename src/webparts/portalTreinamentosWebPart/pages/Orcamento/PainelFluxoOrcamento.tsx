@@ -1,4 +1,10 @@
 import {
+  alternarOpcao,
+  ehListaMultipla,
+  lerOpcoesMarcadas
+} from '../../services/fluxo/valorListaMultipla';
+
+import {
   ehFlag,
   ehSimNao,
   valorFlag
@@ -579,6 +585,25 @@ const PainelFluxoOrcamento: React.FC<IPainelFluxoOrcamentoProps> = (props) => {
       );
     }
 
+    if (ehListaMultipla(item.tipo)) {
+      const marcadas = lerOpcoesMarcadas(valor);
+      return (
+        <div role="group" aria-label={item.rotulo} style={{ display: 'flex', flexWrap: 'wrap', gap: '6px 16px', minHeight: '36px', alignItems: 'center' }}>
+          {(item.opcoes || []).map(opcao => (
+            <label key={opcao} style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontSize: '13.5px', color: COR.azul, cursor: 'pointer' }}>
+              <input
+                type="checkbox"
+                checked={marcadas.indexOf(opcao) >= 0}
+                onChange={evento => alterar(alternarOpcao(valor, opcao, evento.target.checked, item.opcoes))}
+                style={{ width: '16px', height: '16px', accentColor: COR.azul, cursor: 'pointer' }}
+              />
+              {opcao}
+            </label>
+          ))}
+        </div>
+      );
+    }
+
     if (item.tipo === 'lista') {
       return (
         <select value={valor} onChange={evento => alterar(evento.target.value)} style={campo}>
@@ -735,15 +760,19 @@ const PainelFluxoOrcamento: React.FC<IPainelFluxoOrcamentoProps> = (props) => {
                   <section style={{ marginBottom: props.encaixeCampos ? 0 : '10px' }}>
                     {leitura.length > 0 && temAlgoParaPreencher && tituloSecao('Preencher nesta etapa')}
                     <div style={{ display: 'grid', gridTemplateColumns: gradePreencher ? GRADE_12 : 'repeat(auto-fill, minmax(260px, 1fr))', gap: '12px' }}>
-                      {preencher.map(item => item.tipo === 'titulo' ? cabecalhoTitulo(item) : (
-                        <label key={item.chave} style={{ display: 'block', minWidth: 0, gridColumn: colunaDoItem(item, gradePreencher, TIPOS_LARGOS.indexOf(item.tipo) >= 0) }}>
+                      {preencher.map(item => {
+                        // Várias opções: cada caixa tem o seu rótulo (sem <label> por fora).
+                        const Envolto: 'div' | 'label' = ehListaMultipla(item.tipo) ? 'div' : 'label';
+                        return item.tipo === 'titulo' ? cabecalhoTitulo(item) : (
+                        <Envolto key={item.chave} style={{ display: 'block', minWidth: 0, gridColumn: colunaDoItem(item, gradePreencher, TIPOS_LARGOS.indexOf(item.tipo) >= 0) }}>
                           <span style={{ display: 'flex', alignItems: 'center', fontSize: '12.5px', fontWeight: 700, color: COR.azul, marginBottom: '4px' }}>
                             {item.rotulo}{item.obrigatorio || item.obrigatorioQuando ? ' *' : ''}
                             {item.ajuda && <AjudaCampo texto={item.ajuda} id={`ajuda-${item.chave}`} />}
                           </span>
                           {renderCampo(item)}
-                        </label>
-                      ))}
+                        </Envolto>
+                        );
+                      })}
                     </div>
                   </section>
                 )}

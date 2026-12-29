@@ -1,4 +1,8 @@
 import {
+  ehLista
+} from '../../services/fluxo/valorListaMultipla';
+
+import {
   ehSimNao
 } from '../../services/fluxo/tipoFlag';
 
@@ -94,7 +98,7 @@ const RegraExibicao: React.FC<{
 
   const valorPadrao = (chave: string): string => {
     const outro = metadados.find(item => item.chave === chave);
-    return outro && ehSimNao(outro.tipo) ? 'sim' : outro && outro.tipo === 'lista' && outro.opcoes && outro.opcoes.length > 0 ? outro.opcoes[0] : '';
+    return outro && ehSimNao(outro.tipo) ? 'sim' : outro && ehLista(outro.tipo) && outro.opcoes && outro.opcoes.length > 0 ? outro.opcoes[0] : '';
   };
 
   if (!regra && !aberta) {
@@ -135,7 +139,7 @@ const RegraExibicao: React.FC<{
             <option value="nao">Não</option>
           </select>
         )
-        : alvo && alvo.tipo === 'lista'
+        : alvo && ehLista(alvo.tipo)
           ? (
             <select aria-label={`Valor da regra de exibição de ${metadado.rotulo}`} value={atual.valor} disabled={!editavel} onChange={evento => onAlterar({ campo: atual.campo, valor: evento.target.value })} style={campoMenor}>
               {(alvo.opcoes || []).map(opcao => <option key={opcao} value={opcao}>{opcao}</option>)}
@@ -167,6 +171,7 @@ const TIPOS: Array<{ valor: TipoCampoFluxo; rotulo: string }> = [
   { valor: 'simNao', rotulo: 'Sim / Não' },
   { valor: 'flag', rotulo: 'Flag (caixa de marcação)' },
   { valor: 'lista', rotulo: 'Lista de opções' },
+  { valor: 'listaMultipla', rotulo: 'Lista (várias opções)' },
   { valor: 'tabela', rotulo: 'Tabela' },
   // Matriz de critérios com nota, peso e faixas (Go/No-Go).
   { valor: 'avaliacao', rotulo: 'Avaliação (critérios com nota e peso)' },
@@ -664,10 +669,10 @@ const PainelMetadados: React.FC<IPainelMetadadosProps> = ({
                             value={(metadado.opcoes || []).join('; ')}
                             disabled={
                               !editavel ||
-                              (metadado.tipo !== 'lista' && metadado.tipo !== 'documento' && metadado.tipo !== 'documentos')
+                              (!ehLista(metadado.tipo) && metadado.tipo !== 'documento' && metadado.tipo !== 'documentos')
                             }
                             placeholder={
-                              metadado.tipo === 'lista'
+                              ehLista(metadado.tipo)
                                 ? 'Ex.: Baixo; Médio; Alto'
                                 : metadado.tipo === 'documento' || metadado.tipo === 'documentos'
                                   ? 'Tipos aceitos (ex.: POP; IT) — vazio = todos, exceto TRN'

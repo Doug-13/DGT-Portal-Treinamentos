@@ -1,4 +1,8 @@
 import {
+  ehLista
+} from '../../services/fluxo/valorListaMultipla';
+
+import {
   ehSimNao
 } from '../../services/fluxo/tipoFlag';
 
@@ -1176,7 +1180,7 @@ const PainelPropriedadesFluxo: React.FC<IPainelPropriedadesFluxoProps> = ({
                             const outro = metadados.find(item => item.chave === evento.target.value);
                             alterarCondicaoCampo(metadado.chave, {
                               campo: evento.target.value,
-                              valor: outro && ehSimNao(outro.tipo) ? 'nao' : outro && outro.tipo === 'lista' && outro.opcoes && outro.opcoes.length ? outro.opcoes[0] : ''
+                              valor: outro && ehSimNao(outro.tipo) ? 'nao' : outro && ehLista(outro.tipo) && outro.opcoes && outro.opcoes.length ? outro.opcoes[0] : ''
                             });
                           }}
                           style={{ ...estiloEntradaPainel, minHeight: '28px', fontSize: '12px', width: 'auto', maxWidth: '200px' }}
@@ -1199,7 +1203,7 @@ const PainelPropriedadesFluxo: React.FC<IPainelPropriedadesFluxoProps> = ({
                               <option value="nao">Não</option>
                             </select>
                           )
-                          : campoCondicao && campoCondicao.tipo === 'lista'
+                          : campoCondicao && ehLista(campoCondicao.tipo)
                             ? (
                               <select
                                 aria-label={`Valor da condição de ${metadado.rotulo}`}

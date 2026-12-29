@@ -1,4 +1,8 @@
 import {
+  formatarOpcoesMarcadas
+} from '../fluxo/valorListaMultipla';
+
+import {
   IFluxoMetadado,
   TipoCampoFluxo
 } from '../../models/Fluxo';
@@ -53,6 +57,7 @@ export const TIPOS_GRAVADOS: TipoCampoFluxo[] = [
   'texto',
   'textoLongo',
   'lista',
+  'listaMultipla',
   'simNao',
   'flag',
   'numero',
@@ -149,6 +154,8 @@ export const converterValor = (
       const data = lerDataCampo(bruto);
       return { texto: data ? dataBr(data) : cortar(bruto), data };
     }
+    case 'listaMultipla':
+      return { texto: cortar(formatarOpcoesMarcadas(bruto) || bruto) };
     case 'flag':
     case 'simNao': {
       const v = bruto.toLowerCase();

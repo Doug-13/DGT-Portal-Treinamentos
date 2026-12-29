@@ -1,4 +1,10 @@
 import {
+  alternarOpcao,
+  ehListaMultipla,
+  lerOpcoesMarcadas
+} from '../../services/fluxo/valorListaMultipla';
+
+import {
   ehFlag,
   ehSimNao,
   valorFlag
@@ -1131,6 +1137,22 @@ const FluxoRevisaoTab: React.FC<IFluxoRevisaoTabProps> = ({
           dataverseService={dataverseService}
           onAlterar={novo => definirValor(campo.chave, novo)}
         />
+      );
+    } else if (ehListaMultipla(campo.tipo)) {
+      entrada = (
+        <div role="group" style={{ display: 'flex', flexWrap: 'wrap', gap: '6px 16px' }}>
+          {(campo.opcoes || []).map(opcao => (
+            <label key={opcao} style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontSize: '13px', cursor: 'pointer' }}>
+              <input
+                type="checkbox"
+                checked={lerOpcoesMarcadas(valor).indexOf(opcao) >= 0}
+                disabled={desabilitado}
+                onChange={evento => definirValor(campo.chave, alternarOpcao(valor, opcao, evento.target.checked, campo.opcoes))}
+              />
+              {opcao}
+            </label>
+          ))}
+        </div>
       );
     } else if (campo.tipo === 'lista') {
       entrada = (

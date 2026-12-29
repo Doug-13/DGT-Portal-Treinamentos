@@ -296,6 +296,11 @@ export const filtrarSaidaScript = (
       return;
     }
     const valor = objeto[chave];
+    // Lista de várias opções devolvida como lista de textos: ["A","B"].
+    if (Array.isArray(valor) && valor.every(item => typeof item === 'string')) {
+      saida[chave] = valor.length > 0 ? JSON.stringify(valor) : '';
+      return;
+    }
     // Tabela devolvida como lista de linhas: cada célula vira texto.
     if (Array.isArray(valor)) {
       saida[chave] = JSON.stringify(valor.map(linha => {

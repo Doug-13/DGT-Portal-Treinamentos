@@ -19,7 +19,7 @@ import {
 // ============================================================
 
 // Tipos que podem servir de condição.
-export const TIPOS_CONDICAO_EXIBICAO = ['simNao', 'flag', 'lista', 'texto', 'numero', 'data'];
+export const TIPOS_CONDICAO_EXIBICAO = ['simNao', 'flag', 'lista', 'listaMultipla', 'texto', 'numero', 'data'];
 
 export const aplicarRegraExibicao = (
   campo: IFluxoCampo,

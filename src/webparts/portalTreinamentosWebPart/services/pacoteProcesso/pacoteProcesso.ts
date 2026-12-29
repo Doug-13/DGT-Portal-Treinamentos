@@ -1,4 +1,8 @@
 import {
+  ehLista
+} from '../fluxo/valorListaMultipla';
+
+import {
   IConfigNotificacao
 } from '../fluxo/notificacaoFluxo';
 
@@ -284,7 +288,7 @@ export interface IResultadoInterpretacao {
 // Listas aceitas
 // ------------------------------------------------------------
 
-const TIPOS_CAMPO: TipoCampoFluxo[] = ['avaliacao', 'componente', 'titulo', 'simNao', 'flag', 'texto', 'textoLongo', 'numero', 'data', 'lista', 'tabela', 'usuario', 'documento', 'documentos', 'area', 'arquivo'];
+const TIPOS_CAMPO: TipoCampoFluxo[] = ['avaliacao', 'componente', 'titulo', 'simNao', 'flag', 'texto', 'textoLongo', 'numero', 'data', 'lista', 'listaMultipla', 'tabela', 'usuario', 'documento', 'documentos', 'area', 'arquivo'];
 const TIPOS_COLUNA: TipoColunaTabela[] = ['texto', 'textoLongo', 'numero', 'data', 'simNao', 'flag', 'lista', 'usuario', 'documento', 'documentos', 'area', 'arquivo', 'calculado'];
 const TIPOS_ELEMENTO: TipoElementoFluxo[] = ['inicio', 'fim', 'tarefaHumana', 'tarefaSistema', 'gateway', 'eventoRevisao', 'eventoNotificacao', 'subprocesso'];
 const TIPOS_RESPONSAVEL = ['autorRevisao', 'gestorArea', 'area', 'cargoArea', 'nivelHierarquico', 'usuario', 'campoUsuario'];
@@ -512,7 +516,7 @@ export const interpretarPacote = (
       erros.push(`${onde} (${chave}): tipo "${meta.tipo}" inválido. Use: ${TIPOS_CAMPO.join(', ')}.`);
       return;
     }
-    if (meta.tipo === 'lista' && (!meta.opcoes || meta.opcoes.length === 0)) {
+    if (ehLista(meta.tipo) && (!meta.opcoes || meta.opcoes.length === 0)) {
       erros.push(`${onde} (${chave}): campos do tipo lista precisam de "opcoes".`);
     }
     if (meta.tipo === 'avaliacao') {
@@ -543,7 +547,7 @@ export const interpretarPacote = (
       chave,
       rotulo: texto(meta.rotulo) || chave,
       tipo: meta.tipo,
-      opcoes: meta.tipo === 'lista' ? meta.opcoes : undefined,
+      opcoes: ehLista(meta.tipo) ? meta.opcoes : undefined,
       colunas: meta.tipo === 'tabela' ? (meta.colunas || []).map(coluna => ({ ...coluna, rotulo: coluna.rotulo || coluna.chave })) : undefined,
       avaliacao: meta.tipo === 'avaliacao' ? meta.avaliacao : undefined,
       componente: meta.tipo === 'componente' ? meta.componente : undefined,

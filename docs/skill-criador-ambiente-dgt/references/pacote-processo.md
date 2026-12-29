@@ -74,6 +74,7 @@ O fluxo do ambiente pode ser trocado depois em **Configuração → Trocar fluxo
 | `data` | data (`AAAA-MM-DD`) | |
 | `simNao` | Sim / Não (valores `sim` / `nao`) | |
 | `flag` | Caixa de marcação (grava `sim` / `nao`; desmarcada = `nao`) | obrigatório = precisa estar marcada (ex.: "Li e concordo"). Vale como `simNao` em condições, scripts e subprocesso |
+| `listaMultipla` | Lista (várias opções): caixas de marcar | `opcoes` obrigatório. Valor gravado: lista JSON `["A","B"]` (no script: `JSON.parse(entrada.valores.x || '[]')`; para preencher, devolva `['A','B']`). Em regra de exibição, decisão e filtro de visão vale **contém** a opção. Não existe como coluna de tabela |
 | `lista` | uma opção | `opcoes` (obrigatório) |
 | `usuario` | pessoa da plataforma | |
 | `area` | área | |

@@ -1,4 +1,8 @@
 import {
+  ehLista
+} from './valorListaMultipla';
+
+import {
   conferirColunasCalculadas
 } from './valoresTabela';
 
@@ -343,7 +347,7 @@ export const validarDefinicao = (
       chaves.push(metadado.chave);
 
       if (
-        metadado.tipo === 'lista' &&
+        ehLista(metadado.tipo) &&
         (!metadado.opcoes || metadado.opcoes.filter(opcao => !!opcao.trim()).length === 0)
       ) {
         erros.push(`Informe as opções da lista "${metadado.rotulo}".`);

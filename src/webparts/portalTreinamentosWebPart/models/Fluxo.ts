@@ -236,6 +236,8 @@ export type TipoCampoFluxo =
   | 'numero'
   | 'data'
   | 'lista'
+  // Várias opções marcadas: lista JSON (valorListaMultipla.ts).
+  | 'listaMultipla'
   | 'tabela'
   // Usuário da plataforma (dgt_usuario). Valor gravado como JSON
   // {id, nome, email} — ver services/fluxo/valorUsuario.ts.
