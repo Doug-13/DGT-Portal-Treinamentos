@@ -8,6 +8,8 @@ começando por "- Novo:", "- Melhoria:" ou "- Correção:". No próximo
 
 ## [Não publicado]
 
+## [1.4.55] - 2026-12-29
+
 - Novo: tabelas dos fluxos — coluna do tipo "Arquivo": cada linha tem o botão "Anexar arquivo" (salvo no SharePoint, na pasta dos anexos do registro) e o nome do arquivo vira link para abrir o documento, inclusive nas etapas só de leitura. Arquivos com o mesmo nome são numerados ("print (2).png"). Vale nos ambientes. Ver docs/pacote-processo.md.
 - Melhoria: ambientes — ao consultar uma etapa ou um registro concluído, os campos de tabela aparecem inteiros (antes, só "3 linhas").
 - Novo: Fornecedores — aba "Gestão de prestadores terceiros" (permissão nova "Gerencia prestadores terceiros" em Acessos, ou administrador do módulo): documentos de todos os prestadores por empresa ou em lista corrida, com filtros de vencimento (7/15/30/60 dias), cores (vencido/faltando, até 30 dias, em dia) e exportação para Excel, sem CPF. Ver docs/fornecedores.md, seção 7c.
@@ -73,9 +75,9 @@ começando por "- Novo:", "- Melhoria:" ou "- Correção:". No próximo
 - Novo: atividade múltipla (paralela) no fluxo — em Geral e prazo da etapa, "Uma instância por linha de uma tabela": cada linha (ex.: cada ação do plano 5W2H) vira uma instância da atividade para o usuário da coluna escolhida (tipo Usuário), no mesmo registro (sem criar outros documentos). Cada responsável responde os campos da atividade na sua instância (escolhe qual, se tiver mais de uma); a etapa só segue quando todas forem concluídas. No desenho, marcador BPMN ||| e "2 de 3 concluídas"; no registro, o painel das instâncias com responsável, situação e respostas; no histórico, a instância de cada ação; em Pendências, cada um vê só as suas. Visão configurável: todas as linhas e respostas, ou só a sua. No pacote JSON: "multiplo": {tabela, colunaResponsavel, colunaIdentificador, colunaDescricao, visao}.
 - Correção: campo de usuário dentro de tabela — a lista de usuários ficava cortada pela rolagem da tabela (com uma linha só, não aparecia). Agora ela abre flutuando sobre a página, logo abaixo da célula.
 
-## [1.4.45] - 2026-12-22
+## [1.4.45] - 2026-12-29
 
-- Melhoria: ajustes e correções internas.
+- Melhoria: Arquitetura de Soluções — metadados novos incluídos no fluxo ARQ-SOL pelo editor (ex.: flags Locação/Venda em Dados da demanda, análise de margem na aprovação) passam a aparecer no painel do fluxo também nas etapas com tela própria e na aprovação, e vão junto quando a etapa é concluída pelo botão da tela. Antes o painel escondia todos os campos dessas etapas.
 
 ## [1.4.44] - 2026-12-22
 

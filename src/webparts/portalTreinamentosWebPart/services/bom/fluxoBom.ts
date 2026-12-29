@@ -149,6 +149,18 @@ export const abaDoPapel = (papel: PapelEtapaBom): AbaFluxoBom | undefined => {
 // dados e executa a ação do fluxo num clique só.
 export const PAPEIS_COM_TELA: PapelEtapaBom[] = ['demanda', 'goNoGo', 'kit', 'hh', 'bomPronto'];
 
+// Campos que as telas do módulo preenchem (valoresDoBom). Nas etapas com
+// tela própria e na aprovação, o painel do fluxo esconde só estes: os
+// demais campos da etapa (metadados novos incluídos no editor do fluxo,
+// ex.: flags Locação/Venda, análise de margem) aparecem no painel.
+export const CAMPOS_DAS_TELAS_BOM: string[] = [
+  'cliente', 'codigoCigam', 'municipio', 'uf', 'numeroCrm', 'canal', 'modalidade', 'executivoVendas',
+  'responsavelPrincipal', 'responsaveisApoio', 'dataEntrada', 'prazoEntrega', 'statusDemanda',
+  'observacaoEtapa', 'tipoEntrega', 'solucoesInteresse', 'tipoProjeto', 'pontosEstimados', 'linkEdital',
+  'escopo', 'goNoGo', 'parecer', 'selecaoKit', 'custoProjeto', 'totalProjeto', 'calculoHH', 'revisaoBom',
+  'itensConferidos'
+];
+
 export const elementoDoPapel = (
   definicao: IFluxoDefinicao,
   papel: PapelEtapaBom

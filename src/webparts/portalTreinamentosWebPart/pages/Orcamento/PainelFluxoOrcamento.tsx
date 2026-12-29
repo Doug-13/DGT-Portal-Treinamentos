@@ -91,6 +91,9 @@ export interface IPainelFluxoOrcamentoProps {
   processando: boolean;
   // Executa a ação; devolve os erros (vazio = deu certo).
   onExecutar?: (acaoChave: string, comentario: string, valores: Record<string, string>) => Promise<string[]>;
+  // Avisa a tela que usa o painel sempre que um campo é alterado (ex.:
+  // módulo com tela própria que executa a ação pelo seu botão).
+  onValoresAlterados?: (valores: Record<string, string>) => void;
   // Texto acima das ações (ex.: "As alterações não salvas serão
   // salvas antes do envio").
   observacaoAcoes?: string;
@@ -345,6 +348,13 @@ const PainelFluxoOrcamento: React.FC<IPainelFluxoOrcamentoProps> = (props) => {
     setComentario('');
     setErros([]);
   }, [instancia.elementoAtualId, instancia.historico.length]);
+
+  const avisarValores = props.onValoresAlterados;
+  React.useEffect(() => {
+    if (avisarValores) {
+      avisarValores(valores);
+    }
+  }, [valores]);
 
   const valoresConsolidados = { ...instancia.valores, ...(props.valoresExternos || {}), ...valores };
 

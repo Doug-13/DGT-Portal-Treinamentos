@@ -66,6 +66,7 @@ import {
 
 import {
   IEntradaValoresBom,
+  CAMPOS_DAS_TELAS_BOM,
   PAPEIS_COM_TELA,
   PapelEtapaBom,
   abaDoPapel,
@@ -805,6 +806,11 @@ const ArquiteturaPage: React.FC<IArquiteturaPageProps> = ({
     };
   };
 
+  // Campos que o fluxo tem e as telas do módulo não preenchem (metadados
+  // novos incluídos no editor do fluxo): aparecem no painel do fluxo e
+  // vão junto quando a etapa é concluída pelo botão da tela.
+  const extrasPainel = React.useRef<Record<string, string>>({});
+
   const valoresTela: Record<string, string> = React.useMemo(() => {
     const entrada = entradaValores();
     return entrada ? valoresDoBom(entrada) : {};
@@ -906,13 +912,14 @@ const ArquiteturaPage: React.FC<IArquiteturaPageProps> = ({
     setErro('');
     try {
       const { sucesso, mostrarErro, comentario, valores, ...resto } = opcoes;
+      const extras = { ...extrasPainel.current };
       const resultado =
         await fluxoServico.executar({
           ...resto,
           bom,
           contexto,
           comentario: comentario || '',
-          valores: valores || (() => valoresTela)
+          valores: async () => ({ ...extras, ...(await (valores || (() => valoresTela))()) })
         });
       if (!resultado.ok) {
         if (mostrarErro !== false) {
@@ -1097,7 +1104,8 @@ const ArquiteturaPage: React.FC<IArquiteturaPageProps> = ({
                   valoresExternos={valoresTela}
                   // Etapas com tela no módulo: os campos são preenchidos lá.
                   // Parecer da restrição / bloqueio: o painel mostra o parecer.
-                  camposOcultos={comTela || papelFluxo === 'aprovacao' ? 'todos' : ['goNoGo']}
+                  camposOcultos={comTela || papelFluxo === 'aprovacao' ? CAMPOS_DAS_TELAS_BOM : ['goNoGo']}
+                  onValoresAlterados={novos => { extrasPainel.current = novos; }}
                   acoesOcultas={principal ? [principal.chave] : []}
                   observacaoAcoesOcultas={
                     principal && papelFluxo

@@ -44,6 +44,7 @@ import {
 } from './montadorBom';
 
 import {
+  CAMPOS_DAS_TELAS_BOM,
   atividadesSemDecisao,
   configAvaliacaoDaDefinicao,
   envelopeCalculoHH,
@@ -576,3 +577,13 @@ describe('BomFluxoService (Dataverse simulado)', () => {
     expect(desfeito).toBe(true);
   });
 });
+
+describe('Campos das telas do módulo × painel do fluxo', () => {
+  it('todo campo que as telas preenchem está na lista (o painel esconde só esses)', () => {
+    const valores = valoresDoBom({ bom, demanda, usuarios, custoProjeto: 100, itensConferidos: true });
+    Object.keys(valores).forEach(chave => expect(CAMPOS_DAS_TELAS_BOM).toContain(chave));
+    // Metadados novos do editor (ex.: flags, análise de margem) não estão: aparecem no painel.
+    ['locacao', 'venda', 'analiseBom', 'observacoesBom'].forEach(chave => expect(CAMPOS_DAS_TELAS_BOM).not.toContain(chave));
+  });
+});
+
