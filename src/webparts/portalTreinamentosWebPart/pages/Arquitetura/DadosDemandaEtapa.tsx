@@ -46,6 +46,9 @@ export interface IDadosDemandaEtapaProps {
   avisoSomenteLeitura?: string;
   // Texto do botão de conclusão (fluxo: sempre conclui a etapa).
   rotuloConcluir?: string;
+  // Fluxo do B.O.M.: lugar, dentro de Identificação, onde o painel do
+  // fluxo desenha os campos extras da etapa (ex.: flags Locação/Venda).
+  encaixeCampos?: (elemento: HTMLDivElement | null) => void;
   onSalvar: (
     demanda: IDemandaBom,
     responsaveis: string[],
@@ -94,6 +97,7 @@ const DadosDemandaEtapa: React.FC<IDadosDemandaEtapaProps> = ({
   onSalvar,
   somenteLeitura,
   avisoSomenteLeitura,
+  encaixeCampos,
   rotuloConcluir
 }) => {
 
@@ -269,6 +273,7 @@ const DadosDemandaEtapa: React.FC<IDadosDemandaEtapaProps> = ({
             <span style={{ fontSize: '11px', color: COR.texto2 }}>Canal privado: a modalidade é sempre Proposta Comercial.</span>
           )}
         </div>
+        {encaixeCampos && <div ref={encaixeCampos} data-campos-fluxo="identificacao" style={{ marginTop: '12px' }} />}
       </Secao>
 
       <Secao titulo="Responsáveis e prazos">

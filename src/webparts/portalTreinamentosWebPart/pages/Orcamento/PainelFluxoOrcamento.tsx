@@ -145,6 +145,9 @@ export interface IPainelFluxoOrcamentoProps {
   // Arquitetura de Soluções: os botões de ação e a caixa de comentário
   // vão para o rodapé da página (encaixes), em vez de ficar no painel.
   encaixeAcoes?: HTMLElement | null;
+  // Onde desenhar os campos a preencher (portal), ex.: dentro de uma
+  // seção da tela do módulo. Sem encaixe: no próprio painel.
+  encaixeCampos?: HTMLElement | null;
   encaixeComentario?: HTMLElement | null;
   // A caixa de comentário só aparece depois de clicar numa ação de
   // devolução ou que exige comentário; o segundo clique confirma.
@@ -508,7 +511,7 @@ const PainelFluxoOrcamento: React.FC<IPainelFluxoOrcamentoProps> = (props) => {
     if (ehFlag(item.tipo)) {
       const marcada = valorFlag(valor) === 'sim';
       return (
-        <label style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', minHeight: '36px', fontSize: '13.5px', color: COR.azul, cursor: 'pointer' }}>
+        <span style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', minHeight: '36px', fontSize: '13.5px', color: COR.azul, cursor: 'pointer' }}>
           <input
             type="checkbox"
             aria-label={item.rotulo}
@@ -517,7 +520,7 @@ const PainelFluxoOrcamento: React.FC<IPainelFluxoOrcamentoProps> = (props) => {
             style={{ width: '18px', height: '18px', accentColor: COR.azul, cursor: 'pointer' }}
           />
           {marcada ? 'Sim' : 'Não'}
-        </label>
+        </span>
       );
     }
 
@@ -728,8 +731,8 @@ const PainelFluxoOrcamento: React.FC<IPainelFluxoOrcamentoProps> = (props) => {
                   </section>
                 )}
 
-                {preencher.length > 0 && (
-                  <section style={{ marginBottom: '10px' }}>
+                {preencher.length > 0 && embrulhar(props.encaixeCampos,
+                  <section style={{ marginBottom: props.encaixeCampos ? 0 : '10px' }}>
                     {leitura.length > 0 && temAlgoParaPreencher && tituloSecao('Preencher nesta etapa')}
                     <div style={{ display: 'grid', gridTemplateColumns: gradePreencher ? GRADE_12 : 'repeat(auto-fill, minmax(260px, 1fr))', gap: '12px' }}>
                       {preencher.map(item => item.tipo === 'titulo' ? cabecalhoTitulo(item) : (

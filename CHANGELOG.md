@@ -8,6 +8,10 @@ começando por "- Novo:", "- Melhoria:" ou "- Correção:". No próximo
 
 ## [Não publicado]
 
+## [1.4.57] - 2026-12-29
+
+- Melhoria: Arquitetura de Soluções — na etapa Dados da demanda, os campos extras do fluxo (ex.: flags Locação e Venda) aparecem dentro da seção Identificação da tela, e não mais no painel acima dela.
+
 ## [1.4.56] - 2026-12-29
 
 - Novo: tipo de metadado "Flag (caixa de marcação)", também como coluna de tabela. Grava sim/não como o Sim/Não (vale em regras de exibição, decisões, scripts, subprocesso e relatórios); desmarcada = Não; obrigatória = precisa estar marcada (ex.: "Li e concordo"). Disponível no editor de metadados, nos pacotes JSON e na skill criador-ambiente-dgt.

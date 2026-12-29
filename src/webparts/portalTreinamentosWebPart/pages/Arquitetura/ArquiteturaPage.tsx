@@ -810,6 +810,9 @@ const ArquiteturaPage: React.FC<IArquiteturaPageProps> = ({
   // novos incluídos no editor do fluxo): aparecem no painel do fluxo e
   // vão junto quando a etapa é concluída pelo botão da tela.
   const extrasPainel = React.useRef<Record<string, string>>({});
+  // Lugar dentro de "Identificação" (Dados da demanda) onde o painel
+  // desenha esses campos.
+  const [encaixeDemanda, setEncaixeDemanda] = React.useState<HTMLDivElement | null>(null);
 
   const valoresTela: Record<string, string> = React.useMemo(() => {
     const entrada = entradaValores();
@@ -1106,6 +1109,7 @@ const ArquiteturaPage: React.FC<IArquiteturaPageProps> = ({
                   // Parecer da restrição / bloqueio: o painel mostra o parecer.
                   camposOcultos={comTela || papelFluxo === 'aprovacao' ? CAMPOS_DAS_TELAS_BOM : ['goNoGo']}
                   onValoresAlterados={novos => { extrasPainel.current = novos; }}
+                  encaixeCampos={papelFluxo === 'demanda' && aba === 'demanda' ? encaixeDemanda : undefined}
                   acoesOcultas={principal ? [principal.chave] : []}
                   observacaoAcoesOcultas={
                     principal && papelFluxo
@@ -1170,6 +1174,7 @@ const ArquiteturaPage: React.FC<IArquiteturaPageProps> = ({
               somenteLeitura={comFluxo && !editavel('demanda')}
               avisoSomenteLeitura={avisoEdicao('demanda')}
               rotuloConcluir={comFluxo ? 'Concluir e ir para o Go/No-Go →' : undefined}
+              encaixeCampos={comFluxo ? setEncaixeDemanda : undefined}
               onSalvar={async (dados, responsaveis, principal, concluir) => {
                 if (comFluxo) {
                   if (!editavel('demanda')) {
