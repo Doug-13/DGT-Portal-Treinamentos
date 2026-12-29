@@ -48,6 +48,8 @@ export type EtapaBom =
   | 'Go/No-Go pendente'
   | 'Bloqueado no Go/No-Go'
   | 'Seleção de kit'
+  // Negociação do Suprimentos (edital) e aprovação das alterações dele.
+  | 'Suprimentos'
   | 'Cálculo de HH'
   | 'B.O.M. pronto'
   | 'Enviado para aprovação'
@@ -164,7 +166,7 @@ export const etapaCalculada = (
 
   // Etapas posteriores (kit, HH, pronto, enviado) são definidas
   // pelas próprias telas, quando existirem.
-  if (['Seleção de kit', 'Cálculo de HH', 'B.O.M. pronto', 'Enviado para aprovação', 'Aprovado'].indexOf(etapaGravada) >= 0 && analise && analise.liberaKit) {
+  if (['Seleção de kit', 'Suprimentos', 'Cálculo de HH', 'B.O.M. pronto', 'Enviado para aprovação', 'Aprovado'].indexOf(etapaGravada) >= 0 && analise && analise.liberaKit) {
     return etapaGravada;
   }
 

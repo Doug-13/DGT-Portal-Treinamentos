@@ -50,6 +50,8 @@ import {
   somarResumos
 } from '../../services/bom/partesTipoProjeto';
 
+import { precoNegociado } from '../../services/bom/negociacaoSuprimentos';
+
 import {
   IEnvioCigam,
   andamentoEnvio,
@@ -616,7 +618,15 @@ const EtapaBomPronto: React.FC<IEtapaBomProntoProps> = ({
                   </td>
                   <td style={{ ...td, fontSize: '12.5px' }}>{l.categoria}</td>
                   <td style={{ ...num, fontWeight: 700 }}>{l.quantidade}</td>
-                  <td style={num}>{l.valorUnitario !== undefined ? moeda(l.valorUnitario) : <span style={{ color: '#B45309' }}>sem preço</span>}</td>
+                  <td style={num}>
+                    {l.valorUnitario !== undefined ? moeda(l.valorUnitario) : <span style={{ color: '#B45309' }}>sem preço</span>}
+                    {/* Preço negociado pelo Suprimentos: ao lado do CIGAM, sem substituí-lo. */}
+                    {precoNegociado(selecao, l.codigo) !== undefined && (
+                      <div style={{ fontSize: '11.5px', color: '#8A5A00', fontWeight: 700 }} title="Preço negociado pelo Suprimentos (os cálculos usam o do CIGAM)">
+                        negociado {moeda(precoNegociado(selecao, l.codigo) as number)}
+                      </div>
+                    )}
+                  </td>
                   <td style={num}>{l.total !== undefined ? moeda(l.total) : '—'}</td>
                 </tr>
                 </React.Fragment>
@@ -626,6 +636,14 @@ const EtapaBomPronto: React.FC<IEtapaBomProntoProps> = ({
               <tr>
                 <td colSpan={5} style={{ ...td, fontWeight: 700, background: '#EDF0F5', borderTop: `2px solid ${COR.azul}` }}>
                   Total com valores do CIGAM{semPreco ? ` · ${semPreco} item(ns) sem preço não somados` : ''}
+                  {linhas.some(l => precoNegociado(selecao, l.codigo) !== undefined) && (
+                    <div style={{ fontSize: '12px', fontWeight: 600, color: '#8A5A00' }}>
+                      Com os preços negociados pelo Suprimentos: {moeda(linhas.reduce((t, l) => {
+                        const negociado = precoNegociado(selecao, l.codigo);
+                        return t + (negociado !== undefined ? negociado * l.quantidade : (l.total || 0));
+                      }, 0))}
+                    </div>
+                  )}
                 </td>
                 <td style={{ ...num, fontWeight: 800, background: '#EDF0F5', borderTop: `2px solid ${COR.azul}` }}>{moeda(valorTotal)}</td>
               </tr>

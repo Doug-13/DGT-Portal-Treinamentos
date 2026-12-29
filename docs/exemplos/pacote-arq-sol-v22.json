@@ -1,0 +1,2991 @@
+{
+  "formato": "dgt-portal/pacote-processo@1",
+  "processo": {
+    "codigo": "ARQ-SOL",
+    "nome": "B.O.M. — Arquitetura de Soluções",
+    "descricao": "Da demanda ao B.O.M. aprovado: dados da demanda, Matriz Go/No-Go (GO / GO com restrição com parecer / NO-GO), seleção de kit (montador de B.O.M.), cálculo de HH, envio e aprovação. Executado pelo módulo Arquitetura de Soluções (menu Arquitetura), que alimenta os campos com os dados das próprias telas.",
+    "area": "ARQ"
+  },
+  "metadados": [
+    {
+      "chave": "cliente",
+      "rotulo": "Cliente",
+      "tipo": "texto"
+    },
+    {
+      "chave": "codigoCigam",
+      "rotulo": "Código do cliente no CIGAM",
+      "tipo": "texto"
+    },
+    {
+      "chave": "municipio",
+      "rotulo": "Município",
+      "tipo": "texto"
+    },
+    {
+      "chave": "uf",
+      "rotulo": "UF",
+      "tipo": "lista",
+      "opcoes": [
+        "RS",
+        "SC",
+        "PR",
+        "SP",
+        "Outro"
+      ]
+    },
+    {
+      "chave": "numeroCrm",
+      "rotulo": "Nº da oportunidade no CRM",
+      "tipo": "texto"
+    },
+    {
+      "chave": "canal",
+      "rotulo": "Canal",
+      "tipo": "lista",
+      "opcoes": [
+        "Público",
+        "Privado"
+      ],
+      "ajuda": "Canal privado: a modalidade é sempre Proposta Comercial."
+    },
+    {
+      "chave": "modalidade",
+      "rotulo": "Modalidade",
+      "tipo": "lista",
+      "opcoes": [
+        "Edital / licitação",
+        "Adesão a ata",
+        "Dispensa de Licitação",
+        "Inexigibilidade",
+        "MIP",
+        "Proposta Técnica",
+        "POC / demonstração",
+        "Aditivo de contrato"
+      ],
+      "exibirQuando": {
+        "campo": "canal",
+        "valor": "Público"
+      }
+    },
+    {
+      "chave": "executivoVendas",
+      "rotulo": "Executivo de vendas",
+      "tipo": "usuario"
+    },
+    {
+      "chave": "responsavelPrincipal",
+      "rotulo": "Responsável principal na Arquitetura de Soluções",
+      "tipo": "usuario",
+      "ajuda": "Executa as etapas Go/No-Go, Seleção de kit, Cálculo de HH e B.O.M. pronto."
+    },
+    {
+      "chave": "responsaveisApoio",
+      "rotulo": "Demais responsáveis na Arquitetura de Soluções",
+      "tipo": "tabela",
+      "colunas": [
+        {
+          "chave": "usuario",
+          "rotulo": "Responsável",
+          "tipo": "usuario",
+          "obrigatoria": true
+        }
+      ]
+    },
+    {
+      "chave": "dataEntrada",
+      "rotulo": "Data de entrada",
+      "tipo": "data"
+    },
+    {
+      "chave": "prazoEntrega",
+      "rotulo": "Prazo de entrega",
+      "tipo": "data"
+    },
+    {
+      "chave": "statusDemanda",
+      "rotulo": "Status da demanda",
+      "tipo": "lista",
+      "opcoes": [
+        "Lead qualificado",
+        "Na fila",
+        "Em andamento",
+        "Concluído"
+      ]
+    },
+    {
+      "chave": "observacaoEtapa",
+      "rotulo": "Etapa / observação",
+      "tipo": "texto"
+    },
+    {
+      "chave": "tipoEntrega",
+      "rotulo": "Tipo de entrega",
+      "tipo": "lista",
+      "opcoes": [
+        "POC — Prova de conceito",
+        "AT — Análise técnica",
+        "PT — Proposta técnica",
+        "BOM — Bill of Materials"
+      ]
+    },
+    {
+      "chave": "solucoesInteresse",
+      "rotulo": "Soluções de interesse",
+      "tipo": "tabela",
+      "colunas": [
+        {
+          "chave": "solucao",
+          "rotulo": "Solução",
+          "tipo": "lista",
+          "obrigatoria": true,
+          "opcoes": [
+            "Safe City",
+            "Smart Detect",
+            "Face Detect",
+            "Safe Way",
+            "Bridgefy Data",
+            "Bridgefy Go",
+            "Crime Report"
+          ]
+        }
+      ],
+      "ajuda": "Inclua uma linha para cada solução."
+    },
+    {
+      "chave": "tipoProjeto",
+      "rotulo": "Tipo de projeto",
+      "tipo": "listaMultipla",
+      "opcoes": [
+        "Aquisição",
+        "Locação 12 meses",
+        "Locação 24 meses",
+        "Locação 36 meses",
+        "Locação 48 meses",
+        "Locação 60 meses"
+      ]
+    },
+    {
+      "chave": "mesesContrato",
+      "rotulo": "Prazo do contrato (meses)",
+      "tipo": "numero",
+      "ajuda": "Só para locação: número de parcelas. Vazio = o do Tipo de projeto (ex.: Locação 60 meses) ou 60."
+    },
+    {
+      "chave": "pontosEstimados",
+      "rotulo": "Pontos estimados",
+      "tipo": "numero"
+    },
+    {
+      "chave": "linkEdital",
+      "rotulo": "Link do edital ou termo de referência",
+      "tipo": "texto"
+    },
+    {
+      "chave": "escopo",
+      "rotulo": "Descrição do escopo",
+      "tipo": "textoLongo"
+    },
+    {
+      "chave": "goNoGo",
+      "rotulo": "Matriz Go/No-Go",
+      "tipo": "avaliacao",
+      "avaliacao": {
+        "criterios": [
+          {
+            "chave": "aderencia",
+            "rotulo": "Aderência ao Portfólio",
+            "descricao": "Grau de compatibilidade com soluções e capacidades da DGT",
+            "peso": 20
+          },
+          {
+            "chave": "tecnica",
+            "rotulo": "Viabilidade Técnica",
+            "descricao": "Capacidade real de implementação da solução",
+            "peso": 20
+          },
+          {
+            "chave": "financeira",
+            "rotulo": "Viabilidade Financeira",
+            "descricao": "Margem, orçamento e sustentabilidade comercial",
+            "peso": 15
+          },
+          {
+            "chave": "prazo",
+            "rotulo": "Prazo",
+            "descricao": "Tempo disponível para elaboração da proposta",
+            "peso": 10
+          },
+          {
+            "chave": "competitividade",
+            "rotulo": "Competitividade",
+            "descricao": "Posicionamento frente à concorrência",
+            "peso": 10
+          },
+          {
+            "chave": "risco",
+            "rotulo": "Risco Jurídico/Editalício",
+            "descricao": "Risco de inabilitação ou exigências críticas",
+            "peso": 10
+          },
+          {
+            "chave": "capacidade",
+            "rotulo": "Capacidade Operacional",
+            "descricao": "Disponibilidade do time e áreas internas",
+            "peso": 10
+          },
+          {
+            "chave": "estrategico",
+            "rotulo": "Impacto Estratégico",
+            "descricao": "Relevância para posicionamento e crescimento",
+            "peso": 5
+          }
+        ],
+        "escala": {
+          "minimo": 1,
+          "maximo": 5,
+          "rotulos": [
+            "Muito desfavorável / alto risco",
+            "Desfavorável",
+            "Aceitável",
+            "Favorável",
+            "Muito favorável"
+          ]
+        },
+        "calculo": "ponderada",
+        "faixas": [
+          {
+            "chave": "go",
+            "rotulo": "GO",
+            "minimo": 80,
+            "cor": "#107C10"
+          },
+          {
+            "chave": "restricao",
+            "rotulo": "GO com restrição",
+            "minimo": 60,
+            "cor": "#B45309"
+          },
+          {
+            "chave": "nogo",
+            "rotulo": "NO-GO",
+            "minimo": 0,
+            "cor": "#B42318"
+          }
+        ]
+      }
+    },
+    {
+      "chave": "parecer",
+      "rotulo": "Parecer",
+      "tipo": "textoLongo",
+      "ajuda": "Obrigatório para GO com restrição: descreva as restrições, o que precisa ser confirmado e quem acompanha."
+    },
+    {
+      "chave": "selecaoKit",
+      "rotulo": "Seleção de kit",
+      "tipo": "componente",
+      "componente": {
+        "tipo": "nativo",
+        "nativo": "montadorBom",
+        "parametros": {
+          "campoCanal": "canal"
+        }
+      }
+    },
+    {
+      "chave": "custoProjeto",
+      "rotulo": "Custo total do projeto (R$)",
+      "tipo": "numero",
+      "ajuda": "Usado na alocação de horas de Analista de Projetos e Suprimentos."
+    },
+    {
+      "chave": "calculoHH",
+      "rotulo": "Cálculo de HH",
+      "tipo": "componente",
+      "componente": {
+        "tipo": "nativo",
+        "nativo": "calculoHH",
+        "parametros": {
+          "campoKit": "selecaoKit",
+          "campoCusto": "custoProjeto",
+          "exigirCusto": "nao"
+        }
+      }
+    },
+    {
+      "chave": "revisaoBom",
+      "rotulo": "Revisão do B.O.M.",
+      "tipo": "texto",
+      "opcoes": [
+        "RV00",
+        "RV01",
+        "RV02",
+        "RV03",
+        "RV04",
+        "RV05"
+      ]
+    },
+    {
+      "chave": "itensConferidos",
+      "rotulo": "Itens conferidos (códigos CIGAM, quantidades e valores)",
+      "tipo": "simNao"
+    },
+    {
+      "chave": "observacoesBom",
+      "rotulo": "Observações do B.O.M.",
+      "tipo": "textoLongo"
+    },
+    {
+      "chave": "analiseBom",
+      "rotulo": "Análise do B.O.M. (custos e faturamento)",
+      "tipo": "tabela",
+      "largura": "inteira",
+      "ajuda": "Preenchida pelo script a partir do B.O.M. enviado (custo = valor do CIGAM) e do Cálculo de HH. Supply e Controladoria podem ajustar conta, tipo, faturamento, custo e valor unitário; os ajustes são mantidos quando a análise é refeita. Na locação, o valor unitário é MENSAL.",
+      "colunas": [
+        {
+          "chave": "codigo",
+          "rotulo": "Código",
+          "tipo": "texto"
+        },
+        {
+          "chave": "descricao",
+          "rotulo": "Descrição",
+          "tipo": "texto"
+        },
+        {
+          "chave": "quantidade",
+          "rotulo": "Qtd.",
+          "tipo": "numero"
+        },
+        {
+          "chave": "conta",
+          "rotulo": "Conta (descrição)",
+          "tipo": "lista",
+          "opcoes": [
+            "Equipamentos - Aquisição",
+            "Infraestrutura - Próprio",
+            "Mão de Obra - Terceiros",
+            "Mão de Obra - Própria",
+            "Mão de Obra - HH",
+            "Licenças - Aquisição",
+            "Licenças - Locação",
+            "Licenças - UNE Locação",
+            "Conectividade - Terceiros",
+            "Manutenção - Própria",
+            "Manutenção - Backup"
+          ]
+        },
+        {
+          "chave": "tipoCusto",
+          "rotulo": "Custo",
+          "tipo": "lista",
+          "opcoes": [
+            "Aquisição",
+            "Recorrência"
+          ]
+        },
+        {
+          "chave": "faturamento",
+          "rotulo": "Faturamento",
+          "tipo": "lista",
+          "opcoes": [
+            "Produto",
+            "Serviço"
+          ]
+        },
+        {
+          "chave": "custoUnitario",
+          "rotulo": "Custo unitário",
+          "tipo": "numero"
+        },
+        {
+          "chave": "valorUnitario",
+          "rotulo": "Valor unitário",
+          "tipo": "numero"
+        },
+        {
+          "chave": "custoTotal",
+          "rotulo": "Custo total",
+          "tipo": "calculado",
+          "calculo": {
+            "a": "quantidade",
+            "operacao": "*",
+            "b": "custoUnitario",
+            "casas": 2
+          },
+          "total": true
+        },
+        {
+          "chave": "totalFaturar",
+          "rotulo": "Total a faturar",
+          "tipo": "calculado",
+          "calculo": {
+            "a": "quantidade",
+            "operacao": "*",
+            "b": "valorUnitario",
+            "casas": 2
+          },
+          "total": true
+        }
+      ]
+    },
+    {
+      "chave": "faturamentoAnalise",
+      "rotulo": "Faturamento analisado (R$; mensal na locação)",
+      "tipo": "numero",
+      "largura": "terco"
+    },
+    {
+      "chave": "lucroLiquido",
+      "rotulo": "Lucro líquido (R$; mensal na locação)",
+      "tipo": "numero",
+      "largura": "terco"
+    },
+    {
+      "chave": "margemLiquida",
+      "rotulo": "Margem líquida (%)",
+      "tipo": "numero",
+      "largura": "terco"
+    },
+    {
+      "chave": "margemAcima30",
+      "rotulo": "Margem de 30% ou mais?",
+      "tipo": "lista",
+      "opcoes": [
+        "Sim",
+        "Não"
+      ],
+      "largura": "metade"
+    },
+    {
+      "chave": "enviarSupply",
+      "rotulo": "Validar valores no Supply?",
+      "tipo": "lista",
+      "opcoes": [
+        "Sim",
+        "Não"
+      ],
+      "largura": "metade",
+      "ajuda": "Preenchido pelo script: Sim para Edital / licitação que ainda não passou pelo Supply."
+    },
+    {
+      "chave": "resumoMargem",
+      "rotulo": "Demonstrativo da margem",
+      "tipo": "textoLongo"
+    },
+    {
+      "chave": "houveAlteracoes",
+      "rotulo": "Houve alterações nos valores?",
+      "tipo": "lista",
+      "opcoes": [
+        "Sim",
+        "Não"
+      ],
+      "ajuda": "Sim: o B.O.M. volta para a Arquitetura revisar e reenviar; a análise é refeita com os seus ajustes."
+    },
+    {
+      "chave": "jaPassouSuprimentos",
+      "rotulo": "Já passou por suprimentos?",
+      "tipo": "lista",
+      "opcoes": [
+        "Sim",
+        "Não"
+      ],
+      "ajuda": "Preenchido pelo script depois da validação do Supply."
+    },
+    {
+      "chave": "bOMNaArquiteturaDeSolucoes",
+      "rotulo": "B.O.M. na Arquitetura de Soluções",
+      "tipo": "documentos",
+      "opcoes": [
+        "documentos"
+      ],
+      "ajuda": "Registros criados pelo subprocesso Criar BOM. A situação e o link deles voltam para a oportunidade no CRM."
+    },
+    {
+      "chave": "alteracoesSuprimentos",
+      "rotulo": "Suprimentos alterou o kit ou os preços?",
+      "tipo": "lista",
+      "opcoes": [
+        "Sim",
+        "Não"
+      ],
+      "ajuda": "Calculado pelo módulo ao concluir a negociação: Sim quando há troca de produto ou preço negociado diferente do kit aprovado pela Arquitetura."
+    },
+    {
+      "chave": "resumoSuprimentos",
+      "rotulo": "Alterações do Suprimentos",
+      "tipo": "textoLongo",
+      "ajuda": "Itens trocados e preços negociados em relação ao kit aprovado pela Arquitetura."
+    }
+  ],
+  "fluxo": {
+    "elementos": [
+      {
+        "id": "inicio",
+        "tipo": "inicio",
+        "nome": "Início",
+        "posicao": {
+          "x": 50,
+          "y": 409,
+          "largura": 36,
+          "altura": 36
+        }
+      },
+      {
+        "id": "demanda",
+        "tipo": "tarefaHumana",
+        "nome": "Dados da demanda",
+        "instrucoes": "Preencha as informações da demanda antes da análise Go/No-Go. O título do registro é o nome do projeto/demanda.",
+        "prazoDiasUteis": 2,
+        "responsaveis": [
+          {
+            "tipo": "gestorArea",
+            "descricao": "Gestor da área do documento"
+          }
+        ],
+        "acoes": [
+          {
+            "chave": "concluir",
+            "rotulo": "Concluir e avançar para o Go/No-Go",
+            "resultado": "concluido",
+            "principal": true,
+            "exigeComentario": false
+          }
+        ],
+        "campos": [
+          {
+            "chave": "cliente",
+            "obrigatorio": true
+          },
+          {
+            "chave": "codigoCigam",
+            "obrigatorio": false
+          },
+          {
+            "chave": "municipio",
+            "obrigatorio": false
+          },
+          {
+            "chave": "uf",
+            "obrigatorio": false
+          },
+          {
+            "chave": "numeroCrm",
+            "obrigatorio": false
+          },
+          {
+            "chave": "canal",
+            "obrigatorio": true
+          },
+          {
+            "chave": "modalidade",
+            "obrigatorio": true
+          },
+          {
+            "chave": "executivoVendas",
+            "obrigatorio": false
+          },
+          {
+            "chave": "responsavelPrincipal",
+            "obrigatorio": true
+          },
+          {
+            "chave": "responsaveisApoio",
+            "obrigatorio": false
+          },
+          {
+            "chave": "dataEntrada",
+            "obrigatorio": true
+          },
+          {
+            "chave": "prazoEntrega",
+            "obrigatorio": true
+          },
+          {
+            "chave": "statusDemanda",
+            "obrigatorio": false
+          },
+          {
+            "chave": "observacaoEtapa",
+            "obrigatorio": false
+          },
+          {
+            "chave": "solucoesInteresse",
+            "obrigatorio": true
+          },
+          {
+            "chave": "tipoEntrega",
+            "obrigatorio": false
+          },
+          {
+            "chave": "tipoProjeto",
+            "obrigatorio": false
+          },
+          {
+            "chave": "mesesContrato",
+            "obrigatorio": false
+          },
+          {
+            "chave": "pontosEstimados",
+            "obrigatorio": false
+          },
+          {
+            "chave": "linkEdital",
+            "obrigatorio": false
+          },
+          {
+            "chave": "escopo",
+            "obrigatorio": false
+          }
+        ],
+        "posicao": {
+          "x": 138,
+          "y": 387,
+          "largura": 140,
+          "altura": 80
+        }
+      },
+      {
+        "id": "goNoGo",
+        "tipo": "tarefaHumana",
+        "nome": "Matriz Go/No-Go",
+        "instrucoes": "Nota de 1 a 5 por critério. 80 ou mais é GO; de 60 a 79 é GO com restrição (exige parecer para liberar a seleção de kit); abaixo de 60 é NO-GO.",
+        "prazoDiasUteis": 1,
+        "responsaveis": [
+          {
+            "tipo": "area",
+            "descricao": "Gestores da área ARQUITETURA DE SOLUÇÕES",
+            "area": "ARQ",
+            "somenteGestores": true
+          }
+        ],
+        "acoes": [
+          {
+            "chave": "registrar",
+            "rotulo": "Registrar análise",
+            "resultado": "concluido",
+            "principal": true,
+            "exigeComentario": false
+          },
+          {
+            "chave": "voltarDemanda",
+            "rotulo": "Voltar aos dados da demanda",
+            "resultado": "devolvido",
+            "principal": false,
+            "exigeComentario": true,
+            "dispensaCampos": true
+          }
+        ],
+        "campos": [
+          {
+            "chave": "cliente",
+            "obrigatorio": false,
+            "somenteLeitura": true
+          },
+          {
+            "chave": "canal",
+            "obrigatorio": false,
+            "somenteLeitura": true
+          },
+          {
+            "chave": "escopo",
+            "obrigatorio": false,
+            "somenteLeitura": true
+          },
+          {
+            "chave": "goNoGo",
+            "obrigatorio": true
+          },
+          {
+            "chave": "parecer",
+            "obrigatorio": false
+          }
+        ],
+        "anexoArquivo": "opcional",
+        "posicao": {
+          "x": 458,
+          "y": 387,
+          "largura": 140,
+          "altura": 80
+        }
+      },
+      {
+        "id": "gwAnalise",
+        "tipo": "gateway",
+        "nome": "Análise registrada?",
+        "posicao": {
+          "x": 633,
+          "y": 402,
+          "largura": 50,
+          "altura": 50
+        }
+      },
+      {
+        "id": "decisaoGoNoGo",
+        "tipo": "gateway",
+        "nome": "Resultado do Go/No-Go?",
+        "posicao": {
+          "x": 743,
+          "y": 402,
+          "largura": 50,
+          "altura": 50
+        }
+      },
+      {
+        "id": "restricao",
+        "tipo": "tarefaHumana",
+        "nome": "Parecer da restrição",
+        "instrucoes": "GO com restrição: descreva as restrições no parecer para liberar a seleção de kit.",
+        "prazoDiasUteis": 1,
+        "responsaveis": [
+          {
+            "tipo": "campoUsuario",
+            "descricao": "Usuário do campo \"Responsável principal na Arquitetura de Soluções\"",
+            "campo": "responsavelPrincipal"
+          },
+          {
+            "tipo": "usuario",
+            "descricao": "Automacao Processos",
+            "email": "automacao.processos@dgt.com.br"
+          }
+        ],
+        "acoes": [
+          {
+            "chave": "liberar",
+            "rotulo": "Liberar a seleção de kit",
+            "resultado": "liberado",
+            "principal": true,
+            "exigeComentario": false
+          },
+          {
+            "chave": "reavaliar",
+            "rotulo": "Refazer a análise",
+            "resultado": "devolvido",
+            "principal": false,
+            "exigeComentario": true,
+            "dispensaCampos": true
+          }
+        ],
+        "campos": [
+          {
+            "chave": "goNoGo",
+            "obrigatorio": false,
+            "somenteLeitura": true
+          },
+          {
+            "chave": "parecer",
+            "obrigatorio": true
+          }
+        ],
+        "posicao": {
+          "x": 698,
+          "y": 197,
+          "largura": 140,
+          "altura": 80
+        }
+      },
+      {
+        "id": "gwRestricao",
+        "tipo": "gateway",
+        "nome": "Restrição liberada?",
+        "posicao": {
+          "x": 993,
+          "y": 212,
+          "largura": 50,
+          "altura": 50
+        }
+      },
+      {
+        "id": "bloqueado",
+        "tipo": "tarefaHumana",
+        "nome": "Bloqueado no Go/No-Go",
+        "instrucoes": "A demanda teve NO-GO. Encerre a demanda ou reabra a análise.",
+        "responsaveis": [
+          {
+            "tipo": "campoUsuario",
+            "descricao": "Usuário do campo \"Responsável principal na Arquitetura de Soluções\"",
+            "campo": "responsavelPrincipal"
+          },
+          {
+            "tipo": "gestorArea",
+            "descricao": "Gestor da área do documento"
+          }
+        ],
+        "acoes": [
+          {
+            "chave": "encerrar",
+            "rotulo": "Encerrar demanda",
+            "resultado": "encerrado",
+            "principal": true,
+            "exigeComentario": true,
+            "mensagemConfirmacao": "Encerrar esta demanda? O registro fica no histórico como concluído sem B.O.M."
+          },
+          {
+            "chave": "reabrir",
+            "rotulo": "Reabrir a análise",
+            "resultado": "devolvido",
+            "principal": false,
+            "exigeComentario": true
+          }
+        ],
+        "campos": [
+          {
+            "chave": "goNoGo",
+            "obrigatorio": false,
+            "somenteLeitura": true
+          },
+          {
+            "chave": "parecer",
+            "obrigatorio": false,
+            "somenteLeitura": true
+          }
+        ],
+        "posicao": {
+          "x": 699,
+          "y": 567,
+          "largura": 140,
+          "altura": 80
+        }
+      },
+      {
+        "id": "gwBloqueado",
+        "tipo": "gateway",
+        "nome": "Encerrar ou reabrir?",
+        "posicao": {
+          "x": 913,
+          "y": 582,
+          "largura": 50,
+          "altura": 50
+        }
+      },
+      {
+        "id": "kit",
+        "tipo": "tarefaHumana",
+        "nome": "Seleção de kit",
+        "instrucoes": "Monte os pontos (estrutura, câmeras, soluções, switch) com o catálogo da aba Kits. Erros do montador bloqueiam a conclusão.",
+        "prazoDiasUteis": 5,
+        "responsaveis": [
+          {
+            "tipo": "area",
+            "descricao": "Membros da área ARQUITETURA DE SOLUÇÕES",
+            "area": "ARQ"
+          }
+        ],
+        "acoes": [
+          {
+            "chave": "concluir",
+            "rotulo": "Concluir seleção de kit",
+            "resultado": "concluido",
+            "principal": true,
+            "exigeComentario": false
+          },
+          {
+            "chave": "voltarGoNoGo",
+            "rotulo": "Voltar ao Go/No-Go",
+            "resultado": "devolvido",
+            "principal": false,
+            "exigeComentario": true,
+            "dispensaCampos": true
+          }
+        ],
+        "campos": [
+          {
+            "chave": "canal",
+            "obrigatorio": false,
+            "somenteLeitura": true
+          },
+          {
+            "chave": "solucoesInteresse",
+            "obrigatorio": false,
+            "somenteLeitura": true
+          },
+          {
+            "chave": "pontosEstimados",
+            "obrigatorio": false,
+            "somenteLeitura": true
+          },
+          {
+            "chave": "selecaoKit",
+            "obrigatorio": true
+          },
+          {
+            "chave": "revisaoBom",
+            "obrigatorio": false
+          }
+        ],
+        "posicao": {
+          "x": 948,
+          "y": 387,
+          "largura": 140,
+          "altura": 80
+        }
+      },
+      {
+        "id": "gwKit",
+        "tipo": "gateway",
+        "nome": "Seleção de kit concluída?",
+        "posicao": {
+          "x": 1143,
+          "y": 402,
+          "largura": 50,
+          "altura": 50
+        }
+      },
+      {
+        "id": "hh",
+        "tipo": "tarefaHumana",
+        "nome": "Cálculo de HH",
+        "instrucoes": "Prévia com o HH vigente de cada área (menu Cálculo de HH) aplicado aos pontos do kit.",
+        "prazoDiasUteis": 2,
+        "responsaveis": [
+          {
+            "tipo": "area",
+            "descricao": "Membros da área ARQUITETURA DE SOLUÇÕES",
+            "area": "ARQ"
+          }
+        ],
+        "acoes": [
+          {
+            "chave": "concluir",
+            "rotulo": "Avançar para B.O.M. pronto",
+            "resultado": "concluido",
+            "principal": true,
+            "exigeComentario": false
+          },
+          {
+            "chave": "ajustarKit",
+            "rotulo": "Ajustar a seleção de kit",
+            "resultado": "devolvido",
+            "principal": false,
+            "exigeComentario": true,
+            "dispensaCampos": true
+          }
+        ],
+        "campos": [
+          {
+            "chave": "custoProjeto",
+            "obrigatorio": false
+          },
+          {
+            "chave": "calculoHH",
+            "obrigatorio": true
+          },
+          {
+            "chave": "revisaoBom",
+            "obrigatorio": false,
+            "somenteLeitura": true
+          }
+        ],
+        "posicao": {
+          "x": 1368,
+          "y": 387,
+          "largura": 140,
+          "altura": 80
+        }
+      },
+      {
+        "id": "gwHH",
+        "tipo": "gateway",
+        "nome": "Cálculo de HH concluído?",
+        "posicao": {
+          "x": 1573,
+          "y": 402,
+          "largura": 50,
+          "altura": 50
+        }
+      },
+      {
+        "id": "bomPronto",
+        "tipo": "tarefaHumana",
+        "nome": "B.O.M. pronto",
+        "instrucoes": "Revise o B.O.M. (itens com código CIGAM, quantidades e HH) e envie para aprovação. A lista de itens é congelada no envio e só volta a ser editável se o aprovador devolver.",
+        "prazoDiasUteis": 2,
+        "responsaveis": [
+          {
+            "tipo": "area",
+            "descricao": "Membros da área ARQUITETURA DE SOLUÇÕES",
+            "area": "ARQ"
+          }
+        ],
+        "acoes": [
+          {
+            "chave": "enviar",
+            "rotulo": "Enviar para aprovação",
+            "resultado": "enviado",
+            "principal": true,
+            "exigeComentario": false,
+            "mensagemConfirmacao": "Enviar o B.O.M. para aprovação? A lista de itens é congelada e o registro fica aguardando o aprovador."
+          },
+          {
+            "chave": "ajustarKit",
+            "rotulo": "Ajustar a seleção de kit",
+            "resultado": "ajustarKit",
+            "principal": false,
+            "exigeComentario": true,
+            "dispensaCampos": true
+          },
+          {
+            "chave": "ajustarHH",
+            "rotulo": "Ajustar o cálculo de HH",
+            "resultado": "ajustarHH",
+            "principal": false,
+            "exigeComentario": true,
+            "dispensaCampos": true
+          }
+        ],
+        "campos": [
+          {
+            "chave": "selecaoKit",
+            "obrigatorio": false,
+            "somenteLeitura": true
+          },
+          {
+            "chave": "calculoHH",
+            "obrigatorio": false,
+            "somenteLeitura": true
+          },
+          {
+            "chave": "revisaoBom",
+            "obrigatorio": false,
+            "somenteLeitura": true
+          },
+          {
+            "chave": "itensConferidos",
+            "obrigatorio": true,
+            "validarNosResultados": [
+              "enviado"
+            ]
+          },
+          {
+            "chave": "observacoesBom",
+            "obrigatorio": false
+          }
+        ],
+        "anexoArquivo": "opcional",
+        "posicao": {
+          "x": 1658,
+          "y": 387,
+          "largura": 140,
+          "altura": 80
+        }
+      },
+      {
+        "id": "aprovacao",
+        "tipo": "tarefaHumana",
+        "nome": "Aprovação do B.O.M.",
+        "instrucoes": "Confira o B.O.M. congelado no envio (itens, quantidades, valores do CIGAM e HH). Aprovar conclui o processo. Para devolver, informe o motivo no comentário e escolha a etapa que precisa de ajuste.",
+        "prazoDiasUteis": 2,
+        "responsaveis": [
+          {
+            "tipo": "gestorArea",
+            "descricao": "Gestor da área do documento"
+          },
+          {
+            "tipo": "usuario",
+            "descricao": "Douglas Mello",
+            "email": "douglas.mello@dgt.com.br"
+          }
+        ],
+        "acoes": [
+          {
+            "chave": "aprovar",
+            "rotulo": "Aprovar B.O.M.",
+            "resultado": "aprovado",
+            "principal": true,
+            "exigeComentario": false,
+            "mensagemConfirmacao": "Aprovar este B.O.M.? O processo é concluído e a lista de itens enviada fica como a versão aprovada."
+          },
+          {
+            "chave": "devolverBom",
+            "rotulo": "Devolver para ajuste do B.O.M.",
+            "resultado": "devolvido",
+            "principal": false,
+            "exigeComentario": true,
+            "dispensaCampos": true
+          },
+          {
+            "chave": "devolverKit",
+            "rotulo": "Devolver para ajuste da seleção de kit",
+            "resultado": "ajustarKit",
+            "principal": false,
+            "exigeComentario": true,
+            "dispensaCampos": true
+          },
+          {
+            "chave": "devolverHH",
+            "rotulo": "Devolver para ajuste do cálculo de HH",
+            "resultado": "ajustarHH",
+            "principal": false,
+            "exigeComentario": true,
+            "dispensaCampos": true
+          }
+        ],
+        "campos": [
+          {
+            "chave": "revisaoBom",
+            "obrigatorio": false,
+            "somenteLeitura": true
+          },
+          {
+            "chave": "selecaoKit",
+            "obrigatorio": false,
+            "somenteLeitura": true
+          },
+          {
+            "chave": "calculoHH",
+            "obrigatorio": false,
+            "somenteLeitura": true
+          },
+          {
+            "chave": "observacoesBom",
+            "obrigatorio": false,
+            "somenteLeitura": true
+          },
+          {
+            "chave": "analiseBom",
+            "obrigatorio": false,
+            "somenteLeitura": true
+          },
+          {
+            "chave": "faturamentoAnalise",
+            "obrigatorio": false,
+            "somenteLeitura": true
+          },
+          {
+            "chave": "lucroLiquido",
+            "obrigatorio": false,
+            "somenteLeitura": true
+          },
+          {
+            "chave": "margemLiquida",
+            "obrigatorio": false,
+            "somenteLeitura": true
+          },
+          {
+            "chave": "margemAcima30",
+            "obrigatorio": false,
+            "somenteLeitura": true
+          },
+          {
+            "chave": "resumoMargem",
+            "obrigatorio": false,
+            "somenteLeitura": true
+          }
+        ],
+        "posicao": {
+          "x": 2268,
+          "y": 387,
+          "largura": 140,
+          "altura": 80
+        }
+      },
+      {
+        "id": "gwAprovacao",
+        "tipo": "gateway",
+        "nome": "Resultado da aprovação?",
+        "posicao": {
+          "x": 2483,
+          "y": 402,
+          "largura": 50,
+          "altura": 50
+        }
+      },
+      {
+        "id": "fim",
+        "tipo": "fim",
+        "nome": "B.O.M. aprovado",
+        "posicao": {
+          "x": 2880,
+          "y": 409,
+          "largura": 36,
+          "altura": 36
+        }
+      },
+      {
+        "id": "fimEncerrado",
+        "tipo": "fim",
+        "nome": "Demanda encerrada (NO-GO)",
+        "posicao": {
+          "x": 1270,
+          "y": 589,
+          "largura": 36,
+          "altura": 36
+        }
+      },
+      {
+        "id": "Activity_0e9teol",
+        "tipo": "tarefaSistema",
+        "nome": "Lançar no CIGAM",
+        "subtitulo": "Lançar no CIGAM",
+        "acaoSistema": "executarScript",
+        "script": {
+          "codigo": "// Lançar o B.O.M. no CIGAM (Homologação · webhook MAAX)\n// O token NÃO passa por aqui: a ação roda no servidor (dgt_EnviarBomCigam)\n// com a credencial salva em Integrações › CIGAM-BOM.\n\nconst v = entrada.valores || {};\n\n// Parâmetros do CIGAM (códigos, não são credenciais).\n// Se criar metadados com estes nomes no processo, eles têm prioridade.\nconst REPRESENTANTE_PADRAO = '';       // ex.: código do representante no CIGAM\nconst UNIDADE_PADRAO = '001';\nconst CONTROLE_PADRAO = 'NA';          // na Homologação, NA funciona; 05 é recusado\n\nconst representante = String(v.representanteCigam || REPRESENTANTE_PADRAO).trim();\nconst unidadeNegocio = String(v.unidadeNegocioCigam || UNIDADE_PADRAO).trim();\nconst controle = String(v.controleCigam || CONTROLE_PADRAO).trim().toUpperCase();\n\n// Previsão de venda: prazo de entrega, se futuro; senão, hoje + 30 dias.\nconst hoje = new Date();\nconst isoHoje = hoje.toISOString().substring(0, 10);\nlet previsaoVenda = String(v.prazoEntrega || '').substring(0, 10);\nif (!/^\\d{4}-\\d{2}-\\d{2}$/.test(previsaoVenda) || previsaoVenda < isoHoje) {\n  const d = new Date(hoje.getTime() + 30 * 24 * 60 * 60 * 1000);\n  previsaoVenda = d.toISOString().substring(0, 10);\n}\n\nif (!representante) {\n  return { erro: 'Informe o representante do CIGAM (metadado representanteCigam ou REPRESENTANTE_PADRAO no script).' };\n}\n\nDGT.log(`Lançando ${entrada.registro.codigo}: unidade ${unidadeNegocio}, controle ${controle}, previsão ${previsaoVenda}.`);\n\nlet r;\ntry {\n  r = await DGT.servidor('lancarBomCigam', { representante, unidadeNegocio, controle, previsaoVenda });\n} catch (e) {\n  return { erro: 'Não foi possível lançar no CIGAM: ' + e.message };\n}\n\n// Já lançado antes: não lança de novo (evita oportunidade/pedido duplicados) e segue.\nif (r.jaEnviado) {\n  DGT.log('B.O.M. já lançado anteriormente; nada foi reenviado.');\n  return { valores: {}, mensagem: 'B.O.M. já estava lançado no CIGAM; nada foi reenviado.' };\n}\n\nif (!r.enviado) {\n  const motivo = (r.ultimo && r.ultimo.mensagem) || r.mensagem || 'motivo não informado';\n  return { erro: 'O CIGAM recusou o lançamento: ' + motivo };\n}\n\nconst situacao = r.ultimo && r.ultimo.situacao === 'indeterminado'\n  ? 'enviado sem confirmação (confira no CIGAM)'\n  : 'recebido pela MAAX';\nconst minutos = Math.max(1, Math.round((r.segundosEstimados || 60) / 60));\n\nreturn {\n  valores: {},\n  mensagem: `B.O.M. ${situacao}. Oportunidade e pedido serão criados em cerca de ${minutos} min.`\n};",
+          "camposSaida": [],
+          "hostsPermitidos": [
+            "viacep.com.br"
+          ],
+          "tempoLimiteSegundos": 60,
+          "acaoNativa": "lancarBomCigam",
+          "parametros": {
+            "unidadeNegocio": "001",
+            "controle": "NA",
+            "representante": "004791"
+          }
+        },
+        "posicao": {
+          "x": 2668,
+          "y": 387,
+          "largura": 100,
+          "altura": 80
+        }
+      },
+      {
+        "id": "Event_0n47e7q",
+        "tipo": "eventoRevisao",
+        "nome": "Sub-revisão",
+        "tipoRevisao": "subrevisao",
+        "posicao": {
+          "x": 2050,
+          "y": 759,
+          "largura": 36,
+          "altura": 36
+        }
+      },
+      {
+        "id": "Event_1gn3y0o",
+        "tipo": "eventoRevisao",
+        "nome": "Sub Revisão!",
+        "tipoRevisao": "subrevisao",
+        "posicao": {
+          "x": 2050,
+          "y": 919,
+          "largura": 36,
+          "altura": 36
+        }
+      },
+      {
+        "id": "Event_0lzic58",
+        "tipo": "eventoRevisao",
+        "nome": "Fechar revisão",
+        "tipoRevisao": "fechar",
+        "posicao": {
+          "x": 2580,
+          "y": 409,
+          "largura": 36,
+          "altura": 36
+        }
+      },
+      {
+        "id": "Event_1j63ldg",
+        "tipo": "eventoRevisao",
+        "nome": "Sub-revisão",
+        "tipoRevisao": "subrevisao",
+        "posicao": {
+          "x": 1790,
+          "y": 669,
+          "largura": 36,
+          "altura": 36
+        }
+      },
+      {
+        "id": "Event_0xmxci5",
+        "tipo": "eventoRevisao",
+        "nome": "Revisão",
+        "tipoRevisao": "revisao",
+        "posicao": {
+          "x": 2050,
+          "y": 599,
+          "largura": 36,
+          "altura": 36
+        }
+      },
+      {
+        "id": "Event_1m74uos",
+        "tipo": "eventoRevisao",
+        "nome": "Sub-revisão",
+        "tipoRevisao": "subrevisao",
+        "posicao": {
+          "x": 1580,
+          "y": 569,
+          "largura": 36,
+          "altura": 36
+        }
+      },
+      {
+        "id": "Event_0kya1p7",
+        "tipo": "eventoRevisao",
+        "nome": "Sub-revisão",
+        "tipoRevisao": "subrevisao",
+        "posicao": {
+          "x": 1930,
+          "y": 839,
+          "largura": 36,
+          "altura": 36
+        }
+      },
+      {
+        "id": "Event_19t3tu7",
+        "tipo": "eventoRevisao",
+        "nome": "Sub-revisão",
+        "tipoRevisao": "subrevisao",
+        "posicao": {
+          "x": 1110,
+          "y": 769,
+          "largura": 36,
+          "altura": 36
+        }
+      },
+      {
+        "id": "Event_05wzkce",
+        "tipo": "eventoRevisao",
+        "nome": "Sub-revisão",
+        "tipoRevisao": "subrevisao",
+        "posicao": {
+          "x": 1050,
+          "y": 689,
+          "largura": 36,
+          "altura": 36
+        }
+      },
+      {
+        "id": "Event_1s4nn9w",
+        "tipo": "eventoRevisao",
+        "nome": "Sub-revisão",
+        "tipoRevisao": "subrevisao",
+        "posicao": {
+          "x": 630,
+          "y": 729,
+          "largura": 36,
+          "altura": 36
+        }
+      },
+      {
+        "id": "Event_0tv2sk1",
+        "tipo": "eventoRevisao",
+        "nome": "Sub-revisão",
+        "tipoRevisao": "subrevisao",
+        "posicao": {
+          "x": 400,
+          "y": 619,
+          "largura": 36,
+          "altura": 36
+        }
+      },
+      {
+        "id": "Gateway_1hep8zp",
+        "tipo": "gateway",
+        "nome": "Público",
+        "posicao": {
+          "x": 323,
+          "y": 402,
+          "largura": 50,
+          "altura": 50
+        }
+      },
+      {
+        "id": "Gateway_107rz4q",
+        "tipo": "gateway",
+        "nome": "Suprimentos?",
+        "posicao": {
+          "x": 1263,
+          "y": 402,
+          "largura": 50,
+          "altura": 50
+        }
+      },
+      {
+        "id": "Activity_117645d",
+        "tipo": "tarefaHumana",
+        "nome": "Suprimentos",
+        "prazoDiasUteis": 3,
+        "responsaveis": [
+          {
+            "tipo": "area",
+            "descricao": "Gestores da área SUPPLY",
+            "area": "SUY",
+            "somenteGestores": true
+          }
+        ],
+        "acoes": [
+          {
+            "chave": "concluir",
+            "rotulo": "Concluir negociação",
+            "resultado": "concluido",
+            "principal": true,
+            "exigeComentario": false
+          }
+        ],
+        "campos": [
+          {
+            "chave": "alteracoesSuprimentos",
+            "obrigatorio": false
+          },
+          {
+            "chave": "resumoSuprimentos",
+            "obrigatorio": false
+          }
+        ],
+        "posicao": {
+          "x": 1388,
+          "y": 217,
+          "largura": 100,
+          "altura": 80
+        },
+        "instrucoes": "Negocie os valores com os fornecedores: informe o preço negociado de cada código e, se preciso, troque produtos ponto a ponto na Seleção de kit. O preço do CIGAM continua registrado. Com alterações, o B.O.M. vai para a Arquitetura aprovar; sem alterações, segue para o Cálculo de HH."
+      },
+      {
+        "id": "Event_074ynsq",
+        "tipo": "eventoNotificacao",
+        "nome": "Notificação",
+        "notificacoes": [
+          {
+            "chave": "not-my7m20dp-7yn1",
+            "ativa": true,
+            "momento": "aoChegar",
+            "resultados": [],
+            "incluirResponsaveisEtapa": false,
+            "destinatarios": [
+              {
+                "tipo": "area",
+                "descricao": "Área específica",
+                "papelTeste": "notificacao-area",
+                "somenteGestores": true,
+                "referenciaId": "610cca42-30bc-f111-aaaf-6045bd3ac6d4",
+                "referenciaNome": "SUPPLY"
+              }
+            ],
+            "emailsAdicionais": "",
+            "canais": [
+              "email"
+            ],
+            "assunto": "{registro} — {etapa}",
+            "mensagem": "Olá,\n\nO registro {registro} passou pela etapa {etapa}.\n\n{link}"
+          }
+        ],
+        "posicao": {
+          "x": 1270,
+          "y": 299,
+          "largura": 36,
+          "altura": 36
+        }
+      },
+      {
+        "id": "Activity_05we09l",
+        "tipo": "tarefaHumana",
+        "nome": "Validação Controladoria - Permitir editar os valores.",
+        "prazoDiasUteis": 3,
+        "responsaveis": [
+          {
+            "tipo": "area",
+            "descricao": "Gestores da área CONTROLADORIA",
+            "area": "CTL",
+            "somenteGestores": true
+          }
+        ],
+        "acoes": [
+          {
+            "chave": "concluir",
+            "rotulo": "Concluir",
+            "resultado": "concluido",
+            "principal": true,
+            "exigeComentario": false
+          }
+        ],
+        "campos": [
+          {
+            "chave": "analiseBom",
+            "obrigatorio": false,
+            "modoColunas": {
+              "codigo": "leitura",
+              "descricao": "leitura",
+              "quantidade": "leitura"
+            }
+          },
+          {
+            "chave": "faturamentoAnalise",
+            "obrigatorio": false,
+            "somenteLeitura": true
+          },
+          {
+            "chave": "lucroLiquido",
+            "obrigatorio": false,
+            "somenteLeitura": true
+          },
+          {
+            "chave": "margemLiquida",
+            "obrigatorio": false,
+            "somenteLeitura": true
+          },
+          {
+            "chave": "margemAcima30",
+            "obrigatorio": false,
+            "somenteLeitura": true
+          },
+          {
+            "chave": "resumoMargem",
+            "obrigatorio": false,
+            "somenteLeitura": true
+          },
+          {
+            "chave": "observacoesBom",
+            "obrigatorio": false,
+            "somenteLeitura": true
+          }
+        ],
+        "posicao": {
+          "x": 2288,
+          "y": 47,
+          "largura": 100,
+          "altura": 80
+        },
+        "instrucoes": "Margem abaixo de 30% (ou Edital validado pelo Supply): confira a Análise do B.O.M. Pode ajustar os valores; ao concluir, a margem é recalculada antes da aprovação."
+      },
+      {
+        "id": "Gateway_0lwdvjq",
+        "tipo": "gateway",
+        "nome": "Acima de 30%?",
+        "posicao": {
+          "x": 2133,
+          "y": 192,
+          "largura": 50,
+          "altura": 50
+        }
+      },
+      {
+        "id": "Activity_02gmigu",
+        "tipo": "tarefaSistema",
+        "nome": "Script - Calcular a margem (30%) e preencher o campo para desvio",
+        "subtitulo": "Tarefa de sistema",
+        "acaoSistema": "executarScript",
+        "script": {
+          "codigo": "// Análise do B.O.M. — margem (regras da planilha ANALISE_BOM)\n//\n// Monta a tabela \"Análise do B.O.M.\" com os itens do B.O.M. enviado (custo =\n// valor do CIGAM no envio) + HH, integração e manutenção do Cálculo de HH, e\n// calcula a margem líquida como na planilha:\n//\n//   Faturamento (F)         = Σ quantidade × valor unitário (na locação, MENSAL)\n//   Deduções                = PIS/COFINS 9,25% × F + ISSQN 3% × F serviço\n//                             + (comissão 4% + finder 10% + desp. internas 6,46% + investimento 1%) × F\n//                             + ICMS 17% × F produto (venda)\n//   LOCAÇÃO  custo mensal   = PMT(2% a.m.; meses; custo de aquisição) − crédito PIS/COFINS ÷ meses\n//                             + custos recorrentes (mensais)\n//   VENDA    custo          = custo de aquisição − crédito PIS/COFINS − crédito ICMS 12% (equipamentos)\n//                             + custos recorrentes\n//   Lucro antes do IR       = F − deduções − custo;  IRPJ/CSLL 34%\n//   Margem líquida          = lucro líquido ÷ F       (≥ 30% segue direto para a aprovação)\n//\n// Edições feitas no Supply ou na Controladoria (conta, tipo, faturamento,\n// custo e valor unitário) são mantidas quando a análise é refeita.\n\nconst P = {\n  mesesPadrao: 60,\n  taxaMensal: 0.02,\n  pisCofins: 0.0925,\n  issqn: 0.03,\n  irpjCsll: 0.34,\n  comissao: 0.04,\n  finder: 0.10,\n  despesasInternas: 0.0646,\n  investimento: 0.01,\n  icmsVenda: 0.17,\n  creditoIcmsEquipamentos: 0.12,\n  margemMinima: 0.30\n};\n\nconst v = entrada.valores || {};\nconst ler = (t, vazio) => { try { const r = JSON.parse(t || ''); return r === null || r === undefined ? vazio : r; } catch (e) { return vazio; } };\nconst num = x => {\n  const t = String(x === undefined || x === null ? '' : x).trim();\n  if (!t) { return 0; }\n  const n = Number(t.indexOf(',') >= 0 ? t.replace(/\\./g, '').replace(',', '.') : t);\n  return isFinite(n) ? n : 0;\n};\nconst sim = x => /^(sim|true)$/i.test(String(x || '').trim());\nconst r2 = x => Math.round((Number(x) || 0) * 100) / 100;\nconst digitos = c => String(c || '').replace(/\\D/g, '');\nconst moeda = x => 'R$ ' + r2(x).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });\nconst pct = x => (Math.round((Number(x) || 0) * 10000) / 100).toLocaleString('pt-BR', { minimumFractionDigits: 2 }) + '%';\n\n// Modalidade de contrato: pelo Tipo de projeto da demanda (uma opção em\n// texto ou várias em lista JSON). Algum tipo \"Locação ...\" = regra de\n// LOCAÇÃO; senão (Aquisição), regra de VENDA.\nconst tiposProjeto = String(v.tipoProjeto || '');\nconst locacao = /loca/i.test(tiposProjeto);\nconst mesesTipo = (tiposProjeto.match(/(\\d+)\\s*meses/i) || [])[1];\nconst meses = num(v.mesesContrato) || num(mesesTipo) || P.mesesPadrao;\nif (locacao && /aquisi/i.test(tiposProjeto)) {\n  DGT.log('Aquisição e Locação na mesma demanda: a análise usa a regra de LOCAÇÃO.');\n}\n\n// Itens: B.O.M. enviado para aprovação (lista congelada com os valores do CIGAM).\nconst envelope = ler(v.selecaoKit, {});\nconst dados = envelope.dados || {};\nconst enviado = dados.bomEnviado || null;\nconst itensBom = (enviado ? enviado.itens : envelope.itens) || [];\nconst precos = (enviado && enviado.precos) || {};\nconst precoDe = codigo => {\n  if (precos[codigo] !== undefined) { return Number(precos[codigo]) || 0; }\n  const d = digitos(codigo);\n  const chave = Object.keys(precos).find(k => digitos(k) === d);\n  return chave ? Number(precos[chave]) || 0 : 0;\n};\nif (!enviado) {\n  DGT.log('B.O.M. ainda não enviado: custos do CIGAM indisponíveis (preencha o custo unitário na tabela).');\n}\n\nconst padrao = categoria => {\n  switch (categoria) {\n    case 'Câmera':\n    case 'Equipamento':\n      return { conta: 'Equipamentos - Aquisição', tipoCusto: 'Aquisição', faturamento: locacao ? 'Serviço' : 'Produto' };\n    case 'Licença':\n      return locacao\n        ? { conta: 'Licenças - Locação', tipoCusto: 'Recorrência', faturamento: 'Serviço' }\n        : { conta: 'Licenças - Aquisição', tipoCusto: 'Aquisição', faturamento: 'Serviço' };\n    case 'Serviço':\n      return { conta: 'Mão de Obra - Terceiros', tipoCusto: 'Aquisição', faturamento: 'Serviço' };\n    default:\n      return { conta: 'Infraestrutura - Próprio', tipoCusto: 'Aquisição', faturamento: locacao ? 'Serviço' : 'Produto' };\n  }\n};\n\n// Linhas atuais (com as edições) por código.\nconst atuais = ler(v.analiseBom, []).filter(l => l && typeof l === 'object');\nconst porCodigo = {};\natuais.forEach(l => { const k = String(l.codigo || '').trim(); if (k) { porCodigo[k] = l; } });\nconst usados = {};\n\nconst linha = (base, def) => {\n  const antiga = porCodigo[base.codigo];\n  if (antiga) { usados[base.codigo] = true; }\n  const manter = (campo, valor) => (antiga && String(antiga[campo] || '').trim() !== '' ? String(antiga[campo]) : valor);\n  return {\n    codigo: base.codigo,\n    descricao: base.descricao,\n    quantidade: String(base.quantidade),\n    conta: manter('conta', def.conta),\n    tipoCusto: manter('tipoCusto', def.tipoCusto),\n    faturamento: manter('faturamento', def.faturamento),\n    custoUnitario: manter('custoUnitario', base.custo ? String(r2(base.custo)) : ''),\n    valorUnitario: manter('valorUnitario', '')\n  };\n};\n\n// Itens do B.O.M., somados por código.\nconst consolidado = {};\nitensBom.forEach(item => {\n  if (!item || !item.codigo || item.pendente) { return; }\n  const k = String(item.codigo);\n  if (!consolidado[k]) {\n    consolidado[k] = { codigo: k, descricao: item.descricao || '', categoria: item.categoria, quantidade: 0, custo: precoDe(k) };\n  }\n  consolidado[k].quantidade += num(item.quantidade);\n});\nconst linhas = Object.keys(consolidado).map(k => linha(consolidado[k], padrao(consolidado[k].categoria)));\n\n// HH, integração e manutenção (Cálculo de HH, no envio).\nconst resumo = (enviado && enviado.resumoValores) || {};\nif (num(resumo.totalAreas) > 0) {\n  linhas.push(linha({ codigo: 'HH', descricao: 'HH — horas homem (áreas)', quantidade: 1, custo: num(resumo.totalAreas) },\n    { conta: 'Mão de Obra - HH', tipoCusto: 'Aquisição', faturamento: 'Serviço' }));\n}\nif (num(resumo.integracao) > 0) {\n  linhas.push(linha({ codigo: 'INTEGRACAO', descricao: 'Integração (desenvolvimento)', quantidade: 1, custo: num(resumo.integracao) },\n    { conta: 'Mão de Obra - Própria', tipoCusto: 'Aquisição', faturamento: 'Serviço' }));\n}\nif (num(resumo.manutencao) > 0) {\n  linhas.push(linha({ codigo: 'MANUTENCAO', descricao: 'Contrato de manutenção (mensal)', quantidade: 1, custo: num(resumo.manutencao) },\n    { conta: 'Manutenção - Própria', tipoCusto: 'Recorrência', faturamento: 'Serviço' }));\n}\n\n// Linhas incluídas à mão (ex.: conectividade) continuam.\natuais.forEach(l => {\n  const k = String(l.codigo || '').trim();\n  if ((!k || !usados[k]) && !consolidado[k] && ['HH', 'INTEGRACAO', 'MANUTENCAO'].indexOf(k) < 0 &&\n      (String(l.descricao || '').trim() || num(l.custoUnitario) || num(l.valorUnitario))) {\n    linhas.push({\n      codigo: k, descricao: String(l.descricao || ''), quantidade: String(l.quantidade || '1'),\n      conta: String(l.conta || ''), tipoCusto: String(l.tipoCusto || 'Aquisição'), faturamento: String(l.faturamento || 'Serviço'),\n      custoUnitario: String(l.custoUnitario || ''), valorUnitario: String(l.valorUnitario || '')\n    });\n  }\n});\n\nif (linhas.length === 0) {\n  return { erro: 'Não há itens para analisar: conclua a Seleção de kit e envie o B.O.M.' };\n}\n\n// Totais (mesma conta da planilha).\nlet F = 0; let Fproduto = 0; let aquisicao = 0; let recorrencia = 0; let basePis = 0; let baseIcms = 0;\nconst contasCreditoPis = locacao\n  ? ['Equipamentos - Aquisição', 'Mão de Obra - Terceiros', 'Infraestrutura - Próprio']\n  : ['Equipamentos - Aquisição', 'Mão de Obra - Terceiros', 'Infraestrutura - Próprio', 'Licenças - Aquisição'];\nlinhas.forEach(l => {\n  const q = num(l.quantidade);\n  const custo = q * num(l.custoUnitario);\n  const fat = q * num(l.valorUnitario);\n  F += fat;\n  if (!locacao && /produto/i.test(l.faturamento)) { Fproduto += fat; }\n  if (/recorr/i.test(l.tipoCusto)) {\n    recorrencia += custo;\n  } else {\n    aquisicao += custo;\n    if (contasCreditoPis.indexOf(l.conta) >= 0) { basePis += custo; }\n    if (l.conta === 'Equipamentos - Aquisição') { baseIcms += custo; }\n  }\n});\nconst Fservico = F - Fproduto;\nconst deducoes = {\n  pisCofins: P.pisCofins * F,\n  issqn: P.issqn * Fservico,\n  comissao: P.comissao * F,\n  finder: P.finder * F,\n  despesasInternas: P.despesasInternas * F,\n  investimento: P.investimento * F,\n  icms: locacao ? 0 : P.icmsVenda * Fproduto\n};\nconst totalDeducoes = Object.keys(deducoes).reduce((t, k) => t + deducoes[k], 0);\nconst creditoPis = P.pisCofins * basePis;\nconst creditoIcms = locacao ? 0 : P.creditoIcmsEquipamentos * baseIcms;\nconst pmt = (taxa, n, pv) => (taxa === 0 ? pv / n : pv * taxa / (1 - Math.pow(1 + taxa, -n)));\nconst custoAquisicao = locacao\n  ? pmt(P.taxaMensal, meses, aquisicao) - creditoPis / meses\n  : aquisicao - creditoPis - creditoIcms;\nconst lucroAntes = F - totalDeducoes - custoAquisicao - recorrencia;\nconst irpj = lucroAntes * P.irpjCsll;\nconst lucroLiquido = lucroAntes - irpj;\nconst margem = F > 0 ? lucroLiquido / F : 0;\nconst acima = F > 0 && margem >= P.margemMinima;\n\nif (F <= 0) {\n  DGT.log('Sem valor unitário de venda: margem não calculada (preencha a coluna Valor unitário).');\n}\n\nconst periodo = locacao ? ' (mensal)' : '';\nconst texto = [\n  `Regra: ${locacao ? `LOCAÇÃO — ${meses} meses, taxa ${pct(P.taxaMensal)} a.m.` : 'VENDA'}`,\n  `Faturamento${periodo}: ${moeda(F)}${locacao ? '' : ` (produto ${moeda(Fproduto)} · serviço ${moeda(Fservico)})`}`,\n  `(−) PIS/COFINS ${pct(P.pisCofins)}: ${moeda(deducoes.pisCofins)}`,\n  `(−) ISSQN ${pct(P.issqn)}: ${moeda(deducoes.issqn)}`,\n  `(−) Comissão, finder, despesas internas e investimento: ${moeda(deducoes.comissao + deducoes.finder + deducoes.despesasInternas + deducoes.investimento)}`,\n  locacao ? '' : `(−) ICMS ${pct(P.icmsVenda)} sobre produto: ${moeda(deducoes.icms)}`,\n  locacao\n    ? `(−) Aquisição ${moeda(aquisicao)} em ${meses} parcelas (PMT) − crédito PIS/COFINS ${moeda(creditoPis)}: ${moeda(custoAquisicao)}${periodo}`\n    : `(−) Aquisição ${moeda(aquisicao)} − créditos PIS/COFINS ${moeda(creditoPis)} e ICMS ${moeda(creditoIcms)}: ${moeda(custoAquisicao)}`,\n  `(−) Custos recorrentes${periodo}: ${moeda(recorrencia)}`,\n  `Lucro antes do IRPJ/CSLL: ${moeda(lucroAntes)}`,\n  `(−) IRPJ/CSLL ${pct(P.irpjCsll)}: ${moeda(irpj)}`,\n  `Lucro líquido${periodo}: ${moeda(lucroLiquido)}`,\n  `Margem líquida: ${pct(margem)} — ${acima ? 'atinge' : 'abaixo de'} ${pct(P.margemMinima)}`\n].filter(Boolean).join('\\n');\n\n// Edital que ainda não passou pelo Supply vai validar os valores lá.\nconst enviarSupply = String(v.modalidade || '') === 'Edital / licitação' && !sim(v.jaPassouSuprimentos) ? 'Sim' : 'Não';\n\nDGT.log(`Margem ${pct(margem)} · faturamento ${moeda(F)} · Supply: ${enviarSupply}`);\n\nreturn {\n  valores: {\n    analiseBom: linhas,\n    faturamentoAnalise: String(r2(F)),\n    lucroLiquido: String(r2(lucroLiquido)),\n    margemLiquida: String(Math.round(margem * 10000) / 100),\n    margemAcima30: acima ? 'Sim' : 'Não',\n    resumoMargem: texto,\n    enviarSupply\n  },\n  mensagem: `Margem líquida ${pct(margem)} (${acima ? 'atinge' : 'abaixo de'} ${pct(P.margemMinima)}).`\n};\n",
+          "camposSaida": [
+            "analiseBom",
+            "faturamentoAnalise",
+            "lucroLiquido",
+            "margemLiquida",
+            "margemAcima30",
+            "resumoMargem",
+            "enviarSupply"
+          ],
+          "tempoLimiteSegundos": 30
+        },
+        "posicao": {
+          "x": 1968,
+          "y": 387,
+          "largura": 100,
+          "altura": 80
+        }
+      },
+      {
+        "id": "Activity_09cfauk",
+        "tipo": "tarefaHumana",
+        "nome": "Supply",
+        "instrucoes": "Edital / licitação: valide os custos e valores unitários na Análise do B.O.M. (pode editar conta, tipo, faturamento, custo e valor). Informe se houve alterações: com alterações, o B.O.M. volta para a Arquitetura revisar e a análise é refeita.",
+        "prazoDiasUteis": 3,
+        "responsaveis": [
+          {
+            "tipo": "area",
+            "descricao": "Gestores da área SUPPLY",
+            "area": "SUY",
+            "somenteGestores": true
+          }
+        ],
+        "acoes": [
+          {
+            "chave": "concluir",
+            "rotulo": "Concluir",
+            "resultado": "concluido",
+            "principal": true,
+            "exigeComentario": false
+          }
+        ],
+        "campos": [
+          {
+            "chave": "analiseBom",
+            "obrigatorio": false,
+            "modoColunas": {
+              "codigo": "leitura",
+              "descricao": "leitura",
+              "quantidade": "leitura"
+            }
+          },
+          {
+            "chave": "faturamentoAnalise",
+            "obrigatorio": false,
+            "somenteLeitura": true
+          },
+          {
+            "chave": "lucroLiquido",
+            "obrigatorio": false,
+            "somenteLeitura": true
+          },
+          {
+            "chave": "margemLiquida",
+            "obrigatorio": false,
+            "somenteLeitura": true
+          },
+          {
+            "chave": "margemAcima30",
+            "obrigatorio": false,
+            "somenteLeitura": true
+          },
+          {
+            "chave": "resumoMargem",
+            "obrigatorio": false,
+            "somenteLeitura": true
+          },
+          {
+            "chave": "observacoesBom",
+            "obrigatorio": false,
+            "somenteLeitura": true
+          },
+          {
+            "chave": "houveAlteracoes",
+            "obrigatorio": true
+          }
+        ],
+        "posicao": {
+          "x": 1968,
+          "y": 157,
+          "largura": 100,
+          "altura": 80
+        }
+      },
+      {
+        "id": "Gateway_19cad70",
+        "tipo": "gateway",
+        "nome": "Houve alterações?",
+        "posicao": {
+          "x": 1993,
+          "y": 62,
+          "largura": 50,
+          "altura": 50
+        }
+      },
+      {
+        "id": "Activity_0u9pain",
+        "tipo": "tarefaSistema",
+        "nome": "Script - preencher campo, já passou por suprimentos?",
+        "subtitulo": "Tarefa de sistema",
+        "acaoSistema": "executarScript",
+        "script": {
+          "codigo": "// Supply validou e houve alterações: marca que já passou por suprimentos.\n// No reenvio, a análise é refeita e o registro não volta para o Supply.\nreturn {\n  valores: { jaPassouSuprimentos: 'Sim' },\n  mensagem: 'Marcado: já passou por suprimentos.'\n};",
+          "camposSaida": [
+            "jaPassouSuprimentos"
+          ]
+        },
+        "posicao": {
+          "x": 1798,
+          "y": 47,
+          "largura": 100,
+          "altura": 80
+        }
+      },
+      {
+        "id": "Gateway_0utln3x",
+        "tipo": "gateway",
+        "nome": "Já passou por suprimentos?",
+        "posicao": {
+          "x": 1993,
+          "y": 272,
+          "largura": 50,
+          "altura": 50
+        }
+      },
+      {
+        "id": "gwBomPronto",
+        "tipo": "gateway",
+        "nome": "Enviar ou ajustar?",
+        "posicao": {
+          "x": 1843,
+          "y": 402,
+          "largura": 50,
+          "altura": 50
+        }
+      },
+      {
+        "id": "recalcularMargem",
+        "tipo": "tarefaSistema",
+        "nome": "Script - Recalcular a margem",
+        "subtitulo": "Tarefa de sistema",
+        "acaoSistema": "executarScript",
+        "script": {
+          "codigo": "// Análise do B.O.M. — margem (regras da planilha ANALISE_BOM)\n//\n// Monta a tabela \"Análise do B.O.M.\" com os itens do B.O.M. enviado (custo =\n// valor do CIGAM no envio) + HH, integração e manutenção do Cálculo de HH, e\n// calcula a margem líquida como na planilha:\n//\n//   Faturamento (F)         = Σ quantidade × valor unitário (na locação, MENSAL)\n//   Deduções                = PIS/COFINS 9,25% × F + ISSQN 3% × F serviço\n//                             + (comissão 4% + finder 10% + desp. internas 6,46% + investimento 1%) × F\n//                             + ICMS 17% × F produto (venda)\n//   LOCAÇÃO  custo mensal   = PMT(2% a.m.; meses; custo de aquisição) − crédito PIS/COFINS ÷ meses\n//                             + custos recorrentes (mensais)\n//   VENDA    custo          = custo de aquisição − crédito PIS/COFINS − crédito ICMS 12% (equipamentos)\n//                             + custos recorrentes\n//   Lucro antes do IR       = F − deduções − custo;  IRPJ/CSLL 34%\n//   Margem líquida          = lucro líquido ÷ F       (≥ 30% segue direto para a aprovação)\n//\n// Edições feitas no Supply ou na Controladoria (conta, tipo, faturamento,\n// custo e valor unitário) são mantidas quando a análise é refeita.\n\nconst P = {\n  mesesPadrao: 60,\n  taxaMensal: 0.02,\n  pisCofins: 0.0925,\n  issqn: 0.03,\n  irpjCsll: 0.34,\n  comissao: 0.04,\n  finder: 0.10,\n  despesasInternas: 0.0646,\n  investimento: 0.01,\n  icmsVenda: 0.17,\n  creditoIcmsEquipamentos: 0.12,\n  margemMinima: 0.30\n};\n\nconst v = entrada.valores || {};\nconst ler = (t, vazio) => { try { const r = JSON.parse(t || ''); return r === null || r === undefined ? vazio : r; } catch (e) { return vazio; } };\nconst num = x => {\n  const t = String(x === undefined || x === null ? '' : x).trim();\n  if (!t) { return 0; }\n  const n = Number(t.indexOf(',') >= 0 ? t.replace(/\\./g, '').replace(',', '.') : t);\n  return isFinite(n) ? n : 0;\n};\nconst sim = x => /^(sim|true)$/i.test(String(x || '').trim());\nconst r2 = x => Math.round((Number(x) || 0) * 100) / 100;\nconst digitos = c => String(c || '').replace(/\\D/g, '');\nconst moeda = x => 'R$ ' + r2(x).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });\nconst pct = x => (Math.round((Number(x) || 0) * 10000) / 100).toLocaleString('pt-BR', { minimumFractionDigits: 2 }) + '%';\n\n// Modalidade de contrato: pelo Tipo de projeto da demanda (uma opção em\n// texto ou várias em lista JSON). Algum tipo \"Locação ...\" = regra de\n// LOCAÇÃO; senão (Aquisição), regra de VENDA.\nconst tiposProjeto = String(v.tipoProjeto || '');\nconst locacao = /loca/i.test(tiposProjeto);\nconst mesesTipo = (tiposProjeto.match(/(\\d+)\\s*meses/i) || [])[1];\nconst meses = num(v.mesesContrato) || num(mesesTipo) || P.mesesPadrao;\nif (locacao && /aquisi/i.test(tiposProjeto)) {\n  DGT.log('Aquisição e Locação na mesma demanda: a análise usa a regra de LOCAÇÃO.');\n}\n\n// Itens: B.O.M. enviado para aprovação (lista congelada com os valores do CIGAM).\nconst envelope = ler(v.selecaoKit, {});\nconst dados = envelope.dados || {};\nconst enviado = dados.bomEnviado || null;\nconst itensBom = (enviado ? enviado.itens : envelope.itens) || [];\nconst precos = (enviado && enviado.precos) || {};\nconst precoDe = codigo => {\n  if (precos[codigo] !== undefined) { return Number(precos[codigo]) || 0; }\n  const d = digitos(codigo);\n  const chave = Object.keys(precos).find(k => digitos(k) === d);\n  return chave ? Number(precos[chave]) || 0 : 0;\n};\nif (!enviado) {\n  DGT.log('B.O.M. ainda não enviado: custos do CIGAM indisponíveis (preencha o custo unitário na tabela).');\n}\n\nconst padrao = categoria => {\n  switch (categoria) {\n    case 'Câmera':\n    case 'Equipamento':\n      return { conta: 'Equipamentos - Aquisição', tipoCusto: 'Aquisição', faturamento: locacao ? 'Serviço' : 'Produto' };\n    case 'Licença':\n      return locacao\n        ? { conta: 'Licenças - Locação', tipoCusto: 'Recorrência', faturamento: 'Serviço' }\n        : { conta: 'Licenças - Aquisição', tipoCusto: 'Aquisição', faturamento: 'Serviço' };\n    case 'Serviço':\n      return { conta: 'Mão de Obra - Terceiros', tipoCusto: 'Aquisição', faturamento: 'Serviço' };\n    default:\n      return { conta: 'Infraestrutura - Próprio', tipoCusto: 'Aquisição', faturamento: locacao ? 'Serviço' : 'Produto' };\n  }\n};\n\n// Linhas atuais (com as edições) por código.\nconst atuais = ler(v.analiseBom, []).filter(l => l && typeof l === 'object');\nconst porCodigo = {};\natuais.forEach(l => { const k = String(l.codigo || '').trim(); if (k) { porCodigo[k] = l; } });\nconst usados = {};\n\nconst linha = (base, def) => {\n  const antiga = porCodigo[base.codigo];\n  if (antiga) { usados[base.codigo] = true; }\n  const manter = (campo, valor) => (antiga && String(antiga[campo] || '').trim() !== '' ? String(antiga[campo]) : valor);\n  return {\n    codigo: base.codigo,\n    descricao: base.descricao,\n    quantidade: String(base.quantidade),\n    conta: manter('conta', def.conta),\n    tipoCusto: manter('tipoCusto', def.tipoCusto),\n    faturamento: manter('faturamento', def.faturamento),\n    custoUnitario: manter('custoUnitario', base.custo ? String(r2(base.custo)) : ''),\n    valorUnitario: manter('valorUnitario', '')\n  };\n};\n\n// Itens do B.O.M., somados por código.\nconst consolidado = {};\nitensBom.forEach(item => {\n  if (!item || !item.codigo || item.pendente) { return; }\n  const k = String(item.codigo);\n  if (!consolidado[k]) {\n    consolidado[k] = { codigo: k, descricao: item.descricao || '', categoria: item.categoria, quantidade: 0, custo: precoDe(k) };\n  }\n  consolidado[k].quantidade += num(item.quantidade);\n});\nconst linhas = Object.keys(consolidado).map(k => linha(consolidado[k], padrao(consolidado[k].categoria)));\n\n// HH, integração e manutenção (Cálculo de HH, no envio).\nconst resumo = (enviado && enviado.resumoValores) || {};\nif (num(resumo.totalAreas) > 0) {\n  linhas.push(linha({ codigo: 'HH', descricao: 'HH — horas homem (áreas)', quantidade: 1, custo: num(resumo.totalAreas) },\n    { conta: 'Mão de Obra - HH', tipoCusto: 'Aquisição', faturamento: 'Serviço' }));\n}\nif (num(resumo.integracao) > 0) {\n  linhas.push(linha({ codigo: 'INTEGRACAO', descricao: 'Integração (desenvolvimento)', quantidade: 1, custo: num(resumo.integracao) },\n    { conta: 'Mão de Obra - Própria', tipoCusto: 'Aquisição', faturamento: 'Serviço' }));\n}\nif (num(resumo.manutencao) > 0) {\n  linhas.push(linha({ codigo: 'MANUTENCAO', descricao: 'Contrato de manutenção (mensal)', quantidade: 1, custo: num(resumo.manutencao) },\n    { conta: 'Manutenção - Própria', tipoCusto: 'Recorrência', faturamento: 'Serviço' }));\n}\n\n// Linhas incluídas à mão (ex.: conectividade) continuam.\natuais.forEach(l => {\n  const k = String(l.codigo || '').trim();\n  if ((!k || !usados[k]) && !consolidado[k] && ['HH', 'INTEGRACAO', 'MANUTENCAO'].indexOf(k) < 0 &&\n      (String(l.descricao || '').trim() || num(l.custoUnitario) || num(l.valorUnitario))) {\n    linhas.push({\n      codigo: k, descricao: String(l.descricao || ''), quantidade: String(l.quantidade || '1'),\n      conta: String(l.conta || ''), tipoCusto: String(l.tipoCusto || 'Aquisição'), faturamento: String(l.faturamento || 'Serviço'),\n      custoUnitario: String(l.custoUnitario || ''), valorUnitario: String(l.valorUnitario || '')\n    });\n  }\n});\n\nif (linhas.length === 0) {\n  return { erro: 'Não há itens para analisar: conclua a Seleção de kit e envie o B.O.M.' };\n}\n\n// Totais (mesma conta da planilha).\nlet F = 0; let Fproduto = 0; let aquisicao = 0; let recorrencia = 0; let basePis = 0; let baseIcms = 0;\nconst contasCreditoPis = locacao\n  ? ['Equipamentos - Aquisição', 'Mão de Obra - Terceiros', 'Infraestrutura - Próprio']\n  : ['Equipamentos - Aquisição', 'Mão de Obra - Terceiros', 'Infraestrutura - Próprio', 'Licenças - Aquisição'];\nlinhas.forEach(l => {\n  const q = num(l.quantidade);\n  const custo = q * num(l.custoUnitario);\n  const fat = q * num(l.valorUnitario);\n  F += fat;\n  if (!locacao && /produto/i.test(l.faturamento)) { Fproduto += fat; }\n  if (/recorr/i.test(l.tipoCusto)) {\n    recorrencia += custo;\n  } else {\n    aquisicao += custo;\n    if (contasCreditoPis.indexOf(l.conta) >= 0) { basePis += custo; }\n    if (l.conta === 'Equipamentos - Aquisição') { baseIcms += custo; }\n  }\n});\nconst Fservico = F - Fproduto;\nconst deducoes = {\n  pisCofins: P.pisCofins * F,\n  issqn: P.issqn * Fservico,\n  comissao: P.comissao * F,\n  finder: P.finder * F,\n  despesasInternas: P.despesasInternas * F,\n  investimento: P.investimento * F,\n  icms: locacao ? 0 : P.icmsVenda * Fproduto\n};\nconst totalDeducoes = Object.keys(deducoes).reduce((t, k) => t + deducoes[k], 0);\nconst creditoPis = P.pisCofins * basePis;\nconst creditoIcms = locacao ? 0 : P.creditoIcmsEquipamentos * baseIcms;\nconst pmt = (taxa, n, pv) => (taxa === 0 ? pv / n : pv * taxa / (1 - Math.pow(1 + taxa, -n)));\nconst custoAquisicao = locacao\n  ? pmt(P.taxaMensal, meses, aquisicao) - creditoPis / meses\n  : aquisicao - creditoPis - creditoIcms;\nconst lucroAntes = F - totalDeducoes - custoAquisicao - recorrencia;\nconst irpj = lucroAntes * P.irpjCsll;\nconst lucroLiquido = lucroAntes - irpj;\nconst margem = F > 0 ? lucroLiquido / F : 0;\nconst acima = F > 0 && margem >= P.margemMinima;\n\nif (F <= 0) {\n  DGT.log('Sem valor unitário de venda: margem não calculada (preencha a coluna Valor unitário).');\n}\n\nconst periodo = locacao ? ' (mensal)' : '';\nconst texto = [\n  `Regra: ${locacao ? `LOCAÇÃO — ${meses} meses, taxa ${pct(P.taxaMensal)} a.m.` : 'VENDA'}`,\n  `Faturamento${periodo}: ${moeda(F)}${locacao ? '' : ` (produto ${moeda(Fproduto)} · serviço ${moeda(Fservico)})`}`,\n  `(−) PIS/COFINS ${pct(P.pisCofins)}: ${moeda(deducoes.pisCofins)}`,\n  `(−) ISSQN ${pct(P.issqn)}: ${moeda(deducoes.issqn)}`,\n  `(−) Comissão, finder, despesas internas e investimento: ${moeda(deducoes.comissao + deducoes.finder + deducoes.despesasInternas + deducoes.investimento)}`,\n  locacao ? '' : `(−) ICMS ${pct(P.icmsVenda)} sobre produto: ${moeda(deducoes.icms)}`,\n  locacao\n    ? `(−) Aquisição ${moeda(aquisicao)} em ${meses} parcelas (PMT) − crédito PIS/COFINS ${moeda(creditoPis)}: ${moeda(custoAquisicao)}${periodo}`\n    : `(−) Aquisição ${moeda(aquisicao)} − créditos PIS/COFINS ${moeda(creditoPis)} e ICMS ${moeda(creditoIcms)}: ${moeda(custoAquisicao)}`,\n  `(−) Custos recorrentes${periodo}: ${moeda(recorrencia)}`,\n  `Lucro antes do IRPJ/CSLL: ${moeda(lucroAntes)}`,\n  `(−) IRPJ/CSLL ${pct(P.irpjCsll)}: ${moeda(irpj)}`,\n  `Lucro líquido${periodo}: ${moeda(lucroLiquido)}`,\n  `Margem líquida: ${pct(margem)} — ${acima ? 'atinge' : 'abaixo de'} ${pct(P.margemMinima)}`\n].filter(Boolean).join('\\n');\n\n// Edital que ainda não passou pelo Supply vai validar os valores lá.\nconst enviarSupply = String(v.modalidade || '') === 'Edital / licitação' && !sim(v.jaPassouSuprimentos) ? 'Sim' : 'Não';\n\nDGT.log(`Margem ${pct(margem)} · faturamento ${moeda(F)} · Supply: ${enviarSupply}`);\n\nreturn {\n  valores: {\n    analiseBom: linhas,\n    faturamentoAnalise: String(r2(F)),\n    lucroLiquido: String(r2(lucroLiquido)),\n    margemLiquida: String(Math.round(margem * 10000) / 100),\n    margemAcima30: acima ? 'Sim' : 'Não',\n    resumoMargem: texto,\n    enviarSupply\n  },\n  mensagem: `Margem líquida ${pct(margem)} (${acima ? 'atinge' : 'abaixo de'} ${pct(P.margemMinima)}).`\n};\n",
+          "camposSaida": [
+            "analiseBom",
+            "faturamentoAnalise",
+            "lucroLiquido",
+            "margemLiquida",
+            "margemAcima30",
+            "resumoMargem"
+          ],
+          "tempoLimiteSegundos": 30
+        },
+        "posicao": {
+          "x": 2438,
+          "y": 47,
+          "largura": 100,
+          "altura": 80
+        }
+      },
+      {
+        "id": "gwSuprimentos",
+        "tipo": "gateway",
+        "nome": "Suprimentos alterou?",
+        "posicao": {
+          "x": 1413,
+          "y": 112,
+          "largura": 50,
+          "altura": 50
+        }
+      },
+      {
+        "id": "aprovacaoSuprimentos",
+        "tipo": "tarefaHumana",
+        "nome": "Aprovar alterações do Suprimentos",
+        "instrucoes": "Confira na aba Seleção de kit as trocas de produto e os preços negociados pelo Suprimentos. Aprove para seguir ao Cálculo de HH ou devolva ao Suprimentos com o motivo.",
+        "prazoDiasUteis": 2,
+        "responsaveis": [
+          {
+            "tipo": "area",
+            "descricao": "Membros da área ARQUITETURA DE SOLUÇÕES",
+            "area": "ARQ"
+          }
+        ],
+        "acoes": [
+          {
+            "chave": "aprovar",
+            "rotulo": "Aprovar alterações",
+            "resultado": "aprovado",
+            "principal": true,
+            "exigeComentario": false
+          },
+          {
+            "chave": "devolverSuprimentos",
+            "rotulo": "Devolver ao Suprimentos",
+            "resultado": "devolvido",
+            "principal": false,
+            "exigeComentario": true,
+            "dispensaCampos": true
+          }
+        ],
+        "campos": [
+          {
+            "chave": "resumoSuprimentos",
+            "obrigatorio": false,
+            "somenteLeitura": true
+          },
+          {
+            "chave": "alteracoesSuprimentos",
+            "obrigatorio": false,
+            "somenteLeitura": true
+          }
+        ],
+        "posicao": {
+          "x": 1548,
+          "y": 20,
+          "largura": 140,
+          "altura": 80
+        }
+      },
+      {
+        "id": "gwAprovacaoSuprimentos",
+        "tipo": "gateway",
+        "nome": "Alterações aprovadas?",
+        "posicao": {
+          "x": 1713,
+          "y": 35,
+          "largura": 50,
+          "altura": 50
+        }
+      }
+    ],
+    "transicoes": [
+      {
+        "de": "inicio",
+        "para": "demanda",
+        "pontos": [
+          {
+            "x": 86,
+            "y": 427
+          },
+          {
+            "x": 138,
+            "y": 427
+          }
+        ]
+      },
+      {
+        "de": "demanda",
+        "para": "Gateway_1hep8zp",
+        "pontos": [
+          {
+            "x": 278,
+            "y": 427
+          },
+          {
+            "x": 323,
+            "y": 427
+          }
+        ]
+      },
+      {
+        "de": "goNoGo",
+        "para": "gwAnalise",
+        "pontos": [
+          {
+            "x": 598,
+            "y": 427
+          },
+          {
+            "x": 633,
+            "y": 427
+          }
+        ]
+      },
+      {
+        "de": "gwAnalise",
+        "para": "decisaoGoNoGo",
+        "rotulo": "Análise registrada",
+        "quando": {
+          "resultado": "concluido"
+        },
+        "pontos": [
+          {
+            "x": 683,
+            "y": 427
+          },
+          {
+            "x": 743,
+            "y": 427
+          }
+        ]
+      },
+      {
+        "de": "gwAnalise",
+        "para": "Event_0tv2sk1",
+        "rotulo": "Voltar aos dados",
+        "quando": {
+          "resultado": "devolvido"
+        },
+        "excecao": true,
+        "pontos": [
+          {
+            "x": 658,
+            "y": 452
+          },
+          {
+            "x": 658,
+            "y": 637
+          },
+          {
+            "x": 436,
+            "y": 637
+          }
+        ]
+      },
+      {
+        "de": "decisaoGoNoGo",
+        "para": "bloqueado",
+        "rotulo": "NO-GO",
+        "quando": {
+          "campo": "goNoGo",
+          "valor": "nogo"
+        },
+        "pontos": [
+          {
+            "x": 769,
+            "y": 451
+          },
+          {
+            "x": 769,
+            "y": 567
+          }
+        ]
+      },
+      {
+        "de": "decisaoGoNoGo",
+        "para": "restricao",
+        "rotulo": "GO com restrição",
+        "quando": {
+          "campo": "goNoGo",
+          "valor": "restricao"
+        },
+        "pontos": [
+          {
+            "x": 768,
+            "y": 402
+          },
+          {
+            "x": 768,
+            "y": 277
+          }
+        ]
+      },
+      {
+        "de": "restricao",
+        "para": "gwRestricao",
+        "pontos": [
+          {
+            "x": 838,
+            "y": 237
+          },
+          {
+            "x": 993,
+            "y": 237
+          }
+        ]
+      },
+      {
+        "de": "gwRestricao",
+        "para": "kit",
+        "rotulo": "Liberado com parecer",
+        "quando": {
+          "resultado": "liberado"
+        },
+        "pontos": [
+          {
+            "x": 1018,
+            "y": 262
+          },
+          {
+            "x": 1018,
+            "y": 387
+          }
+        ]
+      },
+      {
+        "de": "gwRestricao",
+        "para": "Event_05wzkce",
+        "rotulo": "Refazer a análise",
+        "quando": {
+          "resultado": "devolvido"
+        },
+        "excecao": true,
+        "pontos": [
+          {
+            "x": 1043,
+            "y": 237
+          },
+          {
+            "x": 1108,
+            "y": 237
+          },
+          {
+            "x": 1108,
+            "y": 707
+          },
+          {
+            "x": 1086,
+            "y": 707
+          }
+        ]
+      },
+      {
+        "de": "bloqueado",
+        "para": "gwBloqueado",
+        "pontos": [
+          {
+            "x": 839,
+            "y": 607
+          },
+          {
+            "x": 913,
+            "y": 607
+          }
+        ]
+      },
+      {
+        "de": "gwBloqueado",
+        "para": "fimEncerrado",
+        "rotulo": "Encerrar",
+        "quando": {
+          "resultado": "encerrado"
+        },
+        "pontos": [
+          {
+            "x": 963,
+            "y": 607
+          },
+          {
+            "x": 1270,
+            "y": 607
+          }
+        ]
+      },
+      {
+        "de": "gwBloqueado",
+        "para": "Event_1s4nn9w",
+        "rotulo": "Reabrir a análise",
+        "quando": {
+          "resultado": "devolvido"
+        },
+        "excecao": true,
+        "pontos": [
+          {
+            "x": 938,
+            "y": 632
+          },
+          {
+            "x": 938,
+            "y": 747
+          },
+          {
+            "x": 666,
+            "y": 747
+          }
+        ]
+      },
+      {
+        "de": "kit",
+        "para": "gwKit",
+        "pontos": [
+          {
+            "x": 1088,
+            "y": 427
+          },
+          {
+            "x": 1143,
+            "y": 427
+          }
+        ]
+      },
+      {
+        "de": "gwKit",
+        "para": "Gateway_107rz4q",
+        "rotulo": "Concluída",
+        "quando": {
+          "resultado": "concluido"
+        },
+        "pontos": [
+          {
+            "x": 1193,
+            "y": 427
+          },
+          {
+            "x": 1263,
+            "y": 427
+          }
+        ]
+      },
+      {
+        "de": "gwKit",
+        "para": "Event_19t3tu7",
+        "rotulo": "Voltar ao Go/No-Go",
+        "quando": {
+          "resultado": "devolvido"
+        },
+        "excecao": true,
+        "pontos": [
+          {
+            "x": 1168,
+            "y": 452
+          },
+          {
+            "x": 1168,
+            "y": 787
+          },
+          {
+            "x": 1146,
+            "y": 787
+          }
+        ]
+      },
+      {
+        "de": "hh",
+        "para": "gwHH",
+        "pontos": [
+          {
+            "x": 1508,
+            "y": 427
+          },
+          {
+            "x": 1573,
+            "y": 427
+          }
+        ]
+      },
+      {
+        "de": "gwHH",
+        "para": "bomPronto",
+        "rotulo": "Concluído",
+        "quando": {
+          "resultado": "concluido"
+        },
+        "pontos": [
+          {
+            "x": 1623,
+            "y": 427
+          },
+          {
+            "x": 1658,
+            "y": 427
+          }
+        ]
+      },
+      {
+        "de": "gwHH",
+        "para": "Event_1m74uos",
+        "rotulo": "Ajustar kit",
+        "quando": {
+          "resultado": "devolvido"
+        },
+        "excecao": true,
+        "pontos": [
+          {
+            "x": 1598,
+            "y": 452
+          },
+          {
+            "x": 1598,
+            "y": 569
+          }
+        ]
+      },
+      {
+        "de": "aprovacao",
+        "para": "gwAprovacao",
+        "pontos": [
+          {
+            "x": 2408,
+            "y": 427
+          },
+          {
+            "x": 2483,
+            "y": 427
+          }
+        ]
+      },
+      {
+        "de": "gwAprovacao",
+        "para": "Event_0lzic58",
+        "rotulo": "Aprovado",
+        "quando": {
+          "resultado": "aprovado"
+        },
+        "pontos": [
+          {
+            "x": 2533,
+            "y": 427
+          },
+          {
+            "x": 2580,
+            "y": 427
+          }
+        ]
+      },
+      {
+        "de": "gwAprovacao",
+        "para": "Event_0xmxci5",
+        "rotulo": "Devolver: B.O.M.",
+        "quando": {
+          "resultado": "devolvido"
+        },
+        "excecao": true,
+        "pontos": [
+          {
+            "x": 2508,
+            "y": 452
+          },
+          {
+            "x": 2508,
+            "y": 617
+          },
+          {
+            "x": 2086,
+            "y": 617
+          }
+        ]
+      },
+      {
+        "de": "gwAprovacao",
+        "para": "Event_1gn3y0o",
+        "rotulo": "Devolver: kit",
+        "quando": {
+          "resultado": "ajustarKit"
+        },
+        "excecao": true,
+        "pontos": [
+          {
+            "x": 2508,
+            "y": 452
+          },
+          {
+            "x": 2508,
+            "y": 937
+          },
+          {
+            "x": 2086,
+            "y": 937
+          }
+        ]
+      },
+      {
+        "de": "gwAprovacao",
+        "para": "Event_0n47e7q",
+        "rotulo": "Devolver: HH",
+        "quando": {
+          "resultado": "ajustarHH"
+        },
+        "excecao": true,
+        "pontos": [
+          {
+            "x": 2508,
+            "y": 452
+          },
+          {
+            "x": 2508,
+            "y": 777
+          },
+          {
+            "x": 2086,
+            "y": 777
+          }
+        ]
+      },
+      {
+        "de": "decisaoGoNoGo",
+        "para": "kit",
+        "rotulo": "GO",
+        "padrao": true,
+        "pontos": [
+          {
+            "x": 793,
+            "y": 427
+          },
+          {
+            "x": 948,
+            "y": 427
+          }
+        ]
+      },
+      {
+        "de": "Event_0n47e7q",
+        "para": "hh",
+        "pontos": [
+          {
+            "x": 2050,
+            "y": 777
+          },
+          {
+            "x": 1438,
+            "y": 777
+          },
+          {
+            "x": 1438,
+            "y": 467
+          }
+        ]
+      },
+      {
+        "de": "Event_1gn3y0o",
+        "para": "kit",
+        "pontos": [
+          {
+            "x": 2050,
+            "y": 937
+          },
+          {
+            "x": 1018,
+            "y": 937
+          },
+          {
+            "x": 1018,
+            "y": 467
+          }
+        ]
+      },
+      {
+        "de": "Event_0lzic58",
+        "para": "Activity_0e9teol",
+        "pontos": [
+          {
+            "x": 2616,
+            "y": 427
+          },
+          {
+            "x": 2668,
+            "y": 427
+          }
+        ]
+      },
+      {
+        "de": "Event_1j63ldg",
+        "para": "hh",
+        "pontos": [
+          {
+            "x": 1790,
+            "y": 687
+          },
+          {
+            "x": 1438,
+            "y": 687
+          },
+          {
+            "x": 1438,
+            "y": 467
+          }
+        ]
+      },
+      {
+        "de": "Event_0xmxci5",
+        "para": "bomPronto",
+        "pontos": [
+          {
+            "x": 2050,
+            "y": 617
+          },
+          {
+            "x": 1728,
+            "y": 617
+          },
+          {
+            "x": 1728,
+            "y": 467
+          }
+        ]
+      },
+      {
+        "de": "Event_1m74uos",
+        "para": "kit",
+        "pontos": [
+          {
+            "x": 1598,
+            "y": 605
+          },
+          {
+            "x": 1598,
+            "y": 897
+          },
+          {
+            "x": 1018,
+            "y": 897
+          },
+          {
+            "x": 1018,
+            "y": 467
+          }
+        ]
+      },
+      {
+        "de": "Event_0kya1p7",
+        "para": "kit",
+        "pontos": [
+          {
+            "x": 1948,
+            "y": 875
+          },
+          {
+            "x": 1948,
+            "y": 917
+          },
+          {
+            "x": 1018,
+            "y": 917
+          },
+          {
+            "x": 1018,
+            "y": 467
+          }
+        ]
+      },
+      {
+        "de": "Event_19t3tu7",
+        "para": "goNoGo",
+        "pontos": [
+          {
+            "x": 1110,
+            "y": 787
+          },
+          {
+            "x": 528,
+            "y": 787
+          },
+          {
+            "x": 528,
+            "y": 467
+          }
+        ]
+      },
+      {
+        "de": "Event_05wzkce",
+        "para": "goNoGo",
+        "pontos": [
+          {
+            "x": 1050,
+            "y": 707
+          },
+          {
+            "x": 528,
+            "y": 707
+          },
+          {
+            "x": 528,
+            "y": 467
+          }
+        ]
+      },
+      {
+        "de": "Event_1s4nn9w",
+        "para": "goNoGo",
+        "pontos": [
+          {
+            "x": 630,
+            "y": 747
+          },
+          {
+            "x": 528,
+            "y": 747
+          },
+          {
+            "x": 528,
+            "y": 467
+          }
+        ]
+      },
+      {
+        "de": "Event_0tv2sk1",
+        "para": "demanda",
+        "pontos": [
+          {
+            "x": 400,
+            "y": 637
+          },
+          {
+            "x": 208,
+            "y": 637
+          },
+          {
+            "x": 208,
+            "y": 467
+          }
+        ]
+      },
+      {
+        "de": "Gateway_1hep8zp",
+        "para": "goNoGo",
+        "rotulo": "SIm",
+        "quando": {
+          "campo": "canal",
+          "valor": "Público"
+        },
+        "pontos": [
+          {
+            "x": 373,
+            "y": 427
+          },
+          {
+            "x": 458,
+            "y": 427
+          }
+        ]
+      },
+      {
+        "de": "Gateway_1hep8zp",
+        "para": "kit",
+        "rotulo": "Não",
+        "quando": {
+          "campo": "canal",
+          "valor": "Privado"
+        },
+        "pontos": [
+          {
+            "x": 348,
+            "y": 402
+          },
+          {
+            "x": 348,
+            "y": 327
+          },
+          {
+            "x": 1018,
+            "y": 327
+          },
+          {
+            "x": 1018,
+            "y": 387
+          }
+        ]
+      },
+      {
+        "de": "Gateway_107rz4q",
+        "para": "hh",
+        "pontos": [
+          {
+            "x": 1313,
+            "y": 427
+          },
+          {
+            "x": 1368,
+            "y": 427
+          }
+        ],
+        "padrao": true,
+        "rotulo": "Outras modalidades"
+      },
+      {
+        "de": "Gateway_107rz4q",
+        "para": "Event_074ynsq",
+        "quando": {
+          "campo": "modalidade",
+          "valor": "Edital / licitação"
+        },
+        "pontos": [
+          {
+            "x": 1288,
+            "y": 402
+          },
+          {
+            "x": 1288,
+            "y": 335
+          }
+        ],
+        "rotulo": "Edital / licitação"
+      },
+      {
+        "de": "Event_074ynsq",
+        "para": "Activity_117645d",
+        "pontos": [
+          {
+            "x": 1288,
+            "y": 299
+          },
+          {
+            "x": 1288,
+            "y": 257
+          },
+          {
+            "x": 1388,
+            "y": 257
+          }
+        ]
+      },
+      {
+        "de": "Activity_0e9teol",
+        "para": "fim",
+        "pontos": [
+          {
+            "x": 2768,
+            "y": 427
+          },
+          {
+            "x": 2880,
+            "y": 427
+          }
+        ]
+      },
+      {
+        "de": "Gateway_0lwdvjq",
+        "para": "Activity_05we09l",
+        "rotulo": "Não",
+        "pontos": [
+          {
+            "x": 2158,
+            "y": 192
+          },
+          {
+            "x": 2158,
+            "y": 87
+          },
+          {
+            "x": 2288,
+            "y": 87
+          }
+        ],
+        "padrao": true
+      },
+      {
+        "de": "Gateway_0lwdvjq",
+        "para": "aprovacao",
+        "quando": {
+          "campo": "margemAcima30",
+          "valor": "Sim"
+        },
+        "pontos": [
+          {
+            "x": 2183,
+            "y": 217
+          },
+          {
+            "x": 2308,
+            "y": 217
+          },
+          {
+            "x": 2308,
+            "y": 387
+          }
+        ],
+        "rotulo": "Sim (30% ou mais)"
+      },
+      {
+        "de": "Activity_05we09l",
+        "para": "recalcularMargem",
+        "pontos": [
+          {
+            "x": 2388,
+            "y": 87
+          },
+          {
+            "x": 2438,
+            "y": 87
+          }
+        ]
+      },
+      {
+        "de": "Activity_09cfauk",
+        "para": "Gateway_19cad70",
+        "pontos": [
+          {
+            "x": 2018,
+            "y": 157
+          },
+          {
+            "x": 2018,
+            "y": 112
+          }
+        ]
+      },
+      {
+        "de": "Gateway_19cad70",
+        "para": "Activity_05we09l",
+        "pontos": [
+          {
+            "x": 2043,
+            "y": 87
+          },
+          {
+            "x": 2288,
+            "y": 87
+          }
+        ],
+        "rotulo": "Não",
+        "padrao": true
+      },
+      {
+        "de": "Gateway_19cad70",
+        "para": "Activity_0u9pain",
+        "pontos": [
+          {
+            "x": 1993,
+            "y": 87
+          },
+          {
+            "x": 1898,
+            "y": 87
+          }
+        ],
+        "quando": {
+          "campo": "houveAlteracoes",
+          "valor": "Sim"
+        },
+        "rotulo": "Sim: revisar e reenviar"
+      },
+      {
+        "de": "Activity_0u9pain",
+        "para": "bomPronto",
+        "pontos": [
+          {
+            "x": 1798,
+            "y": 87
+          },
+          {
+            "x": 1728,
+            "y": 87
+          },
+          {
+            "x": 1728,
+            "y": 387
+          }
+        ]
+      },
+      {
+        "de": "Gateway_0utln3x",
+        "para": "Activity_09cfauk",
+        "quando": {
+          "campo": "enviarSupply",
+          "valor": "Sim"
+        },
+        "pontos": [
+          {
+            "x": 2018,
+            "y": 272
+          },
+          {
+            "x": 2018,
+            "y": 237
+          }
+        ],
+        "rotulo": "Edital: validar no Supply"
+      },
+      {
+        "de": "gwBomPronto",
+        "para": "Event_1j63ldg",
+        "rotulo": "Ajustar HH",
+        "quando": {
+          "resultado": "ajustarHH"
+        },
+        "excecao": true,
+        "pontos": [
+          {
+            "x": 1868,
+            "y": 452
+          },
+          {
+            "x": 1868,
+            "y": 687
+          },
+          {
+            "x": 1826,
+            "y": 687
+          }
+        ]
+      },
+      {
+        "de": "gwBomPronto",
+        "para": "Event_0kya1p7",
+        "rotulo": "Ajustar kit",
+        "quando": {
+          "resultado": "ajustarKit"
+        },
+        "excecao": true,
+        "pontos": [
+          {
+            "x": 1868,
+            "y": 452
+          },
+          {
+            "x": 1868,
+            "y": 857
+          },
+          {
+            "x": 1930,
+            "y": 857
+          }
+        ]
+      },
+      {
+        "de": "bomPronto",
+        "para": "gwBomPronto",
+        "pontos": [
+          {
+            "x": 1798,
+            "y": 427
+          },
+          {
+            "x": 1843,
+            "y": 427
+          }
+        ]
+      },
+      {
+        "de": "Gateway_0utln3x",
+        "para": "Gateway_0lwdvjq",
+        "pontos": [
+          {
+            "x": 2043,
+            "y": 297
+          },
+          {
+            "x": 2158,
+            "y": 297
+          },
+          {
+            "x": 2158,
+            "y": 242
+          }
+        ],
+        "rotulo": "Não",
+        "padrao": true
+      },
+      {
+        "de": "Activity_02gmigu",
+        "para": "Gateway_0utln3x",
+        "pontos": [
+          {
+            "x": 2018,
+            "y": 387
+          },
+          {
+            "x": 2018,
+            "y": 322
+          }
+        ]
+      },
+      {
+        "de": "gwBomPronto",
+        "para": "Activity_02gmigu",
+        "pontos": [
+          {
+            "x": 1893,
+            "y": 427
+          },
+          {
+            "x": 1968,
+            "y": 427
+          }
+        ],
+        "quando": {
+          "resultado": "enviado"
+        },
+        "rotulo": "Enviado"
+      },
+      {
+        "de": "recalcularMargem",
+        "para": "aprovacao",
+        "pontos": [
+          {
+            "x": 2488,
+            "y": 127
+          },
+          {
+            "x": 2488,
+            "y": 300
+          },
+          {
+            "x": 2368,
+            "y": 300
+          },
+          {
+            "x": 2368,
+            "y": 387
+          }
+        ]
+      },
+      {
+        "de": "Activity_117645d",
+        "para": "gwSuprimentos",
+        "pontos": [
+          {
+            "x": 1438,
+            "y": 217
+          },
+          {
+            "x": 1438,
+            "y": 162
+          }
+        ]
+      },
+      {
+        "de": "gwSuprimentos",
+        "para": "aprovacaoSuprimentos",
+        "rotulo": "Sim: Arquitetura aprova",
+        "quando": {
+          "campo": "alteracoesSuprimentos",
+          "valor": "Sim"
+        },
+        "pontos": [
+          {
+            "x": 1438,
+            "y": 112
+          },
+          {
+            "x": 1438,
+            "y": 60
+          },
+          {
+            "x": 1548,
+            "y": 60
+          }
+        ]
+      },
+      {
+        "de": "gwSuprimentos",
+        "para": "hh",
+        "rotulo": "Não",
+        "padrao": true,
+        "pontos": [
+          {
+            "x": 1463,
+            "y": 137
+          },
+          {
+            "x": 1530,
+            "y": 137
+          },
+          {
+            "x": 1530,
+            "y": 350
+          },
+          {
+            "x": 1480,
+            "y": 350
+          },
+          {
+            "x": 1480,
+            "y": 387
+          }
+        ]
+      },
+      {
+        "de": "aprovacaoSuprimentos",
+        "para": "gwAprovacaoSuprimentos",
+        "pontos": [
+          {
+            "x": 1688,
+            "y": 60
+          },
+          {
+            "x": 1713,
+            "y": 60
+          }
+        ]
+      },
+      {
+        "de": "gwAprovacaoSuprimentos",
+        "para": "hh",
+        "rotulo": "Aprovado",
+        "quando": {
+          "resultado": "aprovado"
+        },
+        "pontos": [
+          {
+            "x": 1738,
+            "y": 85
+          },
+          {
+            "x": 1738,
+            "y": 190
+          },
+          {
+            "x": 1500,
+            "y": 190
+          },
+          {
+            "x": 1500,
+            "y": 387
+          }
+        ]
+      },
+      {
+        "de": "gwAprovacaoSuprimentos",
+        "para": "Activity_117645d",
+        "rotulo": "Devolver ao Suprimentos",
+        "quando": {
+          "resultado": "devolvido"
+        },
+        "excecao": true,
+        "pontos": [
+          {
+            "x": 1738,
+            "y": 35
+          },
+          {
+            "x": 1738,
+            "y": 10
+          },
+          {
+            "x": 1400,
+            "y": 10
+          },
+          {
+            "x": 1400,
+            "y": 217
+          }
+        ]
+      }
+    ]
+  }
+}

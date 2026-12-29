@@ -57,6 +57,14 @@ import {
 } from '../../services/hh/complementosHH';
 
 import EtapaBomPronto from './EtapaBomPronto';
+import EtapaSuprimentos, { ModoSuprimentos } from './EtapaSuprimentos';
+
+import {
+  diferencasSuprimentos,
+  gravarPrecosNegociados,
+  marcarReferenciaSuprimentos,
+  temNegociacao
+} from '../../services/bom/negociacaoSuprimentos';
 
 import {
   gravarSelecaoDoTipo,
@@ -183,7 +191,7 @@ const FILTROS: Array<{ id: Filtro; rotulo: string; etapas: EtapaBom[] }> = [
   { id: 'aguardando', rotulo: 'Aguardando você', etapas: [] },
   { id: 'demandaGo', rotulo: 'Demanda ou Go/No-Go pendente', etapas: ['Dados da demanda', 'Go/No-Go pendente'] },
   { id: 'bloqueados', rotulo: 'Bloqueados ou encerrados no Go/No-Go', etapas: ['Bloqueado no Go/No-Go', 'Encerrado (NO-GO)'] },
-  { id: 'kit', rotulo: 'Em seleção de kit', etapas: ['Seleção de kit'] },
+  { id: 'kit', rotulo: 'Em seleção de kit', etapas: ['Seleção de kit', 'Suprimentos'] },
   { id: 'hhPronto', rotulo: 'HH ou B.O.M. pronto', etapas: ['Cálculo de HH', 'B.O.M. pronto'] },
   { id: 'enviados', rotulo: 'Aguardando aprovação', etapas: ['Enviado para aprovação'] },
   { id: 'aprovados', rotulo: 'Aprovados', etapas: ['Aprovado'] }
@@ -307,7 +315,7 @@ const abaDaEtapa = (etapa: EtapaBom): AbaBom =>
     ? 'demanda'
     : etapa === 'Go/No-Go pendente' || etapa === 'Bloqueado no Go/No-Go' || etapa === 'Encerrado (NO-GO)'
       ? 'gonogo'
-      : etapa === 'Seleção de kit'
+      : etapa === 'Seleção de kit' || etapa === 'Suprimentos'
         ? 'kit'
         : etapa === 'B.O.M. pronto' || etapa === 'Enviado para aprovação' || etapa === 'Aprovado'
           ? 'pronto'
@@ -357,7 +365,7 @@ const CabecalhoBom: React.FC<{
       return atual >= 2 ? 'Análise pendente' : 'Aguardando a demanda';
     }
     if (passo === 3) {
-      return atual > 3 ? 'Concluída' : atual === 3 ? 'Em montagem' : 'Aguardando o Go/No-Go';
+      return atual > 3 ? 'Concluída' : etapa === 'Suprimentos' ? 'Com Suprimentos' : atual === 3 ? 'Em montagem' : 'Aguardando o Go/No-Go';
     }
     if (passo === 4) {
       return atual >= 4 ? 'Prévia com o HH vigente' : 'Aguardando o kit';
@@ -791,6 +799,16 @@ const ArquiteturaPage: React.FC<IArquiteturaPageProps> = ({
       item ? JSON.stringify({ p: item.pontos, s: item.softwares, v: item.servidores }) : '';
     return resumo(rascunho) !== resumo(gravada ? normalizarSelecao(gravada) : undefined);
   });
+  // Negociação do Suprimentos: sem referência (B.O.M. que chegou ao
+  // Suprimentos antes desta versão), o kit gravado agora vira a referência.
+  const comReferenciaSuprimentos = (nova: ISelecaoKit, nome: string): ISelecaoKit => {
+    if (selecaoKit && selecaoKit.negociacao && selecaoKit.negociacao.referencia) {
+      return { ...nova, negociacao: { precos: {}, ...nova.negociacao, referencia: selecaoKit.negociacao.referencia } };
+    }
+    const base = marcarReferenciaSuprimentos(selecaoKit || nova, tiposBom, nome);
+    return { ...nova, negociacao: { precos: {}, ...nova.negociacao, referencia: (base.negociacao as NonNullable<ISelecaoKit['negociacao']>).referencia } };
+  };
+
   // Seleção inicial da aba aberta: o rascunho dela (se houver) ou a
   // gravada. Só muda ao trocar de aba ou ao gravar (a tela não reinicia
   // a cada alteração).
@@ -1201,6 +1219,7 @@ const ArquiteturaPage: React.FC<IArquiteturaPageProps> = ({
               demanda: 'Concluir e ir para o Go/No-Go',
               goNoGo: 'Registrar análise',
               kit: 'Concluir seleção de kit',
+              suprimentos: 'Concluir negociação',
               hh: 'Avançar para B.O.M. pronto',
               bomPronto: 'Enviar para aprovação'
             };
@@ -1235,15 +1254,30 @@ const ArquiteturaPage: React.FC<IArquiteturaPageProps> = ({
                   encaixeAcoes={encaixeFluxo}
                   encaixeComentario={encaixeComentario}
                   comentarioSobDemanda
-                  onExecutar={(acaoChave, comentario, valoresPainel) =>
-                    acaoFluxo({
+                  onExecutar={(acaoChave, comentario, valoresPainel) => {
+                    // Arquitetura aprova as alterações do Suprimentos: o kit
+                    // atual passa a ser a referência aprovada.
+                    const acao = elementoFluxo ? elementoFluxo.acoes.find(item => item.chave === acaoChave) : undefined;
+                    const aprovaSuprimentos = papelFluxo === 'aprovacaoSuprimentos' && !!acao && acao.resultado === 'aprovado' && !!selecaoKit;
+                    const nome = contexto && contexto.nome ? contexto.nome : '';
+                    const anterior = selecaoKit;
+                    const aprovada = aprovaSuprimentos && selecaoKit ? marcarReferenciaSuprimentos(selecaoKit, tiposBom, nome) : undefined;
+                    return acaoFluxo({
                       acaoChave,
                       comentario,
                       valores: () => ({ ...valoresTela, ...valoresPainel }),
-                      sucesso: 'Ação registrada no fluxo do B.O.M.',
+                      preparar: aprovada ? async () => {
+                        await servico.salvarSelecaoKit(bom.id, aprovada, nome);
+                        setSelecaoKit(aprovada);
+                      } : undefined,
+                      desfazer: aprovada && anterior ? async () => {
+                        await servico.salvarSelecaoKit(bom.id, anterior, nome);
+                        setSelecaoKit(anterior);
+                      } : undefined,
+                      sucesso: aprovada ? 'Alterações do Suprimentos aprovadas.' : 'Ação registrada no fluxo do B.O.M.',
                       mostrarErro: false
-                    })
-                  }
+                    });
+                  }}
                 />
               </div>
             );
@@ -1424,6 +1458,57 @@ const ArquiteturaPage: React.FC<IArquiteturaPageProps> = ({
               ? <div style={{ ...cartao, color: COR.texto2 }}>Carregando a seleção de kit...</div>
               : (
                 <>
+                {(() => {
+                  // Negociação com Suprimentos: na etapa do Suprimentos, na
+                  // aprovação da Arquitetura e, depois, para consulta.
+                  const modo: ModoSuprimentos | undefined =
+                    papelFluxo === 'suprimentos' ? (editavel('suprimentos') ? 'negociar' : 'consulta')
+                      : papelFluxo === 'aprovacaoSuprimentos' ? 'aprovar'
+                        : temNegociacao(selecaoKit) ? 'consulta' : undefined;
+                  if (!modo) {
+                    return undefined;
+                  }
+                  const nome = contexto && contexto.nome ? contexto.nome : '';
+                  return (
+                    <EtapaSuprimentos
+                      selecao={selecaoKit}
+                      tipos={tiposBom}
+                      precos={precos}
+                      modo={modo}
+                      salvando={salvando}
+                      trocasNaoSalvas={tiposComRascunho.length > 0}
+                      onSalvar={async valoresPrecos => {
+                        if (!selecaoKit) {
+                          return;
+                        }
+                        const nova = gravarPrecosNegociados(comReferenciaSuprimentos(selecaoKit, nome), valoresPrecos, nome);
+                        await executar(async () => {
+                          await servico.salvarSelecaoKit(bom.id, nova, nome);
+                          setSelecaoKit(nova);
+                        }, 'Preços negociados salvos.');
+                      }}
+                      onConcluir={async valoresPrecos => {
+                        if (!selecaoKit) {
+                          return;
+                        }
+                        const nova = gravarPrecosNegociados(comReferenciaSuprimentos(selecaoKit, nome), valoresPrecos, nome);
+                        const alterou = diferencasSuprimentos(nova, tiposBom).alterou;
+                        const entrada = entradaValores();
+                        await acaoFluxo({
+                          papelEsperado: 'suprimentos',
+                          valores: () => (entrada ? valoresDoBom({ ...entrada, selecao: nova }) : {}),
+                          preparar: async () => {
+                            await servico.salvarSelecaoKit(bom.id, nova, nome);
+                            setSelecaoKit(nova);
+                          },
+                          sucesso: alterou
+                            ? 'Negociação concluída: as alterações foram para a Arquitetura aprovar.'
+                            : 'Negociação concluída sem alterações.'
+                        });
+                      }}
+                    />
+                  );
+                })()}
                 {abasTipos(
                   Array.from(new Set([...tiposSemKit(selecaoComRascunhos(selecaoKit), tiposBom), ...tiposComRascunho])),
                   tiposComRascunho.length > 0
@@ -1433,13 +1518,15 @@ const ArquiteturaPage: React.FC<IArquiteturaPageProps> = ({
                 <SelecaoKitEtapa
                   key={`kit-${tipoAberto}`}
                   selecaoInicial={inicialKitAba}
-                  onAlterar={variosTipos(tiposBom)
+                  onAlterar={variosTipos(tiposBom) || papelFluxo === 'suprimentos'
                     ? (alterada => setRascunhosKit(atual => ({ ...atual, [tipoAberto]: alterada })))
                     : undefined}
+                  semConcluir={papelFluxo === 'suprimentos'}
+                  rotuloSalvar={papelFluxo === 'suprimentos' ? 'Salvar trocas de produto' : undefined}
                   semColuna={kitSemColuna}
                   canal={demanda.canal}
                   salvando={salvando}
-                  somenteLeitura={envioFechado(etapa) || (comFluxo && !editavel('kit'))}
+                  somenteLeitura={envioFechado(etapa) || (comFluxo && !editavel('kit') && !editavel('suprimentos'))}
                   usuarioNome={contexto && contexto.nome ? contexto.nome : ''}
                   usuarioId={contexto && contexto.usuarioId ? contexto.usuarioId : undefined}
                   precos={precos}
@@ -1459,11 +1546,21 @@ const ArquiteturaPage: React.FC<IArquiteturaPageProps> = ({
                       return;
                     }
                     if (comFluxo) {
+                      const nome = contexto && contexto.nome ? contexto.nome : '';
+                      // Suprimentos: troca produtos por ponto e só salva
+                      // (a negociação é concluída no quadro acima).
+                      if (!editavel('kit') && editavel('suprimentos')) {
+                        const comRef = comReferenciaSuprimentos(selecao, nome);
+                        await executar(async () => {
+                          await servico.salvarSelecaoKit(bom.id, comRef, nome);
+                          setSelecaoKit(comRef);
+                        }, 'Trocas de produto salvas.');
+                        return;
+                      }
                       if (!editavel('kit')) {
                         setErro(avisoEdicao('kit'));
                         return;
                       }
-                      const nome = contexto && contexto.nome ? contexto.nome : '';
                       if (!concluir) {
                         await executar(async () => {
                           await servico.salvarSelecaoKit(bom.id, selecao, nome);
@@ -1472,12 +1569,14 @@ const ArquiteturaPage: React.FC<IArquiteturaPageProps> = ({
                         return;
                       }
                       const entrada = entradaValores();
+                      // O kit concluído é a referência da negociação do Suprimentos.
+                      const comRef = marcarReferenciaSuprimentos(selecao, tiposBom, nome);
                       await acaoFluxo({
                         papelEsperado: 'kit',
-                        valores: () => (entrada ? valoresDoBom({ ...entrada, selecao }) : {}),
+                        valores: () => (entrada ? valoresDoBom({ ...entrada, selecao: comRef }) : {}),
                         preparar: async () => {
-                          await servico.salvarSelecaoKit(bom.id, selecao, nome);
-                          setSelecaoKit(selecao);
+                          await servico.salvarSelecaoKit(bom.id, comRef, nome);
+                          setSelecaoKit(comRef);
                         },
                         sucesso: 'Seleção de kit concluída.'
                       });

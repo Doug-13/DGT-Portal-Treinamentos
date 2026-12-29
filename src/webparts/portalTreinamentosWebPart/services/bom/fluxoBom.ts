@@ -13,6 +13,11 @@ import {
 } from './partesTipoProjeto';
 
 import {
+  diferencasSuprimentos,
+  resumoDiferencasSuprimentos
+} from './negociacaoSuprimentos';
+
+import {
   IFluxoDefinicao,
   IFluxoElemento,
   IFluxoInstancia,
@@ -79,6 +84,8 @@ export type PapelEtapaBom =
   | 'restricao'
   | 'bloqueado'
   | 'kit'
+  | 'suprimentos'
+  | 'aprovacaoSuprimentos'
   | 'hh'
   | 'bomPronto'
   | 'aprovacao'
@@ -100,7 +107,7 @@ export const PROCESSO_BOM = {
   NOME_CONTEM: 'arquitetura'
 };
 
-const PAPEIS: PapelEtapaBom[] = ['demanda', 'goNoGo', 'restricao', 'bloqueado', 'kit', 'hh', 'bomPronto', 'aprovacao'];
+const PAPEIS: PapelEtapaBom[] = ['demanda', 'goNoGo', 'restricao', 'bloqueado', 'kit', 'suprimentos', 'aprovacaoSuprimentos', 'hh', 'bomPronto', 'aprovacao'];
 
 const normalizar = (valor?: string): string =>
   (valor || '')
@@ -128,6 +135,10 @@ export const papelDoElemento = (
 
   const nome = normalizar(elemento.nome);
 
+  // Negociação do Suprimentos (edital) e a aprovação das alterações dele
+  // pela Arquitetura. "Supply" (validação depois do envio) não entra.
+  if (/suprimento|negocia/.test(nome) && /aprova|altera/.test(nome)) { return 'aprovacaoSuprimentos'; }
+  if (/^suprimentos?$|negocia/.test(nome)) { return 'suprimentos'; }
   if (/restri/.test(nome)) { return 'restricao'; }
   if (/bloque|encerr/.test(nome)) { return 'bloqueado'; }
   if (/demanda/.test(nome)) { return 'demanda'; }
@@ -146,7 +157,9 @@ export const abaDoPapel = (papel: PapelEtapaBom): AbaFluxoBom | undefined => {
     case 'goNoGo':
     case 'restricao':
     case 'bloqueado': return 'gonogo';
-    case 'kit': return 'kit';
+    case 'kit':
+    case 'suprimentos':
+    case 'aprovacaoSuprimentos': return 'kit';
     case 'hh': return 'hh';
     case 'bomPronto':
     case 'aprovacao': return 'pronto';
@@ -157,7 +170,7 @@ export const abaDoPapel = (papel: PapelEtapaBom): AbaFluxoBom | undefined => {
 // Etapas com tela de preenchimento no módulo: a ação principal fica no
 // botão da própria tela (ex.: "Concluir seleção de kit"), que grava os
 // dados e executa a ação do fluxo num clique só.
-export const PAPEIS_COM_TELA: PapelEtapaBom[] = ['demanda', 'goNoGo', 'kit', 'hh', 'bomPronto'];
+export const PAPEIS_COM_TELA: PapelEtapaBom[] = ['demanda', 'goNoGo', 'kit', 'suprimentos', 'hh', 'bomPronto'];
 
 // Campos que as telas do módulo preenchem (valoresDoBom). Nas etapas com
 // tela própria e na aprovação, o painel do fluxo esconde só estes: os
@@ -168,7 +181,7 @@ export const CAMPOS_DAS_TELAS_BOM: string[] = [
   'responsavelPrincipal', 'responsaveisApoio', 'dataEntrada', 'prazoEntrega', 'statusDemanda',
   'observacaoEtapa', 'tipoEntrega', 'solucoesInteresse', 'tipoProjeto', 'pontosEstimados', 'linkEdital',
   'escopo', 'goNoGo', 'parecer', 'selecaoKit', 'custoProjeto', 'totalProjeto', 'calculoHH', 'revisaoBom',
-  'itensConferidos'
+  'itensConferidos', 'alteracoesSuprimentos', 'resumoSuprimentos'
 ];
 
 export const elementoDoPapel = (
@@ -239,6 +252,8 @@ export const etapaBomDaInstancia = (instancia: IFluxoInstancia): EtapaBom => {
     case 'restricao': return 'Go/No-Go pendente';
     case 'bloqueado': return 'Bloqueado no Go/No-Go';
     case 'kit': return 'Seleção de kit';
+    case 'suprimentos':
+    case 'aprovacaoSuprimentos': return 'Suprimentos';
     case 'hh': return 'Cálculo de HH';
     case 'bomPronto': return 'B.O.M. pronto';
     case 'aprovacao': return 'Enviado para aprovação';
@@ -253,7 +268,9 @@ export const etapaBomCompativel = (etapa: EtapaBom): EtapaBom =>
     ? 'Enviado para aprovação'
     : etapa === 'Encerrado (NO-GO)'
       ? 'Bloqueado no Go/No-Go'
-      : etapa;
+      : etapa === 'Suprimentos'
+        ? 'Seleção de kit'
+        : etapa;
 
 // B.O.M. criado antes do fluxo: em que etapa o fluxo começa.
 export const papelDaEtapaLegada = (
@@ -363,7 +380,14 @@ export const envelopeSelecaoKit = (selecao?: ISelecaoKit, tipos: string[] = ['']
           valorTotal: enviado.valorTotal,
           totais: enviado.totais,
           resumoValores: enviado.resumoValores,
-          partes: enviado.partes
+          partes: enviado.partes,
+          // Preços negociados pelo Suprimentos (informativo; o custo é o do CIGAM).
+          precosNegociados: selecao.negociacao
+            ? Object.keys(selecao.negociacao.precos).reduce((mapa: Record<string, number>, codigo) => {
+              mapa[codigo] = (selecao.negociacao as NonNullable<ISelecaoKit['negociacao']>).precos[codigo].valor;
+              return mapa;
+            }, {})
+            : undefined
         }
       }
     });
@@ -446,6 +470,19 @@ const guid = (valor?: string): string =>
 
 // Valores dos campos do fluxo, lidos dos dados atuais do módulo.
 // Campos vazios ficam de fora (o motor os trata como não preenchidos).
+// Negociação do Suprimentos: houve alteração em relação ao kit aprovado
+// pela Arquitetura? (decide se o B.O.M. volta para a Arquitetura aprovar)
+const valoresSuprimentos = (selecao: ISelecaoKit | undefined, tipos: string[]): Record<string, string> => {
+  if (!selecao || !selecao.negociacao || !selecao.negociacao.referencia) {
+    return {};
+  }
+  const diferencas = diferencasSuprimentos(selecao, tipos);
+  return {
+    alteracoesSuprimentos: diferencas.alterou ? 'Sim' : 'Não',
+    resumoSuprimentos: resumoDiferencasSuprimentos(diferencas, variosTipos(tipos))
+  };
+};
+
 export const valoresDoBom = (entrada: IEntradaValoresBom): Record<string, string> => {
 
   const { bom, demanda, analise, usuarios, selecao } = entrada;
@@ -500,7 +537,8 @@ export const valoresDoBom = (entrada: IEntradaValoresBom): Record<string, string
     totalProjeto: totalDoProjeto(entrada),
     calculoHH: envelopeCalculoHH(selecao, tiposDoBom(demanda.tipoProjeto)),
     revisaoBom: bom.revisao,
-    itensConferidos: entrada.itensConferidos ? 'sim' : ''
+    itensConferidos: entrada.itensConferidos ? 'sim' : '',
+    ...valoresSuprimentos(selecao, tiposDoBom(demanda.tipoProjeto))
   };
 
   Object.keys(valores).forEach(chave => {

@@ -168,7 +168,7 @@ export const OPCOES_BOM = {
   origem: opcoes(['Portal', 'Planilha Go/No-Go', 'Licitações (PNCP)']),
   // 'Aprovado' e 'Encerrado (NO-GO)': fim do fluxo de aprovação
   // (100000007 e 100000008, criados por criar-fluxo-bom.ps1).
-  etapa: opcoes(['Dados da demanda', 'Go/No-Go pendente', 'Bloqueado no Go/No-Go', 'Seleção de kit', 'Cálculo de HH', 'B.O.M. pronto', 'Enviado para aprovação', 'Aprovado', 'Encerrado (NO-GO)']),
+  etapa: opcoes(['Dados da demanda', 'Go/No-Go pendente', 'Bloqueado no Go/No-Go', 'Seleção de kit', 'Cálculo de HH', 'B.O.M. pronto', 'Enviado para aprovação', 'Aprovado', 'Encerrado (NO-GO)', 'Suprimentos']),
   decisao: opcoes(['GO', 'GO com restrição', 'NO-GO'])
 };
 

@@ -10,6 +10,8 @@
   2) Inclui as etapas finais no campo Etapa (dgt_bom_bom.dgt_bom_etapa):
        100000007 Aprovado
        100000008 Encerrado (NO-GO)
+       100000009 Suprimentos (negociação do Suprimentos e aprovação
+                 das alterações pela Arquitetura)
      Os valores são fixos: o portal usa os mesmos números em
      services/bom/esquemaBom.ts.
   3) Cria "Tipos de projeto (várias opções)" em dgt_bom_demanda
@@ -225,6 +227,7 @@ Write-Host "`n2) Etapa (dgt_bom_bom.dgt_bom_etapa)" -ForegroundColor Cyan
 
 Add-Opcao 'dgt_bom_bom' 'dgt_bom_etapa' 100000007 'Aprovado'
 Add-Opcao 'dgt_bom_bom' 'dgt_bom_etapa' 100000008 'Encerrado (NO-GO)'
+Add-Opcao 'dgt_bom_bom' 'dgt_bom_etapa' 100000009 'Suprimentos'
 
 # ------------------------------------------------------------
 # 3) Tipo de projeto com várias opções (Dados da demanda)

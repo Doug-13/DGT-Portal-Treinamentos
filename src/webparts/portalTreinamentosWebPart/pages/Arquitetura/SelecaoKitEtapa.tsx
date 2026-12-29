@@ -113,6 +113,9 @@ export interface ISelecaoKitEtapaProps {
   // Valores unitários do CIGAM por código (aba Kits). Sem o mapa, a
   // tela não mostra as colunas de valor.
   precos?: MapaPrecos;
+  // Negociação do Suprimentos: só salva (sem "Concluir seleção de kit").
+  semConcluir?: boolean;
+  rotuloSalvar?: string;
 }
 
 const VERDE = '#107C10';
@@ -510,6 +513,8 @@ const SelecaoKitEtapa: React.FC<ISelecaoKitEtapaProps> = ({
   somenteLeitura,
   onSalvar,
   modoSimulacao,
+  semConcluir = false,
+  rotuloSalvar,
   onAlterar,
   usuarioNome,
   usuarioId,
@@ -1485,8 +1490,9 @@ const SelecaoKitEtapa: React.FC<ISelecaoKitEtapaProps> = ({
           </span>
           <RodapeAcoes>
             <button type="button" style={botao('secundario', salvando || semColuna)} disabled={salvando || semColuna} onClick={() => salvar(false)}>
-              Salvar rascunho
+              {rotuloSalvar || 'Salvar rascunho'}
             </button>
+            {!semConcluir && (
             <button
               type="button"
               style={botao('principal', salvando || semColuna || erros.length > 0 || selecao.pontos.length === 0 || pendenciasValor.length > 0)}
@@ -1496,6 +1502,7 @@ const SelecaoKitEtapa: React.FC<ISelecaoKitEtapaProps> = ({
             >
               Concluir seleção de kit →
             </button>
+            )}
           </RodapeAcoes>
         </div>
       )}

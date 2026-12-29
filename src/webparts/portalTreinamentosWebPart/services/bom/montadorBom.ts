@@ -257,6 +257,34 @@ export interface ISelecaoKit {
   // "partes". Ver services/bom/partesTipoProjeto.ts.
   tipoProjeto?: string;
   partes?: Record<string, IParteTipoProjeto>;
+  // Negociação do Suprimentos (edital): preços negociados por código e a
+  // referência aprovada pela Arquitetura. Ver negociacaoSuprimentos.ts.
+  negociacao?: INegociacaoSuprimentos;
+}
+
+export interface IPrecoNegociado {
+  valor: number;
+  em: string;
+  por: string;
+}
+
+export interface IItemReferenciaSuprimentos {
+  tipo: string;
+  codigo: string;
+  descricao: string;
+  quantidade: number;
+}
+
+export interface INegociacaoSuprimentos {
+  precos: Record<string, IPrecoNegociado>;
+  // Kit e preços que a Arquitetura aprovou por último (ao concluir a
+  // Seleção de kit ou ao aprovar as alterações do Suprimentos).
+  referencia?: {
+    itens: IItemReferenciaSuprimentos[];
+    precos: Record<string, number>;
+    em: string;
+    por: string;
+  };
 }
 
 export interface IParteTipoProjeto {

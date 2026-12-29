@@ -44,6 +44,7 @@ import {
 import {
   configAvaliacaoDaDefinicao,
   etapaBomDaInstancia,
+  papelAtual,
   situacaoFluxoBom,
   valoresDoBom
 } from './fluxoBom';
@@ -58,8 +59,13 @@ import {
 
 import { totalizarItens } from './valoresBom';
 
+import {
+  gravarPrecosNegociados,
+  marcarReferenciaSuprimentos
+} from './negociacaoSuprimentos';
+
 // ============================================================
-// TESTE PONTA A PONTA — fluxo ARQ-SOL (pacote v21)
+// TESTE PONTA A PONTA — fluxo ARQ-SOL (pacote v22)
 //
 // Percorre o fluxo publicado como o módulo Arquitetura faz: os valores
 // de cada etapa saem de valoresDoBom (dados reais da demanda, da
@@ -73,7 +79,7 @@ import { totalizarItens } from './valoresBom';
 // ============================================================
 
 const raiz = path.join(__dirname, '..', '..', '..', '..', '..');
-const PACOTE = fs.readFileSync(path.join(raiz, 'docs', 'exemplos', 'pacote-arq-sol-v21.json'), 'utf8');
+const PACOTE = fs.readFileSync(path.join(raiz, 'docs', 'exemplos', 'pacote-arq-sol-v22.json'), 'utf8');
 
 const montarDefinicao = (): IFluxoDefinicao => {
   const resultado = interpretarPacote(PACOTE, {
@@ -365,14 +371,41 @@ describe('Fluxo ARQ-SOL completo (pacote v21, dados do módulo)', () => {
     const faltaTipo = c.agir('concluir', c.valoresModulo(), '', 'só a Aquisição montada');
     expect(faltaTipo.join(' ')).toContain('Locação 24 meses');
 
-    c.contexto.selecao = selecaoDosTipos(tipos);
+    // O kit concluído vira a referência da negociação (como a tela faz).
+    c.contexto.selecao = marcarReferenciaSuprimentos(selecaoDosTipos(tipos), tipos, 'Arquiteto');
     c.contexto.precos = precosDe(c.contexto.selecao, tipos);
     expect(c.agir('concluir', c.valoresModulo())).toEqual([]);
-    // Edital: passa pela notificação e pela tarefa "Suprimentos".
+    // Edital: passa pela notificação e pela negociação do Suprimentos.
     expect(NOME_ELEMENTO(c)).toBe('Activity_117645d');
-    expect(etapaBomDaInstancia(c.instancia)).toBe('Seleção de kit');
+    expect(etapaBomDaInstancia(c.instancia)).toBe('Suprimentos');
+    expect(papelAtual(c.instancia)).toBe('suprimentos');
     expect(c.instancia.notificacoesSolicitadas && c.instancia.notificacoesSolicitadas.length).toBeGreaterThan(0);
-    expect(c.agir('concluir', {})).toEqual([]);
+
+    // Suprimentos negocia um preço: vai para a Arquitetura aprovar.
+    const codigo = Object.keys(c.contexto.precos)[0];
+    c.contexto.selecao = gravarPrecosNegociados(c.contexto.selecao, { [codigo]: 80 }, 'Supply');
+    expect(c.agir('concluir', c.valoresModulo(), '', 'preço negociado')).toEqual([]);
+    expect(c.instancia.valores.alteracoesSuprimentos).toBe('Sim');
+    expect(c.instancia.valores.resumoSuprimentos).toContain(codigo);
+    expect(NOME_ELEMENTO(c)).toBe('aprovacaoSuprimentos');
+    expect(papelAtual(c.instancia)).toBe('aprovacaoSuprimentos');
+
+    // Arquitetura devolve (comentário obrigatório): volta ao Suprimentos.
+    expect(c.agir('devolverSuprimentos', {}, '', 'devolução sem comentário').length).toBeGreaterThan(0);
+    expect(c.agir('devolverSuprimentos', {}, 'Rever o preço da câmera')).toEqual([]);
+    expect(NOME_ELEMENTO(c)).toBe('Activity_117645d');
+
+    // Suprimentos troca produto num ponto (mais uma torre na Locação).
+    c.contexto.selecao = gravarSelecaoDoTipo(c.contexto.selecao, 'Locação 24 meses', tipos, {
+      ...selecaoVazia(), pontos: [{ ...novoPonto('torre', 0), quantidade: 3 }], complementosHH: respostasHH
+    });
+    expect(c.agir('concluir', c.valoresModulo(), '', 'troca de produto')).toEqual([]);
+    expect(c.instancia.valores.resumoSuprimentos).toContain('Locação 24 meses');
+    expect(NOME_ELEMENTO(c)).toBe('aprovacaoSuprimentos');
+
+    // Arquitetura aprova: o kit atual vira a referência e segue ao HH.
+    c.contexto.selecao = marcarReferenciaSuprimentos(c.contexto.selecao, tipos, 'Arquiteto');
+    expect(c.agir('aprovar', c.valoresModulo())).toEqual([]);
     expect(NOME_ELEMENTO(c)).toBe('hh');
 
     expect(c.agir('concluir', c.valoresModulo())).toEqual([]);
@@ -477,6 +510,24 @@ describe('Fluxo ARQ-SOL completo (pacote v21, dados do módulo)', () => {
     expect(c.agir('aprovar', {})).toEqual([]);
     expect(c.instancia.status).toBe('concluido');
     relatorio[relatorio.length - 1].observacao = `revisão: RV00 → ${revisaoDevolvida} (devolução) → ${c.instancia.revisao} (aprovação)`;
+  });
+
+  it('G · Edital sem alterações do Suprimentos: segue direto ao Cálculo de HH', () => {
+    const definicao = montarDefinicao();
+    const tipos = ['Aquisição'];
+    const c = new Cenario('G · Suprimentos sem alteração', definicao, {
+      demanda: demandaBase({ tipoProjeto: 'Aquisição' }), bom: bomBase
+    });
+    c.agir('concluir', c.valoresModulo());
+    c.contexto.analise = analiseDe(definicao, 'GO');
+    c.agir('registrar', c.valoresModulo());
+    c.contexto.selecao = marcarReferenciaSuprimentos(selecaoDosTipos(tipos), tipos, 'Arquiteto');
+    c.contexto.precos = precosDe(c.contexto.selecao, tipos);
+    c.agir('concluir', c.valoresModulo());
+    expect(NOME_ELEMENTO(c)).toBe('Activity_117645d');
+    expect(c.agir('concluir', c.valoresModulo())).toEqual([]);
+    expect(c.instancia.valores.alteracoesSuprimentos).toBe('Não');
+    expect(NOME_ELEMENTO(c)).toBe('hh');
   });
 
   it('C · GO com restrição: parecer obrigatório para liberar o kit', () => {

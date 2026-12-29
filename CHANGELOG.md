@@ -8,6 +8,10 @@ começando por "- Novo:", "- Melhoria:" ou "- Correção:". No próximo
 
 ## [Não publicado]
 
+## [1.4.66] - 2026-12-29
+
+- Melhoria: Arquitetura de Soluções — negociação do Suprimentos (edital). Na etapa Suprimentos, a aba Seleção de kit mostra o quadro "Negociação de valores": o Suprimentos informa o preço negociado de cada código (o preço do CIGAM continua registrado e é o usado nos cálculos; os dois aparecem lado a lado, com diferença e totais) e troca produtos ponto a ponto na Seleção de kit ("Salvar trocas de produto"). "Concluir negociação" compara com o kit aprovado pela Arquitetura: com alterações, vai para a nova tarefa "Aprovar alterações do Suprimentos" (Arquitetura), que mostra o que mudou e aprova (segue ao Cálculo de HH) ou devolve ao Suprimentos com comentário; sem alterações, segue direto ao HH. O B.O.M. pronto mostra o preço negociado abaixo do preço do CIGAM e o total com os preços negociados. Nova etapa "Suprimentos" no B.O.M. (criar-fluxo-bom.ps1 cria a opção; sem ela, grava "Seleção de kit"). Fluxo ARQ-SOL v22 em docs/exemplos.
+
 ## [1.4.65] - 2026-12-29
 
 - Melhoria: Arquitetura de Soluções — depois de concluir uma etapa, a página volta ao topo e o aviso diz a etapa atual do fluxo. Quando ela não tem tela no módulo (Suprimentos, Supply, Controladoria), o aviso indica concluí-la no painel do fluxo; antes a tela anterior ficava aberta e parecia que nada tinha avançado.

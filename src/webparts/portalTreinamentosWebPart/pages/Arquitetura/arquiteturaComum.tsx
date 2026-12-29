@@ -89,6 +89,7 @@ export const ETAPAS: Record<EtapaBom, { passo: number; texto: string; cor: strin
   'Go/No-Go pendente': { passo: 2, texto: 'Go/No-Go pendente', cor: '#B45309', fundo: '#FFF4E5' },
   'Bloqueado no Go/No-Go': { passo: 2, texto: 'Bloqueado no Go/No-Go', cor: '#B42318', fundo: '#FDE7E9' },
   'Seleção de kit': { passo: 3, texto: 'Seleção de kit', cor: '#0F6CBD', fundo: '#E8F2FF' },
+  'Suprimentos': { passo: 3, texto: 'Negociação com Suprimentos', cor: '#8A5A00', fundo: '#FFF4E5' },
   'Cálculo de HH': { passo: 4, texto: 'Cálculo de HH', cor: '#6B4FBB', fundo: '#F1ECFB' },
   'B.O.M. pronto': { passo: 5, texto: 'B.O.M. pronto para lançar', cor: '#0F6CBD', fundo: '#E8F2FF' },
   'Enviado para aprovação': { passo: 6, texto: 'Aguardando aprovação', cor: '#0E7490', fundo: '#E0F2F7' },
