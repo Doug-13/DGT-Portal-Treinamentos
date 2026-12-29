@@ -110,9 +110,13 @@ import {
   elementoDoPapel,
   etapaBomCompativel,
   etapaBomDaInstancia,
+  papelAtual,
   papelDoElemento,
   tarefaPendenteBom
 } from './fluxoBom';
+
+// Etapas em que a lista congelada no envio volta a ser editável.
+const PAPEIS_REABREM_LISTA: PapelEtapaBom[] = ['kit', 'hh', 'bomPronto'];
 
 // ============================================================
 // ARQUITETURA DE SOLUÇÕES — FLUXO DO B.O.M. (processo ARQ-SOL)
@@ -984,9 +988,11 @@ export class BomFluxoService {
     const depois = await this.carregar(bom.id);
 
     if (depois) {
-      // Devolvido pelo aprovador: a lista congelada no envio volta a ser
-      // editável e fica guardada nos envios anteriores.
-      if (papelDoElemento(elemento) === 'aprovacao' && depois.instancia.status === 'emAndamento') {
+      // Voltou para Seleção de kit, Cálculo de HH ou B.O.M. pronto
+      // (devolução do aprovador, Supply com alterações etc.): a lista
+      // congelada no envio volta a ser editável e fica guardada nos
+      // envios anteriores.
+      if (depois.instancia.status === 'emAndamento' && PAPEIS_REABREM_LISTA.indexOf(papelAtual(depois.instancia)) >= 0) {
         const aviso = await this.liberarListaCongelada(bom, contexto, execucao.comentario);
         if (aviso) {
           avisos.push(aviso);

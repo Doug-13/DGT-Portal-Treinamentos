@@ -805,6 +805,13 @@ const limparValoresForaDoCaminho = (
         .forEach(campo => chavesDoCaminho.push(campo.chave))
     );
 
+  // Campos que um script do caminho preenche (camposSaida) também são
+  // do caminho: o script os lê e regrava (ex.: análise da margem refeita
+  // mantendo os ajustes do Supply quando o registro volta e é reenviado).
+  definicao.elementos
+    .filter(item => instancia.percorridos.indexOf(item.id) >= 0 && item.tipo === 'tarefaSistema' && !!item.script)
+    .forEach(item => ((item.script as { camposSaida?: string[] }).camposSaida || []).forEach(chave => chavesDoCaminho.push(chave)));
+
   definicao.elementos
     .filter(item => instancia.percorridos.indexOf(item.id) < 0)
     .forEach(item =>

@@ -206,6 +206,25 @@ export const situacaoFluxoBom = (instancia: IFluxoInstancia): SituacaoFluxoBom =
   return papelAtual(instancia) === 'aprovacao' ? 'aguardandoAprovacao' : 'emAndamento';
 };
 
+// Atividade sem tela no módulo (Suprimentos, Supply, Controladoria,
+// scripts, CIGAM): depois do envio, o B.O.M. está em análise com a lista
+// congelada → "Enviado para aprovação"; antes, vale a última etapa do
+// módulo já percorrida (ex.: Suprimentos logo após a Seleção de kit).
+const etapaDeOutraAtividade = (instancia: IFluxoInstancia): EtapaBom => {
+  const percorridos = instancia.percorridos || [];
+  if (percorridos.indexOf('bomPronto') >= 0) {
+    return 'Enviado para aprovação';
+  }
+  const ordem: Array<[string, EtapaBom]> = [
+    ['hh', 'Cálculo de HH'],
+    ['kit', 'Seleção de kit'],
+    ['goNoGo', 'Go/No-Go pendente'],
+    ['demanda', 'Dados da demanda']
+  ];
+  const achada = ordem.find(([id]) => percorridos.indexOf(id) >= 0);
+  return achada ? achada[1] : 'Dados da demanda';
+};
+
 // Etapa gravada no B.O.M. (dgt_bom_etapa) a partir do fluxo.
 export const etapaBomDaInstancia = (instancia: IFluxoInstancia): EtapaBom => {
 
@@ -223,7 +242,7 @@ export const etapaBomDaInstancia = (instancia: IFluxoInstancia): EtapaBom => {
     case 'hh': return 'Cálculo de HH';
     case 'bomPronto': return 'B.O.M. pronto';
     case 'aprovacao': return 'Enviado para aprovação';
-    default: return 'Dados da demanda';
+    default: return etapaDeOutraAtividade(instancia);
   }
 };
 
@@ -324,9 +343,28 @@ export const envelopeSelecaoKit = (selecao?: ISelecaoKit, tipos: string[] = ['']
   }
 
   if (selecao.bomEnviado) {
+    const enviado = selecao.bomEnviado;
     return gravarEnvelopeComponente({
       valido: true,
-      resumo: `${selecao.bomEnviado.totais.pontos} ponto(s) · ${selecao.bomEnviado.itens.length} itens (lista congelada no envio)`
+      resumo: `${enviado.totais.pontos} ponto(s) · ${enviado.itens.length} itens (lista congelada no envio)`,
+      // Lista congelada para os scripts do fluxo (ex.: análise da margem
+      // lê dados.bomEnviado: itens, preços do CIGAM e valores do HH).
+      dados: {
+        bomEnviado: {
+          itens: enviado.itens.map(item => ({
+            codigo: item.codigo,
+            descricao: item.descricao,
+            categoria: item.categoria,
+            quantidade: item.quantidade,
+            pendente: item.pendente || undefined
+          })),
+          precos: enviado.precos,
+          valorTotal: enviado.valorTotal,
+          totais: enviado.totais,
+          resumoValores: enviado.resumoValores,
+          partes: enviado.partes
+        }
+      }
     });
   }
 

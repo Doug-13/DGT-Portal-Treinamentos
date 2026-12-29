@@ -8,6 +8,14 @@ começando por "- Novo:", "- Melhoria:" ou "- Correção:". No próximo
 
 ## [Não publicado]
 
+## [1.4.63] - 2026-12-29
+
+- Correção: Arquitetura de Soluções — o envio do B.O.M. falhava no script da margem ("Não há itens para analisar"): a lista congelada agora vai junto para os scripts do fluxo (dados.bomEnviado: itens, preços do CIGAM e valores do HH).
+- Correção: Arquitetura de Soluções — nas atividades sem tela no módulo (Suprimentos, Supply, Controladoria, scripts, CIGAM) a etapa do B.O.M. ia para "Dados da demanda"; agora fica "Enviado para aprovação" depois do envio (ou a última etapa do módulo antes dele).
+- Correção: Arquitetura de Soluções — quando o fluxo volta para Seleção de kit, Cálculo de HH ou B.O.M. pronto por qualquer caminho (não só pela devolução do aprovador, ex.: Supply com alterações), a lista congelada é liberada para revisar e reenviar.
+- Correção: Fluxos — campos preenchidos por um script do caminho (camposSaida) não são mais apagados ao voltar e reenviar: a análise da margem refeita mantém os valores ajustados pelo Supply.
+- Melhoria: teste ponta a ponta do fluxo ARQ-SOL (pacote v21 em docs/exemplos) com dados reais do módulo e os scripts do pacote; com RELATORIO_FLUXO=1 grava temp/relatorio-fluxo-arq-sol.json com cada passo.
+
 ## [1.4.62] - 2026-12-29
 
 - Correção: Arquitetura de Soluções — com vários tipos de projeto, trocar de aba na Seleção de kit não perde mais o que foi montado: cada aba guarda o seu rascunho, a aba com alteração não salva fica marcada e Salvar ou Concluir grava todos os tipos de uma vez.
