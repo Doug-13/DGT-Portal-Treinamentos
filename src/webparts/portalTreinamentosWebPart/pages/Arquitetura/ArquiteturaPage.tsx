@@ -1806,7 +1806,7 @@ const ArquiteturaPage: React.FC<IArquiteturaPageProps> = ({
                         await executar(async () => {
                           await servico.salvarSelecaoKit(bom.id, nova, nome);
                           setSelecaoKit(nova);
-                        }, `${dados.acao === 'remover' ? 'Item cancelado' : 'Item substituído'} em ${pontos} ponto(s). Fica no histórico de cada ponto (aba Ver detalhes).`);
+                        }, `Item substituído em ${pontos} ponto(s). Fica no histórico de cada ponto (aba Ver detalhes).`);
                       }}
                       onSalvar={async valoresPrecos => {
                         if (!selecaoKit) {
