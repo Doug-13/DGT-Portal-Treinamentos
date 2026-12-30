@@ -1092,9 +1092,16 @@ const ArquiteturaPage: React.FC<IArquiteturaPageProps> = ({
   // tela espera (ninguém age fora do fluxo).
   const fluxoCarregando = fluxoAtivo && !!bom && fluxoCarregadoDe !== bom.id;
 
+  // Administrador do Sistema em "Editar/Executar como administrador"
+  // (menu ⋮): as telas do módulo da etapa atual ficam liberadas.
+  const adminNaTela =
+    !!contexto && contexto.perfil === 'Administrador' &&
+    !!estadoFluxo && estadoFluxo.instancia.status === 'emAndamento' &&
+    (modoEdicaoAdmin || modoExecucaoAdmin);
+
   // A tela da etapa pode ser alterada? Sem fluxo: regra antiga.
   const editavel = (papel: PapelEtapaBom): boolean =>
-    !comFluxo || (!!estadoFluxo && papelFluxo === papel && podeAgirFluxo);
+    !comFluxo || (!!estadoFluxo && papelFluxo === papel && (podeAgirFluxo || adminNaTela));
 
   const avisoEdicao = (papel: PapelEtapaBom): string =>
     !estadoFluxo
@@ -1116,6 +1123,16 @@ const ArquiteturaPage: React.FC<IArquiteturaPageProps> = ({
   ): Promise<string[]> => {
     if (!fluxoServico || !bom || !contexto) {
       return ['O fluxo do B.O.M. não está disponível.'];
+    }
+    // Administrador sem ser responsável: os botões de conclusão das telas
+    // não avançam o fluxo (a ação administrativa exige justificativa).
+    if (adminNaTela && !podeAgirFluxo && !opcoes.comoAdministrador) {
+      const texto = modoEdicaoAdmin
+        ? 'Em "Editar como administrador" os dados das telas são só salvos. Para concluir a etapa, use "Executar ação como administrador" (menu ⋮) e o botão da etapa no painel do fluxo, com o comentário.'
+        : 'Para concluir como administrador, use o botão da etapa no painel do fluxo, no topo da página, com o comentário (justificativa).';
+      setErro(texto);
+      window.scrollTo(0, 0);
+      return [texto];
     }
     setSalvando(true);
     setErro('');
@@ -1310,7 +1327,7 @@ const ArquiteturaPage: React.FC<IArquiteturaPageProps> = ({
           ultima={ultima}
           aba={aba}
           onAba={setAba}
-          onVoltar={() => { setBomId(''); window.scrollTo(0, 0); }}
+          onVoltar={() => { setBomId(''); setModoEdicaoAdmin(false); setModoExecucaoAdmin(false); setEtapaVista(''); window.scrollTo(0, 0); }}
           revisoesAnteriores={revisoesArquivadas.map(r => r.revisao)}
           revisaoVista={revisaoVista}
           onRevisao={setRevisaoVista}
@@ -1405,9 +1422,17 @@ const ArquiteturaPage: React.FC<IArquiteturaPageProps> = ({
             };
             return (
               <div style={{ marginBottom: '16px' }}>
+                {edicaoAdmin && !podeAgirFluxo && (
+                  <div data-edicao-admin="true" style={{ marginBottom: '10px', padding: '10px 12px', borderRadius: '8px', background: '#FFF7E6', border: '1px solid #F5C26B', fontSize: '12.5px', color: '#7A4B00' }}>
+                    <strong>Editando como administrador.</strong> As telas do módulo desta etapa (abaixo) também ficam liberadas: use os botões de salvar de cada tela. Para concluir a etapa, use "Executar ação como administrador" no menu ⋮.{' '}
+                    <button type="button" onClick={() => setModoEdicaoAdmin(false)} style={{ border: 0, background: 'transparent', color: '#0874CE', fontWeight: 700, cursor: 'pointer', fontFamily: FONTE, fontSize: '12.5px', padding: 0 }}>
+                      Sair da edição
+                    </button>
+                  </div>
+                )}
                 {execucaoAdmin && !podeAgirFluxo && (
                   <div data-execucao-admin="true" style={{ marginBottom: '10px', padding: '10px 12px', borderRadius: '8px', background: '#FFF7E6', border: '1px solid #F5C26B', fontSize: '12.5px', color: '#7A4B00' }}>
-                    <strong>Executando como administrador.</strong> Os botões da etapa estão liberados no painel abaixo. A ação fica no histórico em seu nome, marcada como administrativa; o comentário é obrigatório e serve de justificativa.{' '}
+                    <strong>Executando como administrador.</strong> Os botões da etapa estão liberados no painel abaixo e as telas do módulo desta etapa podem ser alteradas e salvas. A ação fica no histórico em seu nome, marcada como administrativa; o comentário é obrigatório e serve de justificativa.{' '}
                     <button type="button" onClick={() => setModoExecucaoAdmin(false)} style={{ border: 0, background: 'transparent', color: '#0874CE', fontWeight: 700, cursor: 'pointer', fontFamily: FONTE, fontSize: '12.5px', padding: 0 }}>
                       Sair do modo administrador
                     </button>

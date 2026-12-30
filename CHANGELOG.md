@@ -8,6 +8,10 @@ começando por "- Novo:", "- Melhoria:" ou "- Correção:". No próximo
 
 ## [Não publicado]
 
+## [1.4.69] - 2026-12-30
+
+- Correção: Arquitetura de Soluções — em "Editar como administrador" e "Executar ação como administrador", as telas do módulo da etapa atual (ex.: Negociação de valores e trocas do Suprimentos, Seleção de kit, HH) ficam liberadas para o Administrador do Sistema alterar e salvar; antes ficavam só para consulta. Concluir a etapa como administrador continua pelo botão da etapa no painel do fluxo, com comentário.
+
 ## [1.4.68] - 2026-12-30
 
 - Melhoria: Arquitetura de Soluções — na etapa Suprimentos (e na aprovação das alterações dele), a aba Seleção de kit abre em duas abas: "Negociação de valores" (padrão) e "Ver detalhes", com o kit de cada tipo de projeto (Aquisição, Locação 24/36 meses…) para consultar e trocar produtos por ponto. O kit completo não aparece mais abaixo da negociação.
