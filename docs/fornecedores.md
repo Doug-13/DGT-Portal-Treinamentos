@@ -116,7 +116,11 @@ Também (idempotente):
 - tipos iniciais: **ASO** (Colaborador, obrigatório para todos, 365 dias), **NR
   aplicável** (Colaborador, opcional, pede a norma) e **Relatório de homologação**
   (Empresa, não obrigatório, sem validade, Interno);
-- `dgt_implemail.dgt_remetente` (fila padrão de e-mails; ver seção 10).
+- `dgt_implemail.dgt_remetente` (fila padrão de e-mails; ver seção 10);
+- `dgt_implemail.dgt_anexos` — chaves de anexo do fluxo central (ex.: `modeloPrestadores`;
+  seção 7g);
+- `dgt_fornecedorcolaborador.dgt_documentosexigidos` — documentos que se aplicam a cada
+  prestador, marcados pela Segurança (JSON; seção 7g).
 
 Nada é apagado pela tela. O script também cria o perfil de segurança de campo e a
 Custom API `dgt_ConsultarFornecedor` (exige `prvWritedgt_fornecedor`).
@@ -480,7 +484,9 @@ ciclo muda de etapa**.
 | `documentos-pendentes` | área Suprimentos | **Documentação completa** → analise-suprimentos |
 | `analise-suprimentos` | área Suprimentos | **Enviar ao Jurídico** (exige risco e validade do cadastro); **Pedir mais documentos** (exige comentário; até 24/12/2026 "Voltar a pedir documentos") |
 | `analise-juridico` | área Jurídico | **Aprovar**; **Aprovar com ressalvas** (comentário); **Não homologar** (comentário; resultado Reprovado); **Devolver a Suprimentos** (comentário) |
-| `integracoes` (opcional) | área **SEG** (Segurança) | **Integrações concluídas** (comentário opcional) |
+| `solicitacao-docs-prestadores` (opcional, 29/12/2026) | área **SEG** | **Enviar pedido ao fornecedor** → aguardando-envio-prestadores (exige a marcação de todos os prestadores); **Não há prestadores — seguir para Integração** (comentário). Ver seção 7g |
+| `aguardando-envio-prestadores` | área **SEG** | **Documentos recebidos** → integracoes |
+| `integracoes` (opcional) | área **SEG** (Segurança) | **Integrações concluídas** (comentário opcional; travada com documento obrigatório de prestador faltando, salvo justificativa); **Solicitar documentos faltantes** → aguardando-envio-prestadores |
 | fim `homologado` / `reprovado` | — | — |
 
 **"Pedir mais documentos" (24/12/2026).** A ação antiga "Voltar a pedir documentos"
@@ -512,6 +518,10 @@ Jurídico). O kanban ganhou a coluna **Integrações** (`integracoes` ou etapa c
 "integra" no nome). "Não homologar" continua indo direto para Reprovado. Ciclos já em
 andamento não mudam de coluna: sem a resposta, seguem pelo padrão. Para ativar:
 importar o pacote atualizado e **publicar** (o test do pacote confere o gateway).
+**Desde 29/12/2026** o "Sim" passa antes por **Solicitação docs prestadores** e
+**Aguardando envio** (área SEG, documentos de cada prestador terceiro), e a tarefa
+Integração ganhou **Solicitar documentos faltantes** e a trava das pendências. Ver
+seção 7g.
 
 - **Quem decide é o Jurídico.** Suprimentos só encaminha ou devolve. Os três botões
   finais concluem o ciclo com as regras de sempre: aprovar exige risco e validade;
@@ -612,8 +622,9 @@ DGT) também não mudou.
   substituídas em `Docs antigos` dentro da pasta do colaborador), ou link do arquivo.
 - O histórico do fornecedor registra cadastro, alteração e documentos do
   colaborador, nunca o CPF.
-- **Possível evolução:** marcar tipos por colaborador (ex.: NR-35 só para quem
-  trabalha em altura).
+- **Marcação por prestador (29/12/2026):** a Segurança marca, na homologação, os
+  documentos que se aplicam a cada pessoa (ex.: NR-35 só para quem trabalha em altura).
+  Com a marcação, valem os obrigatórios marcados. Ver seção 7g.
 
 **Quem vê os colaboradores (aba Acessos, só administrador do módulo).** Para cada
 pessoa com o módulo Fornecedores liberado:
@@ -772,6 +783,115 @@ sugerido / sem tipo" e "CNPJ confere / não confere / não encontrado". O consum
 `dgt_iaconsumo` (sem conteúdo), como nas outras IAs. Para o custo aparecer, o modelo
 configurado precisa ter preço em Administrar IA.
 
+## 7g. Documentos dos prestadores terceiros na homologação (29/12/2026)
+
+Antes, o técnico de segurança precisava procurar a empresa de novo para pedir os
+documentos de cada prestador. Agora o pedido sai do fluxo, com a lista por pessoa.
+
+**Visão geral:**
+
+1. **Planilha.** O e-mail de pedido de documentos leva anexa a planilha de prestadores
+   terceiros (Nome, CPF, Função):
+   - no primeiro e-mail (Fluxo 1), quando a ficha é de prestador;
+   - no botão **Solicitar documentos**, com a opção marcada nas categorias de prestador.
+   O fornecedor devolve a planilha preenchida; o Fluxo 2 registra como "A conferir".
+2. **Importar prestadores.** No arquivo `.xlsx` em "Recebidos por e-mail — a conferir":
+   o portal lê a planilha **no navegador**, mostra a prévia (Novo / Atualizar /
+   Reativar / Sem mudança / Erro, com o motivo) e grava os prestadores. Depois:
+   - o arquivo sai da fila como **Importado** e é **apagado do SharePoint** (vai para a
+     lixeira do site);
+   - o histórico registra as contagens e os nomes, **nunca o CPF**;
+   - a prévia mostra só os 2 últimos dígitos do CPF.
+3. **Etapas da Segurança** (só quando Suprimentos respondeu "Sim" em "Encaminhar para
+   Integrações?"; continua opcional), depois da aprovação do Jurídico:
+
+| Etapa | O que o técnico faz | Ações do fluxo |
+|---|---|---|
+| **Solicitação docs prestadores** | Painel **Documentos dos prestadores** no card: para cada pessoa, o que se aplica (☐) e o que é obrigatório (★); normas no "NR aplicável" (ex.: NR-10, NR-35); atalhos "Todos" e "Mesma função". **Salvar marcação**. Sem prestadores: **Pedir planilha de prestadores** (e-mail com o modelo anexado). | **Enviar pedido ao fornecedor** (exige todos os prestadores ativos marcados e algo a pedir; grava o e-mail); **Não há prestadores — seguir para Integração** (comentário) |
+| **Aguardando envio** | Os anexos chegam em Documentos. **Conferir → "Documento de prestador terceiro"**: escolhe a pessoa (sugerida pelo nome do arquivo), o tipo (os marcados primeiro), a norma, a emissão e a validade. O arquivo vira documento do prestador (o mesmo arquivo, sem cópia) e sai da fila como **Atribuído a prestador**. **Solicitar faltantes** (no painel) manda um e-mail cordial só com o que falta, sem mudar a etapa. | **Documentos recebidos** |
+| **Integração** | Confere e faz as integrações. | **Integrações concluídas**: travada se faltar documento obrigatório (ou estiver vencido), a não ser que o campo **Justificativa (pendências dos prestadores)** esteja preenchido. A justificativa vai para o histórico, o quadro do ciclo e o relatório. **Solicitar documentos faltantes**: volta para Aguardando envio e grava o e-mail só do que falta |
+
+**Regras:**
+
+- **Marcação por prestador** (coluna `dgt_documentosexigidos`). Quando existe, os
+  obrigatórios daquela pessoa são os marcados, no lugar de "obrigatório para todos".
+  Isso vale também na tela do prestador e na Gestão de prestadores. Prestador nunca
+  marcado segue a regra antiga.
+- **Os e-mails** (pedido completo, faltantes e planilha) saem pela fila padrão, de
+  fornecedores@, para o "E-mail para pedidos / NF":
+  - o protocolo vai no assunto, para a resposta cair no Fluxo 2;
+  - o corpo tem o **nome** e a função de cada pessoa e os documentos, **nunca o CPF**;
+  - opcional marcado aparece como "(se houver)"; vencido, como "(vencido — envie a versão
+    atual)";
+  - o e-mail sugere nomear o arquivo como "Nome - Documento".
+- **Faltantes** = documentos marcados sem vigente válido. Para prestador cadastrado
+  depois do pedido (sem marcação), valem os obrigatórios da regra geral.
+- Se a etapa avançar e o e-mail falhar, o card avisa e o painel reenvia
+  ("Solicitar faltantes").
+- **Ciclos já em Integrações** continuam na versão antiga do fluxo, **sem a trava** (a
+  versão antiga não tem o campo da justificativa, então o ciclo não fica preso). O
+  administrador pode levá-los para a versão nova ("Atualizar para a vN"); eles continuam
+  em Integração, agora com a trava e o "Solicitar documentos faltantes".
+
+**Quem pode:**
+
+| Ação | Quem |
+|---|---|
+| Painel, marcação, pedidos | Quem responde a etapa (área SEG) ou o administrador do módulo |
+| Importar prestadores | Só quem vê o CPF: acesso **Vê tudo** (aba Acessos) **e** o perfil de campo `DGT - Fornecedores - CPF de colaboradores` |
+| Conferir → Documento de prestador | Quem vê os prestadores (Vê sem CPF ou Vê tudo) |
+
+No Dataverse, o técnico SEG precisa de:
+- Criar e Gravar em `dgt_fornecedorcolaborador` e `dgt_colaboradordocumento`;
+- Gravar em `dgt_fornecedordocumento`;
+- Criar e Ler em `dgt_implemail`.
+
+No SharePoint, precisa de edição no site Gestão de Fornecedores (para apagar a planilha).
+
+### Passo a passo (uma vez)
+
+1. **Colunas:** rode de novo
+   `.\scripts\dataverse\criar-tabelas-fornecedores.ps1 -UrlAmbiente https://orga1bd9fe9.crm2.dynamics.com -Solucao NOME_DA_SOLUCAO -ConfirmoAprovacaoCnpj`.
+   O script é idempotente e cria `dgt_implemail.dgt_anexos` e
+   `dgt_fornecedorcolaborador.dgt_documentosexigidos`.
+2. **Modelo da planilha:** suba `docs/exemplos/Planilha de prestadores terceiros - DGT.xlsx`
+   no site Gestão de Fornecedores, numa pasta só de modelos, por exemplo
+   `Documentos Compartilhados/Modelos`. Para gerar de novo:
+   `node scripts/gerar-modelo-planilha-prestadores.js`.
+3. **Fluxo central de e-mail (fila `dgt_implemail`):** anexo pela chave. No ramo
+   `fornecedores` (envio pela caixa compartilhada):
+   1. *Inicializar variável* `anexos` (Matriz, `[]`), antes do envio.
+   2. *Condição*: `dgt_anexos` da linha **não está vazio**. No Sim:
+      - *Alternar* em `dgt_anexos`, caso `modeloPrestadores`: SharePoint ›
+        **Obter conteúdo do arquivo usando o caminho**, site Gestão de Fornecedores,
+        caminho `/Documentos Compartilhados/Modelos/Planilha de prestadores terceiros - DGT.xlsx`;
+      - *Acrescentar à variável de matriz* `anexos`:
+        `{"Name": "Planilha de prestadores terceiros - DGT.xlsx", "ContentBytes": @{body('Obter_conteúdo_do_arquivo_usando_o_caminho')?['$content']}}`;
+      - *Padrão* do Alternar (chave desconhecida): **não anexa nada** e segue. Assim
+        ninguém usa a fila para mandar outro arquivo.
+   3. Na ação **Enviar um email de uma caixa de correio compartilhada (V2)**, campo
+      **Anexos** → *alternar para inserir uma matriz inteira* → `variables('anexos')`.
+   4. Salve e teste com "Solicitar documentos" num fornecedor de teste, com a opção da
+      planilha marcada.
+   A lista chave → arquivo fica **no fluxo**: a linha da fila nunca traz caminho.
+4. **Fluxo 1 (Ficha recebida):** depois do *Analisar JSON* do `receberFicha`, use uma
+   *Condição* `anexarPlanilhaPrestadores` = true. No Sim:
+   - obtenha o conteúdo do mesmo arquivo do passo 3;
+   - envie o e-mail ao fornecedor com esse anexo.
+   No Não, o e-mail de hoje, sem anexo. Exige a DLL nova (o campo vem do plugin).
+5. **Pacote SUP-HOM:** Processos → Fluxos → **Importar JSON** com
+   `docs/exemplos/pacote-homologacao-fornecedor.json` → conferir → **Publicar**. A sigla
+   `SEG` precisa existir em Áreas, com as pessoas vinculadas.
+6. **Plugin:** atualize a DLL (`receberFicha` devolve `anexarPlanilhaPrestadores`).
+7. **Portal:** publique o pacote `.sppkg`.
+
+**LGPD.** O CPF circula na planilha: no e-mail do fornecedor, na caixa fornecedores@ e,
+até a importação, no SharePoint.
+- O portal apaga o arquivo depois de importar (lixeira do site, recuperável por 93 dias;
+  esvazie a lixeira se precisar).
+- O CPF fica só na coluna protegida `dgt_cpf`.
+- Validar com o encarregado de dados (base legal e retenção), como na coluna `dgt_cpf`.
+
 ## 8. Ficha pelo Microsoft Forms + documentos por e-mail (opção A)
 
 O Forms coleta os dados; os **anexos** não (Forms não aceita upload de quem é
@@ -792,6 +912,9 @@ contatos principais):
   com os anexos para **fornecedores@dgt.com.br**, mantendo o protocolo no assunto.
 - Se `dadosBancariosAlterados` = true: avise Suprimentos/Financeiro (confirmação
   por telefone).
+- Se `anexarPlanilhaPrestadores` = true (categoria Prestador de serviço externo ou
+  interno, desde 29/12/2026): anexe a planilha de prestadores terceiros ao e-mail
+  (passo a passo na seção 7g).
 
 ```json
 {
@@ -1381,6 +1504,12 @@ envio próprio do módulo.
 | Etapas e resultado da homologação | Motor de fluxos — aba **Notificações** das atividades e evento "Resultado da homologação" (SUP-HOM) | `notificacaoFluxo` |
 | Vencimentos (documentos ao fornecedor; contratos para Supply) | Fluxo agendado do Power Automate (D3) | `fornecedorVencimento` / `fornecedorContrato` |
 | Novo pedido de documentos ao fornecedor (botão **Solicitar documentos**, administrador) | Portal (aba Ficha) | `fornecedorPedidoDocumentos` |
+| Documentos dos prestadores terceiros ao fornecedor (pedido completo e faltantes) | Portal (etapas da SEG, seção 7g) | `fornecedorPedidoPrestadores` |
+| Planilha de prestadores ao fornecedor ("Pedir planilha de prestadores") | Portal (etapa Solicitação docs prestadores) | `fornecedorPlanilhaPrestadores` |
+
+**Anexos (29/12/2026).** A coluna `dgt_anexos` da fila leva **chaves** (hoje só
+`modeloPrestadores`), nunca caminho de arquivo. O fluxo central liga a chave ao
+arquivo e anexa (seção 7g). Linha sem `dgt_anexos` sai como antes.
 
 O **pedido de documentos ao fornecedor** é o primeiro e-mail, do Fluxo 1 (Power
 Automate, enviado **da caixa monitorada**, para a resposta com os anexos cair no
@@ -1388,10 +1517,9 @@ Fluxo 2). Novos pedidos: botão **Solicitar documentos** (fila, remetente
 `fornecedores`). O D2 automático fica desligado.
 
 **Remetente.** Todas as linhas do módulo levam `dgt_remetente = fornecedores`
-(coluna criada pelo `criar-tabelas-fornecedores.ps1`). **Hoje o fluxo central ignora
-a coluna e tudo sai pela conta de automação.** Quando a caixa
-**fornecedores@dgt.com.br** estiver liberada (caixa compartilhada; a conta de
-automação com *Enviar como* e *Acesso total*):
+(coluna criada pelo `criar-tabelas-fornecedores.ps1`). **Feito e funcionando
+(confirmado em 29/12/2026):** o fluxo central envia as linhas `fornecedores` pela caixa
+compartilhada **fornecedores@dgt.com.br**. Referência do que foi feito:
 
 1. No fluxo de e-mail central, troque o *Enviar um email (V2)* por um **Alternar**
    em `dgt_remetente`:

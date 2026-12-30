@@ -1,6 +1,9 @@
 import * as React from 'react';
 
 import {
+  PainelPrestadoresHomologacao
+} from './PrestadoresHomologacao';
+import {
   FornecedoresService
 } from '../../services/fornecedores/FornecedoresService';
 
@@ -43,6 +46,7 @@ import {
   cicloAberto,
   documentosManuaisPendentes,
   textoIntegracoes,
+  ETAPAS_PAINEL_PRESTADORES,
   resultadoConclusivo,
   SituacaoVerificacao,
   sugerirVerificacoes,
@@ -562,6 +566,19 @@ const CardCiclo: React.FC<{
         <Aviso tipo="alerta" acao={<button type="button" style={botao('secundario', !!gravando)} disabled={!!gravando} onClick={() => { atualizarVersao().catch(() => undefined); }}>{gravando === 'versao' ? 'Atualizando…' : `Atualizar para a v${versaoNova.publicada}`}</button>}>
           Este ciclo usa a versão v{versaoNova.atual} do fluxo de homologação; a publicada é a v{versaoNova.publicada}. Correções do fluxo (ex.: &quot;Pedir mais documentos&quot; na Análise Suprimentos) só valem depois de atualizar.
         </Aviso>
+      )}
+
+      {/* Documentos dos prestadores terceiros (etapas da Segurança) */}
+      {estado && aberto && estado.instancia.status === 'emAndamento' && ETAPAS_PAINEL_PRESTADORES.indexOf(estado.instancia.elementoAtualId) >= 0 && (
+        <PainelPrestadoresHomologacao
+          servico={servico}
+          fornecedor={fornecedor}
+          etapaId={estado.instancia.elementoAtualId}
+          podeEditar={podeAgir || administra}
+          usuarioNome={usuarioNome}
+          irParaDocumentos={irParaDocumentos}
+          aoAlterar={aoAlterar}
+        />
       )}
 
       {estado && motor && (

@@ -609,6 +609,8 @@ New-TextoSeguro $T 'dgt_Cpf'                  'CPF (protegido)' 11
 New-TextoLongo  $T 'dgt_Observacoes'          'Observações' 2000
 New-SimNao      $T 'dgt_Ativo'                'Ativo' $true
 New-Texto       $T 'dgt_ResponsavelNome'      'Cadastrado por' 200
+# Marcação do técnico de segurança na homologação (JSON: tipoId, obrigatorio, norma).
+New-TextoLongo  $T 'dgt_DocumentosExigidos'   'Documentos exigidos (marcação da Segurança, JSON)' 8000
 
 Write-Host "`n6d) Colunas de dgt_colaboradordocumento (dgt_name = tipo)" -ForegroundColor Cyan
 $T = 'dgt_colaboradordocumento'
@@ -657,6 +659,9 @@ New-Texto       $T 'dgt_Permissoes'           'Permissões extras (JSON: tiposDo
 if (Test-Existe "EntityDefinitions(LogicalName='dgt_implemail')?`$select=LogicalName") {
   Write-Host "`n6f) Coluna de remetente na fila de e-mails (dgt_implemail)" -ForegroundColor Cyan
   New-Texto 'dgt_implemail' 'dgt_Remetente' 'Remetente (chave: vazio = padrão, fornecedores...)' 50
+  # Anexo por CHAVE (ex.: modeloPrestadores): o fluxo central liga a chave ao arquivo.
+  # A linha nunca leva caminho de arquivo.
+  New-Texto 'dgt_implemail' 'dgt_Anexos' 'Anexos (chaves do fluxo central, separadas por ;)' 200
 } else {
   Write-Host "  ! dgt_implemail não existe (rode criar-tabelas-implantacoes.ps1): os e-mails do módulo não serão enviados." -ForegroundColor Yellow
 }

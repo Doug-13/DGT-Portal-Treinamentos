@@ -75,7 +75,7 @@ export const faixaDoDocumento = (
 
 export const montarItensGestao = (
   fornecedores: Array<Pick<IFornecedor, 'id' | 'razaoSocial' | 'protocolo' | 'ativo'>>,
-  prestadores: Array<Pick<IColaboradorFornecedor, 'id' | 'fornecedorId' | 'nome' | 'funcao' | 'ativo'>>,
+  prestadores: Array<Pick<IColaboradorFornecedor, 'id' | 'fornecedorId' | 'nome' | 'funcao' | 'ativo' | 'documentosExigidos'>>,
   documentos: IDocumentoColaborador[],
   tipos: ITipoDocumentoFornecedor[],
   hoje: Date = new Date()
@@ -94,7 +94,7 @@ export const montarItensGestao = (
       if (!fornecedor || fornecedor.ativo === false) {
         return;
       }
-      situacaoColaborador(docsPorPrestador[p.id] || [], tipos, hoje).itens.forEach(i => {
+      situacaoColaborador(docsPorPrestador[p.id] || [], tipos, hoje, p.documentosExigidos).itens.forEach(i => {
         const faltando = !i.documento;
         const doc = i.documento;
         const nomeTipo = i.tipo ? i.tipo.nome : (doc ? doc.tipo : i.rotulo);

@@ -185,7 +185,8 @@ describe('Homologação no motor de fluxos', () => {
     expect(acoes('integracoes').map(resultadoPelaAcao).filter(Boolean)).toEqual([]);
     const transicoes = (JSON.parse(pacote()) as { fluxo: { transicoes: Array<{ de: string; para: string; quando?: { campo?: string; valor?: string }; padrao?: boolean }> } }).fluxo.transicoes;
     const doGateway = transicoes.filter(t => t.de === 'precisa-integracoes');
-    expect(doGateway.filter(t => t.quando && t.quando.campo === 'encaminharIntegracoes' && t.quando.valor === 'Sim').map(t => t.para)).toEqual(['integracoes']);
+    // Desde 29/12/2026 o "Sim" passa antes pelos documentos dos prestadores (SEG).
+    expect(doGateway.filter(t => t.quando && t.quando.campo === 'encaminharIntegracoes' && t.quando.valor === 'Sim').map(t => t.para)).toEqual(['solicitacao-docs-prestadores']);
     expect(doGateway.filter(t => t.padrao).map(t => t.para)).toEqual(['homologado']);
   });
 

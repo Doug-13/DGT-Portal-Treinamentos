@@ -3,6 +3,10 @@ import {
   IFornecedor
 } from './modeloFornecedores';
 
+import {
+  PARAGRAFO_PLANILHA_PRESTADORES
+} from './documentosPrestadores';
+
 // ============================================================
 // FORNECEDORES — PEDIDO DE DOCUMENTOS POR E-MAIL (botão do administrador)
 //
@@ -64,7 +68,9 @@ const escapar = (valor: string): string =>
     .replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;');
 
-export const corpoPedidoDocumentos = (f: IFornecedor, documentos: string[], observacao: string): string => {
+// comPlanilha: a planilha de prestadores terceiros vai anexada (o fluxo
+// central anexa pela chave gravada na fila); o e-mail explica o que fazer.
+export const corpoPedidoDocumentos = (f: IFornecedor, documentos: string[], observacao: string, comPlanilha: boolean = false): string => {
   const itens = documentos.map(d => `<li>${escapar(d)}</li>`).join('');
   const obs = (observacao || '').trim();
   return [
@@ -73,6 +79,7 @@ export const corpoPedidoDocumentos = (f: IFornecedor, documentos: string[], obse
     `<p>Para dar andamento ao cadastro de <strong>${escapar(f.razaoSocial)}</strong> na DGT ` +
       `(protocolo <strong>${escapar(f.protocolo)}</strong>), precisamos dos documentos abaixo:</p>`,
     itens ? `<ul>${itens}</ul>` : '',
+    comPlanilha ? PARAGRAFO_PLANILHA_PRESTADORES : '',
     obs ? `<p>${escapar(obs).replace(/\r?\n/g, '<br>')}</p>` : '',
     `<p><strong>Responda este e-mail com os arquivos anexados</strong> (ou envie para ` +
       `${escapar(EMAIL_DOCUMENTOS_FORNECEDORES)}), mantendo o protocolo <strong>${escapar(f.protocolo)}</strong> no assunto.</p>`,

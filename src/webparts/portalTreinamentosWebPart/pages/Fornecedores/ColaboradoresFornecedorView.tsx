@@ -310,7 +310,7 @@ const ColaboradoresFornecedorView: React.FC<{
 
   const visiveis = (colaboradores || []).filter(c => mostrarInativos || c.ativo);
   const situacoes: Record<string, ReturnType<typeof situacaoColaborador>> = {};
-  (colaboradores || []).forEach(c => { situacoes[c.id] = situacaoColaborador(documentos.filter(d => d.colaboradorId === c.id), tiposColaborador); });
+  (colaboradores || []).forEach(c => { situacoes[c.id] = situacaoColaborador(documentos.filter(d => d.colaboradorId === c.id), tiposColaborador, new Date(), c.documentosExigidos); });
   const pendentes = (colaboradores || []).filter(c => c.ativo && situacoes[c.id].pendente).length;
 
   return (

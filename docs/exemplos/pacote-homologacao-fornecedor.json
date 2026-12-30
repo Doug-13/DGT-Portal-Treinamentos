@@ -3,7 +3,7 @@
   "processo": {
     "codigo": "SUP-HOM",
     "nome": "Homologação de fornecedor",
-    "descricao": "Ciclo de homologação do fornecedor (Ficha SUP-CPL-01): documentos, análise de Suprimentos, decisão do Jurídico e, quando Suprimentos indicar, Integrações (Segurança). Usado pelo módulo Fornecedores.",
+    "descricao": "Ciclo de homologação do fornecedor (Ficha SUP-CPL-01): documentos, análise de Suprimentos, decisão do Jurídico e, quando Suprimentos indicar, as etapas da Segurança (documentos dos prestadores terceiros e Integrações). Usado pelo módulo Fornecedores.",
     "area": "SUY"
   },
   "metadados": [
@@ -44,6 +44,12 @@
       "rotulo": "Justificativa (sem Integrações)",
       "tipo": "texto",
       "ajuda": "Obrigatória quando \"Encaminhar para Integrações?\" = Não. Aparece para o Jurídico, no histórico e no relatório de homologação."
+    },
+    {
+      "chave": "justificativaPendenciasPrestadores",
+      "rotulo": "Justificativa (pendências dos prestadores)",
+      "tipo": "textoLongo",
+      "ajuda": "Só para concluir Integrações com documento obrigatório de prestador faltando ou vencido. Vai para o histórico e o relatório de homologação."
     }
   ],
   "fluxo": {
@@ -303,10 +309,86 @@
         "nome": "Encaminhar para Integrações?"
       },
       {
+        "id": "solicitacao-docs-prestadores",
+        "tipo": "tarefaHumana",
+        "nome": "Solicitação docs prestadores",
+        "instrucoes": "No painel \"Documentos dos prestadores\", marque para cada prestador terceiro os documentos que se aplicam e os obrigatórios e salve. Sem prestadores cadastrados: importe a planilha do fornecedor (Documentos → Importar prestadores) ou use \"Pedir planilha de prestadores\". \"Enviar pedido ao fornecedor\" grava o e-mail com os documentos de cada pessoa.",
+        "prazoDiasUteis": 3,
+        "responsaveis": [
+          {
+            "tipo": "area",
+            "area": "SEG"
+          }
+        ],
+        "notificacoes": [
+          {
+            "chave": "not-solicitacao-docs-prestadores",
+            "ativa": true,
+            "momento": "aoChegar",
+            "incluirResponsaveisEtapa": true,
+            "destinatarios": [],
+            "canais": [
+              "email"
+            ],
+            "assunto": "Fornecedores — documentos dos prestadores a definir: {registro}",
+            "mensagem": "Olá,\n\n{registro} foi aprovado pelo Jurídico e Suprimentos indicou que passa por Integrações.\n\nMarque os documentos de cada prestador terceiro no painel \"Documentos dos prestadores\" e envie o pedido ao fornecedor.\nPrazo: {prazo}\n\nAcesse: {link}\n\nNão responda este e-mail; a ação é feita no portal."
+          }
+        ],
+        "acoes": [
+          {
+            "chave": "enviarPedidoPrestadores",
+            "rotulo": "Enviar pedido ao fornecedor",
+            "resultado": "pedidoEnviado",
+            "principal": true
+          },
+          {
+            "chave": "semPrestadores",
+            "rotulo": "Não há prestadores — seguir para Integração",
+            "resultado": "semPrestadores",
+            "exigeComentario": true
+          }
+        ]
+      },
+      {
+        "id": "aguardando-envio-prestadores",
+        "tipo": "tarefaHumana",
+        "nome": "Aguardando envio",
+        "instrucoes": "Aguardando o fornecedor. Os arquivos chegam em Documentos → \"Recebidos por e-mail — a conferir\": use Conferir → \"Documento de prestador terceiro\" para atribuir cada um à pessoa e ao tipo. \"Solicitar faltantes\" (no painel) pede de novo só o que falta. Quando terminar, \"Documentos recebidos\".",
+        "prazoDiasUteis": 10,
+        "responsaveis": [
+          {
+            "tipo": "area",
+            "area": "SEG"
+          }
+        ],
+        "notificacoes": [
+          {
+            "chave": "not-aguardando-envio-prestadores",
+            "ativa": true,
+            "momento": "aoChegar",
+            "incluirResponsaveisEtapa": true,
+            "destinatarios": [],
+            "canais": [
+              "email"
+            ],
+            "assunto": "Fornecedores — aguardando documentos dos prestadores: {registro}",
+            "mensagem": "Olá,\n\nO pedido dos documentos dos prestadores terceiros de {registro} foi enviado ao fornecedor.\n\nConforme os arquivos chegarem (aba Documentos → \"Recebidos por e-mail — a conferir\"), atribua cada um ao prestador. Quando terminar, use \"Documentos recebidos\".\nPrazo: {prazo}\n\nAcesse: {link}\n\nNão responda este e-mail; a ação é feita no portal."
+          }
+        ],
+        "acoes": [
+          {
+            "chave": "documentosRecebidos",
+            "rotulo": "Documentos recebidos",
+            "resultado": "documentosRecebidos",
+            "principal": true
+          }
+        ]
+      },
+      {
         "id": "integracoes",
         "tipo": "tarefaHumana",
-        "nome": "Integrações",
-        "instrucoes": "Faça as integrações do fornecedor (Segurança) e conclua. O comentário é opcional e fica no histórico do fluxo.",
+        "nome": "Integração",
+        "instrucoes": "Confira os documentos dos prestadores (painel \"Documentos dos prestadores\"), faça as integrações e conclua. Com documento obrigatório faltando ou vencido, \"Integrações concluídas\" só passa com a justificativa; ou use \"Solicitar documentos faltantes\". O comentário é opcional e fica no histórico do fluxo.",
         "prazoDiasUteis": 5,
         "responsaveis": [
           {
@@ -325,7 +407,7 @@
               "email"
             ],
             "assunto": "Fornecedores — integrações pendentes: {registro}",
-            "mensagem": "Olá,\n\n{registro} foi aprovado pelo Jurídico e Suprimentos indicou que passa por Integrações.\n\nFaça as integrações e clique em \"Integrações concluídas\" no portal.\nPrazo: {prazo}\n\nAcesse: {link}\n\nNão responda este e-mail; a ação é feita no portal."
+            "mensagem": "Olá,\n\nOs documentos dos prestadores terceiros de {registro} foram recebidos.\n\nConfira, faça as integrações e clique em \"Integrações concluídas\" no portal.\nPrazo: {prazo}\n\nAcesse: {link}\n\nNão responda este e-mail; a ação é feita no portal."
           }
         ],
         "acoes": [
@@ -334,6 +416,16 @@
             "rotulo": "Integrações concluídas",
             "resultado": "integracoesConcluidas",
             "principal": true
+          },
+          {
+            "chave": "solicitarFaltantes",
+            "rotulo": "Solicitar documentos faltantes",
+            "resultado": "solicitarFaltantes"
+          }
+        ],
+        "campos": [
+          {
+            "chave": "justificativaPendenciasPrestadores"
           }
         ]
       },
@@ -459,7 +551,7 @@
       },
       {
         "de": "precisa-integracoes",
-        "para": "integracoes",
+        "para": "solicitacao-docs-prestadores",
         "quando": {
           "campo": "encaminharIntegracoes",
           "valor": "Sim"
@@ -473,12 +565,44 @@
         "padrao": true
       },
       {
+        "de": "solicitacao-docs-prestadores",
+        "para": "aguardando-envio-prestadores",
+        "quando": {
+          "resultado": "pedidoEnviado"
+        },
+        "rotulo": "Enviar pedido ao fornecedor"
+      },
+      {
+        "de": "solicitacao-docs-prestadores",
+        "para": "integracoes",
+        "quando": {
+          "resultado": "semPrestadores"
+        },
+        "rotulo": "Não há prestadores"
+      },
+      {
+        "de": "aguardando-envio-prestadores",
+        "para": "integracoes",
+        "quando": {
+          "resultado": "documentosRecebidos"
+        },
+        "rotulo": "Documentos recebidos"
+      },
+      {
         "de": "integracoes",
         "para": "homologado",
         "quando": {
           "resultado": "integracoesConcluidas"
         },
         "rotulo": "Concluídas"
+      },
+      {
+        "de": "integracoes",
+        "para": "aguardando-envio-prestadores",
+        "quando": {
+          "resultado": "solicitarFaltantes"
+        },
+        "rotulo": "Solicitar documentos faltantes"
       },
       {
         "de": "evento-reprovado",

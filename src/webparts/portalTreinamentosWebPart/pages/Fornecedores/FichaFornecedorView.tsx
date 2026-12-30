@@ -1,6 +1,9 @@
 import * as React from 'react';
 
 import {
+  ehCategoriaPrestador
+} from '../../services/fornecedores/planilhaPrestadores';
+import {
   FornecedoresService
 } from '../../services/fornecedores/FornecedoresService';
 
@@ -611,9 +614,11 @@ const SolicitarDocumentosModal: React.FC<{
   fornecedor: IFornecedor;
   pendentes?: string[];
   fechar: () => void;
-  enviar: (documentos: string[], observacao: string) => Promise<void>;
+  enviar: (documentos: string[], observacao: string, anexarPlanilha: boolean) => Promise<void>;
 }> = ({ fornecedor, pendentes, fechar, enviar }) => {
   const lista = pendentes || [];
+  // Planilha de prestadores terceiros anexada (marcada nas categorias de prestador).
+  const [anexarPlanilha, setAnexarPlanilha] = React.useState(() => ehCategoriaPrestador(fornecedor.categoria));
   const [marcados, setMarcados] = React.useState<Record<string, boolean>>(() => {
     const m: Record<string, boolean> = {};
     lista.forEach(d => { m[d] = true; });
@@ -633,7 +638,7 @@ const SolicitarDocumentosModal: React.FC<{
     setGravando(true);
     setErro('');
     try {
-      await enviar(documentos, observacao);
+      await enviar(documentos, observacao, anexarPlanilha);
     } catch (e) {
       setErro(String((e as Error)?.message || e));
       setGravando(false);
@@ -676,6 +681,12 @@ const SolicitarDocumentosModal: React.FC<{
 
       <label style={rotulo} htmlFor="sd-outros">Outros documentos (um por linha)</label>
       <textarea id="sd-outros" style={{ ...campo, resize: 'vertical' }} rows={2} value={outros} onChange={e => setOutros(e.target.value)} />
+
+      <label style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '13.5px', padding: '8px 0 2px' }}>
+        <input type="checkbox" checked={anexarPlanilha} onChange={e => setAnexarPlanilha(e.target.checked)} />
+        Anexar a planilha de prestadores terceiros (Nome, CPF, Função)
+      </label>
+      <div style={ajuda}>O fornecedor devolve a planilha preenchida; em Documentos, use &quot;Importar prestadores&quot;.</div>
 
       <label style={rotulo} htmlFor="sd-obs">Mensagem adicional (opcional)</label>
       <textarea id="sd-obs" style={{ ...campo, resize: 'vertical' }} rows={2} value={observacao} onChange={e => setObservacao(e.target.value)} />
@@ -1132,10 +1143,10 @@ const FichaFornecedorView: React.FC<{
           fornecedor={f}
           pendentes={documentosPendentes}
           fechar={() => setEditar('')}
-          enviar={async (documentos, observacao) => {
-            await servico.solicitarDocumentos(f, documentos, observacao, usuarioNome);
+          enviar={async (documentos, observacao, anexarPlanilha) => {
+            await servico.solicitarDocumentos(f, documentos, observacao, usuarioNome, { anexarPlanilhaPrestadores: anexarPlanilha });
             setEditar('');
-            await aoAlterar('Pedido de documentos colocado na fila de e-mails (registrado no histórico).');
+            await aoAlterar(`Pedido de documentos colocado na fila de e-mails${anexarPlanilha ? ', com a planilha de prestadores' : ''} (registrado no histórico).`);
           }}
         />
       )}

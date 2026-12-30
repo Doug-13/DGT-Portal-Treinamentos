@@ -71,7 +71,10 @@ import {
   deveAvancarPorConferencia,
   documentosManuaisPendentes,
   bloqueioJustificativaIntegracoes,
+  bloqueioConclusaoIntegracoes,
+  CAMPOS_FLUXO_HOMOLOGACAO,
   ETAPAS_FLUXO_HOMOLOGACAO,
+  RESULTADOS_PRESTADORES,
   textoIntegracoes,
   etapaFluxoDaColuna,
   etapaKanbanDoFluxo,
@@ -85,8 +88,21 @@ import {
 } from './situacaoDocumental';
 
 import {
-  bloqueioEnvioJuridico
+  bloqueioEnvioJuridico,
+  MOTIVO_SEM_ENVIO,
+  recebeEnvios
 } from './regrasCadastro';
+
+import {
+  bloqueioEnvioPedidoPrestadores,
+  montarPedidoCompleto,
+  montarPedidoFaltantes,
+  pendenciasObrigatorias
+} from './documentosPrestadores';
+
+import {
+  validarPedidoDocumentos
+} from './pedidoDocumentos';
 
 // ============================================================
 // FORNECEDORES — HOMOLOGAÇÃO NO MOTOR DE FLUXOS (processo SUP-HOM)
@@ -671,6 +687,43 @@ export class HomologacaoFluxoService {
       return { ok: false, erros: [semJustificativa], avisos: [] };
     }
 
+    // Etapas dos prestadores (área SEG): travas ANTES de mexer no fluxo.
+    const elementoId = elemento ? elemento.id : '';
+    const resultadoAcao = acao ? acao.resultado : '';
+    const enviaPedido = elementoId === ETAPAS_FLUXO_HOMOLOGACAO.solicitacaoDocsPrestadores && resultadoAcao === RESULTADOS_PRESTADORES.pedidoEnviado;
+    const enviaFaltantes = elementoId === ETAPAS_FLUXO_HOMOLOGACAO.integracoes && resultadoAcao === RESULTADOS_PRESTADORES.solicitarFaltantes;
+    // A trava só vale na versão do fluxo que tem o campo da justificativa:
+    // ciclo antigo (já em Integrações) não teria como preencher e ficaria preso.
+    const concluiIntegracoes = elementoId === ETAPAS_FLUXO_HOMOLOGACAO.integracoes && resultadoAcao === RESULTADOS_PRESTADORES.integracoesConcluidas &&
+      !!elemento && (elemento.campos || []).some(c => c.chave === CAMPOS_FLUXO_HOMOLOGACAO.justificativaPendenciasPrestadores);
+    let pendenciasPrestadores: string[] = [];
+    if (enviaPedido || enviaFaltantes || concluiIntegracoes) {
+      let problema = '';
+      try {
+        if (enviaPedido || enviaFaltantes) {
+          const envio = recebeEnvios(fornecedor) ? validarPedidoDocumentos(fornecedor, ['prestadores']) : { ok: false, erro: MOTIVO_SEM_ENVIO };
+          problema = envio.ok ? '' : (envio.erro || '');
+        }
+        if (!problema) {
+          const dados = await this.fornecedores.dadosPrestadores(fornecedor.id);
+          if (enviaPedido) {
+            problema = bloqueioEnvioPedidoPrestadores(dados.prestadores, montarPedidoCompleto(dados.prestadores, dados.documentos, dados.tipos));
+          } else if (enviaFaltantes) {
+            problema = montarPedidoFaltantes(dados.prestadores, dados.documentos, dados.tipos).length === 0
+              ? 'Nada a pedir: todos os documentos marcados dos prestadores já foram recebidos e estão válidos.' : '';
+          } else {
+            pendenciasPrestadores = pendenciasObrigatorias(dados.prestadores, dados.documentos, dados.tipos);
+            problema = bloqueioConclusaoIntegracoes(elementoId, resultadoAcao, valoresDepois, pendenciasPrestadores);
+          }
+        }
+      } catch (erro) {
+        problema = `Não foi possível conferir os documentos dos prestadores: ${mensagem(erro)}`;
+      }
+      if (problema) {
+        return { ok: false, erros: [problema], avisos: [] };
+      }
+    }
+
     // Decisão do Jurídico: confere ANTES de mexer no fluxo se o ciclo
     // pode ser concluído (risco, validade, ressalvas).
     if (resultadoFinal) {
@@ -704,6 +757,19 @@ export class HomologacaoFluxoService {
     }
 
     const avisos = (resultado.avisos || []).slice();
+
+    // E-mail ao fornecedor (fila): pedido completo ou só os faltantes. A
+    // etapa já avançou: falha vira aviso (o painel reenvia os faltantes).
+    if (enviaPedido || enviaFaltantes) {
+      try {
+        const r = await this.fornecedores.enviarPedidoPrestadores(fornecedor, enviaFaltantes, '', contexto.nome);
+        avisos.push(`E-mail ao fornecedor na fila: ${r.prestadores} prestador(es), ${r.documentos} documento(s).`);
+      } catch (erro) {
+        avisos.push(`A etapa avançou, mas o e-mail ao fornecedor não foi gravado: ${mensagem(erro)} ` +
+          'Use "Solicitar faltantes" no painel "Documentos dos prestadores" para enviar.');
+      }
+    }
+
     const depois = await this.carregar(ciclo);
 
     if (depois) {
@@ -718,7 +784,11 @@ export class HomologacaoFluxoService {
       `Homologação: ${elemento ? elemento.nome : 'etapa'} → ${acao ? acao.rotulo : acaoChave}`,
       `Ciclo ${ciclo.numero}${comentario ? `\nComentário: ${comentario}` : ''}` +
       (elemento && elemento.id === ETAPAS_FLUXO_HOMOLOGACAO.analiseSuprimentos && acao && acao.resultado === 'enviado' && textoIntegracoes(valoresDepois)
-        ? `\nIntegrações: ${textoIntegracoes(valoresDepois)}` : ''),
+        ? `\nIntegrações: ${textoIntegracoes(valoresDepois)}` : '') +
+      (concluiIntegracoes && pendenciasPrestadores.length > 0
+        ? `\nConcluída com pendências dos prestadores: ${pendenciasPrestadores.join('; ')}` +
+          `\nJustificativa: ${(valoresDepois[CAMPOS_FLUXO_HOMOLOGACAO.justificativaPendenciasPrestadores] || '').trim()}`
+        : ''),
       contexto.nome);
 
     let status: StatusFornecedor | undefined;

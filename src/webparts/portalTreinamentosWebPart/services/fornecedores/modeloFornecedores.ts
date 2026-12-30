@@ -346,6 +346,8 @@ export type EtapaHomologacao =
   | 'Documentos pendentes'
   | 'Em análise'
   | 'Aguardando Jurídico'
+  | 'Docs prestadores'
+  | 'Aguardando envio'
   | 'Integrações'
   | 'Concluído';
 
@@ -355,7 +357,10 @@ export const ETAPAS_HOMOLOGACAO: Array<{ id: EtapaHomologacao; rotulo: string }>
   { id: 'Em análise', rotulo: 'Em análise (Suprimentos)' },
   { id: 'Aguardando Jurídico', rotulo: 'Aguardando Jurídico' },
   // Opcional: só quando Suprimentos responde "Sim" em "Encaminhar para
-  // Integrações?" (fluxo SUP-HOM). Quem conclui é a área SEG.
+  // Integrações?" (fluxo SUP-HOM). Área SEG: marca os documentos de cada
+  // prestador terceiro, pede ao fornecedor, aguarda o envio e conclui.
+  { id: 'Docs prestadores', rotulo: 'Docs dos prestadores (SEG)' },
+  { id: 'Aguardando envio', rotulo: 'Aguardando envio (prestadores)' },
   { id: 'Integrações', rotulo: 'Integrações' },
   { id: 'Concluído', rotulo: 'Homologado / Reprovado' }
 ];
@@ -410,6 +415,18 @@ export interface IColaboradorFornecedor {
   observacoes: string;
   ativo: boolean;
   criadoEm: string;
+  // Documentos marcados pelo técnico de segurança (etapa "Solicitação
+  // docs prestadores"). undefined = nunca marcado: vale a regra antiga
+  // (tipos obrigatórios para todos). [] = marcado, nenhum se aplica.
+  documentosExigidos?: IDocumentoExigido[];
+}
+
+// Um documento que se aplica ao prestador (dgt_documentosexigidos, JSON).
+// "NR aplicável" leva a norma (NR-10, NR-35…).
+export interface IDocumentoExigido {
+  tipoId: string;
+  obrigatorio: boolean;
+  norma?: string;
 }
 
 // Tipos de documento de colaborador: CADASTRÁVEIS em Tipos de documento
@@ -558,14 +575,23 @@ export interface ITipoDocumentoFornecedor {
 // "Descartado": anexo que não era documento (logo, assinatura…).
 // "Convertido em contrato": o arquivo da fila virou um contrato (aba
 // Contratos); também não conta como documento entregue.
-export type SituacaoDocumento = 'Vigente' | 'Substituído' | 'A conferir' | 'Descartado' | 'Convertido em contrato';
+// "Importado": planilha de prestadores importada (o arquivo é apagado do
+// SharePoint). "Atribuído a prestador": o arquivo virou documento de um
+// prestador terceiro. Nenhum dos dois conta como documento da empresa.
+export type SituacaoDocumento =
+  'Vigente' | 'Substituído' | 'A conferir' | 'Descartado' | 'Convertido em contrato' | 'Importado' | 'Atribuído a prestador';
 
 export const SITUACAO_A_CONFERIR: SituacaoDocumento = 'A conferir';
 
 export const SITUACAO_CONVERTIDO_CONTRATO: SituacaoDocumento = 'Convertido em contrato';
 
+export const SITUACAO_IMPORTADO: SituacaoDocumento = 'Importado';
+
+export const SITUACAO_ATRIBUIDO_PRESTADOR: SituacaoDocumento = 'Atribuído a prestador';
+
 export const lerSituacaoDocumento = (valor: string): SituacaoDocumento =>
-  valor === 'Substituído' || valor === 'A conferir' || valor === 'Descartado' || valor === 'Convertido em contrato' ? valor : 'Vigente';
+  valor === 'Substituído' || valor === 'A conferir' || valor === 'Descartado' || valor === 'Convertido em contrato' ||
+  valor === 'Importado' || valor === 'Atribuído a prestador' ? valor : 'Vigente';
 
 // ------------------------------------------------------------
 // Contratos do fornecedor (dgt_fornecedorcontrato). Vários por

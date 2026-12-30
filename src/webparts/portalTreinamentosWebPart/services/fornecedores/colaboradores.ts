@@ -1,5 +1,6 @@
 import {
   IDocumentoColaborador,
+  IDocumentoExigido,
   ITipoDocumentoFornecedor,
   mesmoNomeDeTipo,
   tipoExigeNorma
@@ -114,6 +115,39 @@ export const vigentesDoColaborador = (
   return mapa;
 };
 
+// Documento marcado pelo técnico, já ligado ao tipo cadastrado (ativo).
+// chave = a mesma de chaveDocumento (id do tipo, mais a norma no NR).
+export interface IDocumentoMarcado {
+  chave: string;
+  rotulo: string;
+  obrigatorio: boolean;
+  tipo: ITipoDocumentoFornecedor;
+}
+
+// Marcação → documentos (tipos inativos ou de empresa ficam de fora;
+// a mesma chave marcada duas vezes vale uma, obrigatória se alguma for).
+export const documentosMarcados = (exigidos: IDocumentoExigido[], tipos: ITipoDocumentoFornecedor[]): IDocumentoMarcado[] => {
+  const lista: IDocumentoMarcado[] = [];
+  (exigidos || []).forEach(e => {
+    const tipo = tipos.filter(t => t.id === e.tipoId && t.aplicaA === 'Colaborador' && t.ativo)[0];
+    if (!tipo) {
+      return;
+    }
+    const norma = tipoExigeNorma(tipo.nome) ? (e.norma || '').trim() : '';
+    const chave = norma ? `${tipo.id}|${chaveNorma(norma)}` : tipo.id;
+    const ja = lista.filter(m => m.chave === chave)[0];
+    if (ja) {
+      ja.obrigatorio = ja.obrigatorio || e.obrigatorio;
+      return;
+    }
+    lista.push({ chave, rotulo: norma ? chaveNorma(norma) : tipo.nome, obrigatorio: e.obrigatorio, tipo });
+  });
+  return lista;
+};
+
+const obrigatoriosMarcados = (exigidos: IDocumentoExigido[], tipos: ITipoDocumentoFornecedor[]): IDocumentoMarcado[] =>
+  documentosMarcados(exigidos, tipos).filter(m => m.obrigatorio);
+
 // Tipos de colaborador cadastrados (ativos), obrigatórios primeiro.
 export const tiposDeColaborador = (tipos: ITipoDocumentoFornecedor[]): ITipoDocumentoFornecedor[] =>
   tipos
@@ -124,13 +158,19 @@ export const tiposDeColaborador = (tipos: ITipoDocumentoFornecedor[]): ITipoDocu
 //   tipo OBRIGATÓRIO sem documento vigente, ou com o documento vencido;
 //   tipo OPCIONAL só quando o documento registrado vence.
 // Tipo opcional nunca registrado não gera pendência.
+// exigidos (marcação do técnico de segurança, etapa "Solicitação docs
+// prestadores"): quando existe, os obrigatórios são os MARCADOS como
+// obrigatórios para este prestador (no "NR aplicável", por norma), no
+// lugar de "obrigatório para todos". undefined = regra antiga.
 export const situacaoColaborador = (
   documentos: IDocumentoColaborador[],
   tipos: ITipoDocumentoFornecedor[],
-  hoje: Date = new Date()
+  hoje: Date = new Date(),
+  exigidos?: IDocumentoExigido[]
 ): ISituacaoColaborador => {
   const deColaborador = tiposDeColaborador(tipos);
   const vigentes = vigentesDoColaborador(documentos, tipos);
+  const marcados = exigidos ? obrigatoriosMarcados(exigidos, deColaborador) : undefined;
 
   const item = (chave: string, rotulo: string, obrigatorio: boolean, tipo?: ITipoDocumentoFornecedor, documento?: IDocumentoColaborador): IItemColaborador => {
     if (!documento) {
@@ -143,21 +183,37 @@ export const situacaoColaborador = (
   const usadas: string[] = [];
   const itens: IItemColaborador[] = [];
 
-  // Obrigatórios: um item por tipo (no "NR aplicável" obrigatório, basta
-  // ter alguma norma vigente; cada norma aparece abaixo).
-  deColaborador.filter(t => t.obrigatorio).forEach(tipo => {
-    if (tipoExigeNorma(tipo.nome)) {
-      const chaves = Object.keys(vigentes).filter(k => k.indexOf(`${tipo.id}|`) === 0);
-      if (chaves.length === 0) {
-        itens.push(item(tipo.id, tipo.nome, true, tipo));
+  if (marcados) {
+    // Marcação do técnico: um item por obrigatório marcado (NR com norma =
+    // aquela norma; NR sem norma = basta alguma norma vigente).
+    marcados.forEach(m => {
+      if (m.chave === m.tipo.id && tipoExigeNorma(m.tipo.nome)) {
+        if (Object.keys(vigentes).filter(k => k.indexOf(`${m.tipo.id}|`) === 0).length === 0) {
+          itens.push(item(m.tipo.id, m.tipo.nome, true, m.tipo));
+        }
+        return;
       }
-      return;
-    }
-    usadas.push(tipo.id);
-    itens.push(item(tipo.id, tipo.nome, true, tipo, vigentes[tipo.id]));
-  });
+      usadas.push(m.chave);
+      itens.push(item(m.chave, m.rotulo, true, m.tipo, vigentes[m.chave]));
+    });
+  } else {
+    // Obrigatórios: um item por tipo (no "NR aplicável" obrigatório, basta
+    // ter alguma norma vigente; cada norma aparece abaixo).
+    deColaborador.filter(t => t.obrigatorio).forEach(tipo => {
+      if (tipoExigeNorma(tipo.nome)) {
+        const chaves = Object.keys(vigentes).filter(k => k.indexOf(`${tipo.id}|`) === 0);
+        if (chaves.length === 0) {
+          itens.push(item(tipo.id, tipo.nome, true, tipo));
+        }
+        return;
+      }
+      usadas.push(tipo.id);
+      itens.push(item(tipo.id, tipo.nome, true, tipo, vigentes[tipo.id]));
+    });
+  }
 
   // Demais documentos vigentes (opcionais, normas, tipos desativados).
+  // Com marcação, só os marcados contam como obrigatórios (acima).
   Object.keys(vigentes)
     .filter(k => usadas.indexOf(k) < 0)
     .forEach(k => {
@@ -165,7 +221,7 @@ export const situacaoColaborador = (
       const tipo = tipoDoDocumento(documento, tipos);
       const nome = tipo ? tipo.nome : documento.tipo;
       const rotulo = tipoExigeNorma(nome) ? (documento.norma || nome) : nome;
-      itens.push(item(k, rotulo, !!tipo && tipo.obrigatorio && tipo.ativo, tipo, documento));
+      itens.push(item(k, rotulo, !marcados && !!tipo && tipo.obrigatorio && tipo.ativo, tipo, documento));
     });
 
   const lista = itens

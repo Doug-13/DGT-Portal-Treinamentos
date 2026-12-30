@@ -110,10 +110,14 @@ describe('Acesso aos colaboradores (serviço)', () => {
 
   it('"Vê sem CPF" não pede o CPF ao Dataverse', async () => {
     const { servico, consultas } = montar();
+    // Só as listas do fornecedor (a sondagem da coluna de marcação não conta).
+    const listas = (): string[] => consultas.filter(c => c.consulta.indexOf('_dgt_fornecedor_value eq') >= 0).map(c => c.consulta);
     await servico.listarColaboradores(ID, false);
-    expect(consultas[0].consulta).not.toContain('dgt_cpf');
+    expect(listas()[0]).not.toContain('dgt_cpf');
+    // Com a coluna da marcação, ela é lida junto.
+    expect(listas()[0]).toContain('dgt_documentosexigidos');
     await servico.listarColaboradores(ID, true);
-    expect(consultas[1].consulta).toContain('dgt_cpf');
+    expect(listas()[1]).toContain('dgt_cpf');
   });
 
   it('lê o nível da pessoa; sem tabela = sem regra', async () => {

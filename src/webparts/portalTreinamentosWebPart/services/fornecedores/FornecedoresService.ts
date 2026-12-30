@@ -62,7 +62,10 @@ import {
   lerSituacaoDocumento,
   ResultadoSancoes,
   SITUACAO_A_CONFERIR,
+  SITUACAO_ATRIBUIDO_PRESTADOR,
   SITUACAO_CONVERTIDO_CONTRATO,
+  SITUACAO_IMPORTADO,
+  IDocumentoExigido,
   STATUS_FORNECEDOR,
   StatusFornecedor,
   TABELAS_FORN,
@@ -135,6 +138,34 @@ import {
 import {
   SugestaoIaFornecedorService
 } from './SugestaoIaFornecedorService';
+
+import {
+  CHAVE_ANEXO_MODELO_PRESTADORES,
+  TIPO_EMAIL_PEDIDO_PRESTADORES,
+  TIPO_EMAIL_PLANILHA_PRESTADORES,
+  assuntoPedidoPrestadores,
+  assuntoPlanilhaPrestadores,
+  bloqueioEnvioPedidoPrestadores,
+  corpoPedidoPrestadores,
+  corpoPlanilhaPrestadores,
+  gravarDocumentosExigidos,
+  lerDocumentosExigidos,
+  montarPedidoCompleto,
+  montarPedidoFaltantes
+} from './documentosPrestadores';
+
+import {
+  IItemImportacao,
+  ehPlanilhaXlsx
+} from './planilhaPrestadores';
+
+import {
+  caminhoDoArquivo
+} from './sugestaoIaDocumento';
+
+import {
+  lerPlanilhaExcel
+} from '../../utils/lerPlanilhaExcel';
 
 import {
   REMETENTE_FORNECEDORES,
@@ -414,6 +445,7 @@ export class FornecedoresService {
   private colunaAplicaA: boolean | undefined;
   private colunaProvidenciadoDgt: boolean | undefined;
   private colunaTipoDocColaborador: boolean | undefined;
+  private colunaDocumentosExigidos: boolean | undefined;
 
   public constructor(
     dataverse: DataverseService,
@@ -547,6 +579,25 @@ export class FornecedoresService {
       }
     }
     return this.colunaTipoDocColaborador;
+  }
+
+  // Coluna da marcação do técnico (dgt_documentosexigidos) já existe?
+  // Sem ela, os prestadores seguem a regra antiga e a marcação avisa.
+  public async temColunaDocumentosExigidos(): Promise<boolean> {
+    if (this.colunaDocumentosExigidos === undefined) {
+      try {
+        await this.dataverse.listarRegistros(TABELAS_FORN.colaborador, '$select=dgt_documentosexigidos&$top=1');
+        this.colunaDocumentosExigidos = true;
+      } catch {
+        this.colunaDocumentosExigidos = false;
+      }
+    }
+    return this.colunaDocumentosExigidos;
+  }
+
+  private async colunasColaborador(verCpf: boolean): Promise<string> {
+    const base = verCpf ? COLUNAS_COLABORADOR : COLUNAS_COLABORADOR.replace(',dgt_cpf', '');
+    return (await this.temColunaDocumentosExigidos()) ? `${base},dgt_documentosexigidos` : base;
   }
 
   // Há documento Vigente da ficha assinada (nome atual ou antigo do tipo)?
@@ -1082,32 +1133,66 @@ export class FornecedoresService {
   // do remetente, não grava). O histórico não leva o endereço.
   // ==========================================================
 
+  // anexarPlanilhaPrestadores: a linha da fila leva a CHAVE do modelo
+  // (dgt_anexos = "modeloPrestadores"); o fluxo central anexa o arquivo.
   public async solicitarDocumentos(
     fornecedor: IFornecedor,
     documentos: string[],
     observacao: string,
-    usuarioNome: string
+    usuarioNome: string,
+    opcoes: { anexarPlanilhaPrestadores?: boolean } = {}
   ): Promise<void> {
     if (!recebeEnvios(fornecedor)) {
       throw new Error(MOTIVO_SEM_ENVIO);
     }
-    const para = destinatarioPedido(fornecedor);
     const lista = documentos.map(d => limitar(d, 200)).filter(Boolean);
     const validacao = validarPedidoDocumentos(fornecedor, lista);
     if (!validacao.ok) {
       throw new Error(validacao.erro);
     }
     verificarSensivel(observacao, ...lista);
+    const comPlanilha = !!opcoes.anexarPlanilhaPrestadores;
 
+    await this.gravarEmailFornecedor(fornecedor, {
+      assunto: assuntoPedidoDocumentos(fornecedor),
+      corpo: corpoPedidoDocumentos(fornecedor, lista, limitar(observacao, 1500), comPlanilha),
+      tipo: TIPO_EMAIL_PEDIDO_DOCUMENTOS,
+      motivo: 'pedidoDocs',
+      anexo: comPlanilha ? CHAVE_ANEXO_MODELO_PRESTADORES : undefined
+    });
+
+    await this.registrarHistorico(fornecedor.id, 'Documentos solicitados por e-mail',
+      `De: ${EMAIL_DOCUMENTOS_FORNECEDORES} · Para: e-mail para pedidos / NF\nDocumentos:\n${lista.map(d => `• ${d}`).join('\n')}` +
+      (comPlanilha ? '\nAnexo: planilha de prestadores terceiros (modelo).' : '') +
+      (observacao.trim() ? `\nObservação: ${limitar(observacao, 1000)}` : ''), usuarioNome);
+  }
+
+  // E-mail ao fornecedor pela fila padrão. Para: sempre o "E-mail para
+  // pedidos / NF"; de: sempre fornecedores@ (sem a coluna do remetente,
+  // não grava). anexo = chave do arquivo (dgt_anexos), nunca um caminho.
+  private async gravarEmailFornecedor(
+    fornecedor: IFornecedor,
+    e: { assunto: string; corpo: string; tipo: string; motivo: string; anexo?: string }
+  ): Promise<void> {
+    if (!(fornecedor.protocolo || '').trim()) {
+      throw new Error('Fornecedor sem protocolo: a resposta não teria como ser vinculada a ele.');
+    }
+    const para = destinatarioPedido(fornecedor);
+    if (!emailValido(para)) {
+      throw new Error('O "E-mail para pedidos / NF" da ficha está vazio ou inválido. Corrija em "Alterar e-mail", ao lado do e-mail no item 1 da ficha.');
+    }
     const linha: Record<string, unknown> = {
-      dgt_name: assuntoPedidoDocumentos(fornecedor),
+      dgt_name: e.assunto.substring(0, 200),
       dgt_para: para.substring(0, 320),
-      dgt_corpo: corpoPedidoDocumentos(fornecedor, lista, limitar(observacao, 1500)),
-      dgt_tipo: TIPO_EMAIL_PEDIDO_DOCUMENTOS,
-      dgt_motivo: `pedidoDocs:${fornecedor.id}:${new Date().getTime()}`.substring(0, 200),
+      dgt_corpo: e.corpo,
+      dgt_tipo: e.tipo,
+      dgt_motivo: `${e.motivo}:${fornecedor.id}:${new Date().getTime()}`.substring(0, 200),
       dgt_status: 'Pendente',
       dgt_remetente: REMETENTE_FORNECEDORES
     };
+    if (e.anexo) {
+      linha.dgt_anexos = e.anexo;
+    }
 
     try {
       await this.dataverse.criarRegistro('dgt_implemail', linha);
@@ -1116,16 +1201,253 @@ export class FornecedoresService {
       if (/dgt_remetente/i.test(m)) {
         // Sem a coluna, o e-mail sairia pela conta padrão, não de fornecedores@.
         throw new Error('A fila de e-mails ainda não tem a coluna do remetente (dgt_remetente). Rode scripts/dataverse/criar-tabelas-fornecedores.ps1.');
+      } else if (/dgt_anexos/i.test(m)) {
+        throw new Error('A fila de e-mails ainda não tem a coluna de anexos (dgt_anexos). Rode scripts/dataverse/criar-tabelas-fornecedores.ps1.');
       } else if (/403|privilege|prvCreate|permiss/i.test(m)) {
         throw new Error('Sem permissão para gravar na fila de e-mails (dgt_implemail). Peça ao administrador o privilégio Criar nessa tabela.');
       } else {
         throw erro;
       }
     }
+  }
 
-    await this.registrarHistorico(fornecedor.id, 'Documentos solicitados por e-mail',
-      `De: ${EMAIL_DOCUMENTOS_FORNECEDORES} · Para: e-mail para pedidos / NF\nDocumentos:\n${lista.map(d => `• ${d}`).join('\n')}` +
+  // ==========================================================
+  // DOCUMENTOS DOS PRESTADORES NA HOMOLOGAÇÃO (etapas da área SEG)
+  // Regras em documentosPrestadores.ts. Nada aqui lê o CPF.
+  // ==========================================================
+
+  // Tipos de documento de prestador (ativos e inativos).
+  public async listarTiposColaborador(): Promise<ITipoDocumentoFornecedor[]> {
+    return (await this.listarTipos()).map(r => this.lerTipo(r))
+      .filter(t => t.aplicaA === 'Colaborador')
+      .sort((a, b) => a.ordem - b.ordem || a.nome.localeCompare(b.nome, 'pt-BR'));
+  }
+
+  // Prestadores (sem CPF), documentos e tipos de um fornecedor.
+  public async dadosPrestadores(fornecedorId: string): Promise<{
+    disponivel: boolean;
+    prestadores: IColaboradorFornecedor[];
+    documentos: IDocumentoColaborador[];
+    tipos: ITipoDocumentoFornecedor[];
+  }> {
+    const [lidos, tipos] = await Promise.all([this.listarColaboradores(fornecedorId, false), this.listarTiposColaborador()]);
+    return { disponivel: lidos.disponivel, prestadores: lidos.colaboradores, documentos: lidos.documentos, tipos };
+  }
+
+  // Marcação do técnico: documentos que se aplicam a cada prestador.
+  // Grava só quem mudou; uma linha no histórico (nomes, sem CPF).
+  public async salvarDocumentosExigidos(
+    fornecedor: IFornecedor,
+    marcacoes: Array<{ prestador: IColaboradorFornecedor; exigidos: IDocumentoExigido[] }>,
+    usuarioNome: string
+  ): Promise<number> {
+    if (!(await this.temColunaDocumentosExigidos())) {
+      throw new Error('A coluna da marcação (dgt_documentosexigidos) ainda não existe em dgt_fornecedorcolaborador. Rode scripts/dataverse/criar-tabelas-fornecedores.ps1.');
+    }
+    const mudaram = marcacoes.filter(m =>
+      gravarDocumentosExigidos(m.exigidos) !== (m.prestador.documentosExigidos ? gravarDocumentosExigidos(m.prestador.documentosExigidos) : ''));
+    for (const m of mudaram) {
+      await this.dataverse.atualizarRegistro(TABELAS_FORN.colaborador, m.prestador.id, {
+        dgt_documentosexigidos: gravarDocumentosExigidos(m.exigidos)
+      });
+    }
+    if (mudaram.length > 0) {
+      await this.registrarHistorico(fornecedor.id, 'Colaborador: documentos exigidos marcados',
+        `Documentos que se aplicam marcados para ${mudaram.length} prestador(es): ` +
+        `${mudaram.slice(0, 20).map(m => m.prestador.nome).join(', ')}${mudaram.length > 20 ? '…' : ''}.`, usuarioNome);
+    }
+    return mudaram.length;
+  }
+
+  // "Pedir planilha de prestadores": e-mail com o modelo anexado.
+  public async pedirPlanilhaPrestadores(fornecedor: IFornecedor, observacao: string, usuarioNome: string): Promise<void> {
+    if (!recebeEnvios(fornecedor)) {
+      throw new Error(MOTIVO_SEM_ENVIO);
+    }
+    verificarSensivel(observacao);
+    await this.gravarEmailFornecedor(fornecedor, {
+      assunto: assuntoPlanilhaPrestadores(fornecedor),
+      corpo: corpoPlanilhaPrestadores(fornecedor, limitar(observacao, 1500)),
+      tipo: TIPO_EMAIL_PLANILHA_PRESTADORES,
+      motivo: 'planilhaPrestadores',
+      anexo: CHAVE_ANEXO_MODELO_PRESTADORES
+    });
+    await this.registrarHistorico(fornecedor.id, 'Colaborador: planilha de prestadores solicitada',
+      `De: ${EMAIL_DOCUMENTOS_FORNECEDORES} · Para: e-mail para pedidos / NF · Anexo: planilha de prestadores terceiros (modelo).` +
       (observacao.trim() ? `\nObservação: ${limitar(observacao, 1000)}` : ''), usuarioNome);
+  }
+
+  // Pedido dos documentos dos prestadores (faltantes = só o que falta).
+  // O e-mail tem o nome de cada prestador e os documentos, nunca o CPF.
+  public async enviarPedidoPrestadores(
+    fornecedor: IFornecedor,
+    faltantes: boolean,
+    observacao: string,
+    usuarioNome: string
+  ): Promise<{ prestadores: number; documentos: number }> {
+    if (!recebeEnvios(fornecedor)) {
+      throw new Error(MOTIVO_SEM_ENVIO);
+    }
+    verificarSensivel(observacao);
+    const dados = await this.dadosPrestadores(fornecedor.id);
+    if (!dados.disponivel) {
+      throw new Error('A tabela de prestadores terceiros ainda não existe no Dataverse.');
+    }
+    const pedido = faltantes
+      ? montarPedidoFaltantes(dados.prestadores, dados.documentos, dados.tipos)
+      : montarPedidoCompleto(dados.prestadores, dados.documentos, dados.tipos);
+    if (faltantes && pedido.length === 0) {
+      throw new Error('Nada a pedir: todos os documentos marcados dos prestadores já foram recebidos e estão válidos.');
+    }
+    if (!faltantes) {
+      const bloqueio = bloqueioEnvioPedidoPrestadores(dados.prestadores, pedido);
+      if (bloqueio) {
+        throw new Error(bloqueio);
+      }
+    }
+    const documentos = pedido.reduce((n, p) => n + p.documentos.length, 0);
+    await this.gravarEmailFornecedor(fornecedor, {
+      assunto: assuntoPedidoPrestadores(fornecedor, faltantes),
+      corpo: corpoPedidoPrestadores(fornecedor, pedido, faltantes, limitar(observacao, 1500)),
+      tipo: TIPO_EMAIL_PEDIDO_PRESTADORES,
+      motivo: faltantes ? 'prestadoresFaltantes' : 'prestadoresPedido'
+    });
+    await this.registrarHistorico(fornecedor.id,
+      faltantes ? 'Colaborador: documentos faltantes solicitados' : 'Colaborador: documentos solicitados por e-mail',
+      `${pedido.length} prestador(es), ${documentos} documento(s):\n` +
+      pedido.slice(0, 30).map(p => `• ${p.nome}: ${p.documentos.map(d => d.rotulo).join(', ')}`).join('\n') +
+      (pedido.length > 30 ? '\n…' : '') +
+      (observacao.trim() ? `\nObservação: ${limitar(observacao, 1000)}` : ''), usuarioNome);
+    return { prestadores: pedido.length, documentos };
+  }
+
+  // ----------------------------------------------------------
+  // Planilha de prestadores (Importar prestadores, aba Documentos)
+  // ----------------------------------------------------------
+
+  // Lê o .xlsx recebido por e-mail, na sessão de quem importa.
+  public async lerPlanilhaPrestadores(recebido: IDocumentoFornecedor): Promise<string[][][]> {
+    if (!this.envio) {
+      throw new Error('A leitura de arquivos do SharePoint não está disponível nesta página.');
+    }
+    if (!ehPlanilhaXlsx(recebido.arquivoNome || recebido.titulo)) {
+      throw new Error('Só planilhas Excel (.xlsx) podem ser importadas.');
+    }
+    const local = caminhoDoArquivo(recebido.arquivoUrl);
+    if (!local || local.site.toLowerCase() !== this.envio.urlSite.toLowerCase()) {
+      throw new Error('O arquivo não está no site Gestão de Fornecedores: abra e cadastre os prestadores à mão.');
+    }
+    let bytes: ArrayBuffer;
+    try {
+      bytes = await this.envio.baixarArquivo(local.caminho);
+    } catch (erro) {
+      throw new Error(`Não foi possível baixar a planilha: ${mensagemErro(erro)}.`);
+    }
+    return lerPlanilhaExcel(bytes);
+  }
+
+  // Grava a importação (só as linhas sem erro e com mudança), tira o
+  // arquivo da fila ("Importado") e o apaga do SharePoint. Exige quem lê
+  // o CPF (perfil de campo): a tela só oferece para "Vê tudo".
+  public async importarPrestadores(
+    fornecedor: IFornecedor,
+    recebido: IDocumentoFornecedor,
+    itens: IItemImportacao[],
+    usuarioNome: string
+  ): Promise<{ gravados: number; avisos: string[] }> {
+    if (recebido.situacao !== SITUACAO_A_CONFERIR) {
+      throw new Error('Este arquivo já foi conferido, importado ou descartado. Atualize a tela.');
+    }
+    const validos = itens.filter(i => i.acao === 'novo' || i.acao === 'atualizar' || i.acao === 'reativar');
+    const avisos: string[] = [];
+    let gravados = 0;
+    for (const i of validos) {
+      const corpo: Record<string, unknown> = { dgt_name: limitar(i.nome, 200), dgt_cpf: i.cpf, dgt_ativo: true };
+      if (i.funcao) {
+        corpo.dgt_funcao = limitar(i.funcao, 120);
+      }
+      try {
+        if (i.acao === 'novo') {
+          await this.dataverse.criarRegistro(TABELAS_FORN.colaborador, {
+            ...corpo,
+            'dgt_Fornecedor@odata.bind': await this.dataverse.referenciaLookup(TABELAS_FORN.fornecedor, fornecedor.id),
+            dgt_responsavelnome: limitar(usuarioNome, 200)
+          });
+        } else if (i.existenteId) {
+          await this.dataverse.atualizarRegistro(TABELAS_FORN.colaborador, i.existenteId, corpo);
+        }
+        gravados++;
+      } catch (erro) {
+        // Sem o CPF na mensagem: só a linha da planilha.
+        avisos.push(`Linha ${i.linha} (${i.nome}) não gravada: ${/dgt_cpf|secured|segura/i.test(mensagemErro(erro))
+          ? 'sem permissão para gravar o CPF (perfil de campo)' : mensagemErro(erro).replace(/\d{11}/g, '[CPF]')}.`);
+      }
+    }
+
+    const contagem = (acao: string): number => validos.filter(i => i.acao === acao).length;
+    const erros = itens.filter(i => i.acao === 'erro').length;
+    await this.dataverse.atualizarRegistro(TABELAS_FORN.documento, recebido.id, {
+      dgt_situacao: SITUACAO_IMPORTADO,
+      dgt_observacoes: limitar(`${recebido.observacoes} Planilha de prestadores importada (${gravados} gravado(s)).`.trim(), 4000),
+      dgt_responsavelnome: limitar(usuarioNome, 200)
+    });
+
+    // O arquivo tem CPF: sai do SharePoint (lixeira do site).
+    let apagado = false;
+    const local = caminhoDoArquivo(recebido.arquivoUrl);
+    if (this.envio && local && local.site.toLowerCase() === this.envio.urlSite.toLowerCase()) {
+      try {
+        await this.envio.excluirArquivo(local.caminho);
+        apagado = true;
+      } catch (erro) {
+        avisos.push(`A planilha não foi apagada do SharePoint (${mensagemErro(erro)}). Apague o arquivo "${recebido.arquivoNome || recebido.titulo}" à mão: ele tem CPF.`);
+      }
+    } else {
+      avisos.push(`Apague a planilha "${recebido.arquivoNome || recebido.titulo}" à mão: ela tem CPF e está fora do site Gestão de Fornecedores.`);
+    }
+
+    await this.registrarHistorico(fornecedor.id, 'Colaborador: planilha de prestadores importada',
+      `Arquivo ${recebido.arquivoNome || recebido.titulo}: ${contagem('novo')} novo(s), ${contagem('atualizar')} atualizado(s), ` +
+      `${contagem('reativar')} reativado(s), ${itens.filter(i => i.acao === 'igual').length} sem mudança, ${erros} com erro (não importados)` +
+      `${gravados < validos.length ? `, ${validos.length - gravados} não gravado(s)` : ''}. CPFs só na coluna protegida.` +
+      (apagado ? ' Planilha apagada do SharePoint.' : ' Planilha NÃO apagada do SharePoint (apagar à mão).'),
+      usuarioNome);
+
+    return { gravados, avisos };
+  }
+
+  // Conferir → Documento de prestador: o arquivo recebido vira documento
+  // do prestador (mesmo arquivo, sem cópia) e sai da fila.
+  public async atribuirDocumentoPrestador(
+    fornecedor: IFornecedor,
+    recebido: IDocumentoFornecedor,
+    prestador: IColaboradorFornecedor,
+    dados: { tipo: ITipoDocumentoFornecedor; norma: string; emissao: string; vencimento: string; observacoes: string },
+    documentosDoPrestador: IDocumentoColaborador[],
+    tiposColaborador: ITipoDocumentoFornecedor[],
+    usuarioNome: string
+  ): Promise<void> {
+    if (recebido.situacao !== SITUACAO_A_CONFERIR) {
+      throw new Error('Este documento já foi conferido ou descartado. Atualize a tela.');
+    }
+    if (!recebido.arquivoUrl) {
+      throw new Error('O arquivo recebido não tem link: registre o documento na tela do prestador.');
+    }
+    await this.registrarDocumentoColaborador(fornecedor, prestador, {
+      tipo: dados.tipo,
+      norma: dados.norma,
+      emissao: dados.emissao,
+      vencimento: dados.vencimento,
+      observacoes: [`Recebido por e-mail (${recebido.arquivoNome || recebido.titulo}).`, (dados.observacoes || '').trim()].filter(Boolean).join(' '),
+      linkArquivo: recebido.arquivoUrl
+    }, documentosDoPrestador, tiposColaborador, usuarioNome);
+
+    const rotulo = tipoExigeNorma(dados.tipo.nome) && dados.norma ? `${dados.tipo.nome} — ${dados.norma}` : dados.tipo.nome;
+    await this.dataverse.atualizarRegistro(TABELAS_FORN.documento, recebido.id, {
+      dgt_situacao: SITUACAO_ATRIBUIDO_PRESTADOR,
+      dgt_observacoes: limitar(`${recebido.observacoes} Atribuído a ${prestador.nome} — ${rotulo}.`.trim(), 4000),
+      dgt_responsavelnome: limitar(usuarioNome, 200)
+    });
   }
 
   // ==========================================================
@@ -1351,7 +1673,7 @@ export class FornecedoresService {
     documentos: IDocumentoColaborador[];
   }> {
     let colaboradores: IColaboradorFornecedor[];
-    const colunas = verCpf ? COLUNAS_COLABORADOR : COLUNAS_COLABORADOR.replace(',dgt_cpf', '');
+    const colunas = await this.colunasColaborador(verCpf);
     try {
       const regs = await this.dataverse.listarRegistros(TABELAS_FORN.colaborador,
         `$select=${colunas}&$filter=_dgt_fornecedor_value eq ${guid(fornecedorId)}&$orderby=dgt_name asc`);
@@ -1385,7 +1707,7 @@ export class FornecedoresService {
   }> {
     try {
       const regs = await this.dataverse.listarRegistros(TABELAS_FORN.colaborador,
-        `$select=${COLUNAS_COLABORADOR.replace(',dgt_cpf', '')}&$filter=dgt_ativo ne false&$orderby=dgt_name asc`);
+        `$select=${await this.colunasColaborador(false)}&$filter=dgt_ativo ne false&$orderby=dgt_name asc`);
       const colunasDoc = (await this.temColunaTipoDocColaborador()) ? `${COLUNAS_DOC_COLABORADOR},_dgt_tipodocumento_value` : COLUNAS_DOC_COLABORADOR;
       const docs = await this.dataverse.listarRegistros(TABELAS_FORN.colaboradorDocumento,
         `$select=${colunasDoc}&$filter=dgt_situacao eq 'Vigente'`);
@@ -2393,7 +2715,8 @@ export class FornecedoresService {
       cpf: normalizarCpf(texto(r, 'dgt_cpf')),
       observacoes: texto(r, 'dgt_observacoes'),
       ativo: r.dgt_ativo !== false,
-      criadoEm: texto(r, 'createdon')
+      criadoEm: texto(r, 'createdon'),
+      documentosExigidos: lerDocumentosExigidos(r.dgt_documentosexigidos)
     };
   }
 

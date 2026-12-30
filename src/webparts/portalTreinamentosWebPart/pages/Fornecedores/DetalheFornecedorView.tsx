@@ -98,6 +98,14 @@ import {
 } from '../../services/fornecedores/contratos';
 
 import {
+  CamposDocumentoPrestador,
+  IDadosDocumentoPrestador,
+  ImportarPrestadoresModal
+} from './PrestadoresHomologacao';
+import {
+  ehPlanilhaXlsx
+} from '../../services/fornecedores/planilhaPrestadores';
+import {
   ALERTA_CNPJ_IA,
   ISugestaoDocumentoIa,
   mostrarBotaoSugestaoIa,
@@ -474,6 +482,9 @@ const DocumentoModal: React.FC<{
 // Valor do select para "este arquivo é um contrato".
 const OPCAO_CONTRATO = '__contrato__';
 
+// Valor do select para "este arquivo é de um prestador terceiro".
+const OPCAO_PRESTADOR = '__prestador__';
+
 // Nome sugerido: o do arquivo, sem extensão e sem o sufixo do Clicksign.
 const nomeSugeridoContrato = (arquivo: string): string =>
   (arquivo || '').replace(/\.[^.]+$/, '').replace(/\s*-\s*Clicksign\s*$/i, '').trim();
@@ -489,7 +500,10 @@ const ConferirDocumentoModal: React.FC<{
   fechar: () => void;
   salvar: (dados: { tipo: ITipoDocumentoFornecedor; emissao: string; vencimento: string; observacoes: string; usouSugestaoIa: boolean }) => Promise<void>;
   salvarContrato: (dados: IDadosContrato) => Promise<void>;
-}> = ({ recebido, tipos, categoria, projetos, iaAtiva, sugerirIa, fechar, salvar, salvarContrato }) => {
+  // Documento de prestador terceiro (só para quem vê os prestadores).
+  prestadores?: { servico: FornecedoresService; fornecedorId: string };
+  salvarPrestador?: (dados: IDadosDocumentoPrestador) => Promise<void>;
+}> = ({ recebido, tipos, categoria, projetos, iaAtiva, sugerirIa, fechar, salvar, salvarContrato, prestadores, salvarPrestador }) => {
 
   // Só tipos da empresa (tipo de colaborador nunca entra no Conferir).
   const ativos = tipos.filter(t => t.ativo && t.aplicaA !== 'Colaborador');
@@ -513,6 +527,8 @@ const ConferirDocumentoModal: React.FC<{
   const [falhaIa, setFalhaIa] = React.useState('');
 
   const ehContrato = tipoId === OPCAO_CONTRATO;
+  const ehPrestador = tipoId === OPCAO_PRESTADOR;
+  const [dadosPrestador, setDadosPrestador] = React.useState<{ dados?: IDadosDocumentoPrestador; problema: string }>({ problema: '' });
   const tipo = ativos.filter(t => t.id === tipoId)[0];
 
   // Preenche só o que a IA trouxe; a analista confere e confirma.
@@ -557,7 +573,12 @@ const ConferirDocumentoModal: React.FC<{
   };
 
   const confirmar = async (): Promise<void> => {
-    if (ehContrato) {
+    if (ehPrestador) {
+      if (!dadosPrestador.dados || !salvarPrestador) {
+        setErro(dadosPrestador.problema || 'Complete os dados do documento do prestador.');
+        return;
+      }
+    } else if (ehContrato) {
       const problema = validarContrato(contrato);
       if (problema) {
         setErro(problema);
@@ -570,7 +591,9 @@ const ConferirDocumentoModal: React.FC<{
     setGravando(true);
     setErro('');
     try {
-      if (ehContrato) {
+      if (ehPrestador && dadosPrestador.dados && salvarPrestador) {
+        await salvarPrestador(dadosPrestador.dados);
+      } else if (ehContrato) {
         await salvarContrato(contrato);
       } else if (tipo) {
         await salvar({ tipo, emissao, vencimento, observacoes, usouSugestaoIa: usouSugestao(sugestao, { tipoId, emissao, vencimento }) });
@@ -591,7 +614,7 @@ const ConferirDocumentoModal: React.FC<{
         <>
           <button type="button" style={botao('secundario', gravando)} disabled={gravando} onClick={fechar}>Cancelar</button>
           <button type="button" style={botao('principal', gravando)} disabled={gravando} onClick={() => { confirmar().catch(() => undefined); }}>
-            {gravando ? 'Gravando…' : ehContrato ? 'Registrar contrato' : 'Confirmar documento'}
+            {gravando ? 'Gravando…' : ehContrato ? 'Registrar contrato' : ehPrestador ? 'Atribuir ao prestador' : 'Confirmar documento'}
           </button>
         </>
       )}
@@ -603,7 +626,7 @@ const ConferirDocumentoModal: React.FC<{
         {recebido.observacoes && <div style={ajuda}>{recebido.observacoes}</div>}
       </div>
 
-      {mostrarBotaoSugestaoIa(!!iaAtiva && !!sugerirIa, recebido) && !ehContrato && (
+      {mostrarBotaoSugestaoIa(!!iaAtiva && !!sugerirIa, recebido) && !ehContrato && !ehPrestador && (
         <div style={{ display: 'flex', gap: '10px', alignItems: 'center', flexWrap: 'wrap', marginBottom: '10px' }}>
           <button type="button" style={botao('secundario', sugerindo || gravando)} disabled={sugerindo || gravando}
             onClick={() => { pedirSugestao().catch(() => undefined); }}>
@@ -631,6 +654,7 @@ const ConferirDocumentoModal: React.FC<{
         }}>
           <option value="">Escolha…</option>
           <option value={OPCAO_CONTRATO}>Contrato (aba Contratos)</option>
+          {prestadores && salvarPrestador && <option value={OPCAO_PRESTADOR}>Documento de prestador terceiro (ASO, NR…)</option>}
           {daCategoria.length > 0 && (
             <optgroup label="Da categoria do fornecedor">
               {daCategoria.map(t => <option key={t.id} value={t.id}>{t.nome}</option>)}
@@ -650,7 +674,16 @@ const ConferirDocumentoModal: React.FC<{
         </div>
       )}
 
-      {!ehContrato && (
+      {ehPrestador && prestadores && (
+        <CamposDocumentoPrestador
+          servico={prestadores.servico}
+          fornecedorId={prestadores.fornecedorId}
+          nomeArquivo={recebido.arquivoNome || recebido.titulo}
+          aoMudar={(dados, problema) => setDadosPrestador({ dados, problema })}
+        />
+      )}
+
+      {!ehContrato && !ehPrestador && (
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '10px 14px', marginTop: '10px' }}>
         <div>
           <label style={rotulo} htmlFor="conf-emissao">Emissão{seloIa(!!sugestao && !!sugestao.dataEmissao && sugestao.dataEmissao === emissao)}</label>
@@ -665,7 +698,7 @@ const ConferirDocumentoModal: React.FC<{
 
       )}
 
-      {!ehContrato && (
+      {!ehContrato && !ehPrestador && (
       <div style={{ marginTop: '10px' }}>
         <label style={rotulo} htmlFor="conf-obs">Observações</label>
         <textarea id="conf-obs" style={{ ...campo, resize: 'vertical' }} rows={2} value={observacoes} onChange={e => setObservacoes(e.target.value)} />
@@ -714,6 +747,9 @@ const DetalheFornecedorView: React.FC<{
   const [registrar, setRegistrar] = React.useState<ITipoDocumentoFornecedor | undefined>(undefined);
   const [verAnteriores, setVerAnteriores] = React.useState(false);
   const [conferir, setConferir] = React.useState<IDocumentoFornecedor | undefined>(undefined);
+  // Planilha de prestadores (.xlsx) a importar (só quem vê o CPF).
+  const [importar, setImportar] = React.useState<IDocumentoFornecedor | undefined>(undefined);
+  const podeImportarPrestadores = podeVerCpfColaborador(nivelColaboradores) && servico.envioDisponivel;
   const [descartando, setDescartando] = React.useState('');
   const [projetos, setProjetos] = React.useState<string[]>([]);
   // Sugestão da IA no Conferir: o plugin diz se está ligada (padrão: não).
@@ -998,6 +1034,10 @@ const DetalheFornecedorView: React.FC<{
                         {d.arquivoUrl ? <a href={d.arquivoUrl} target="_blank" rel="noopener noreferrer" style={{ color: COR.azul }}>abrir</a> : '—'}
                       </td>
                       <td style={{ ...celula, textAlign: 'right', whiteSpace: 'nowrap' }}>
+                        {podeImportarPrestadores && ehPlanilhaXlsx(d.arquivoNome || d.titulo) && (
+                          <><button type="button" style={botao('secundario')} title="Planilha de prestadores terceiros (Nome, CPF, Função)"
+                            onClick={() => setImportar(d)}>Importar prestadores</button>{' '}</>
+                        )}
                         <button type="button" style={botao('principal')} onClick={() => {
                           setConferir(d);
                           servico.listarContratos()
@@ -1303,6 +1343,16 @@ const DetalheFornecedorView: React.FC<{
           iaAtiva={iaAtiva}
           sugerirIa={() => servico.sugestaoIa.sugerir(fornecedor, conferir, tipos)}
           fechar={() => setConferir(undefined)}
+          prestadores={verColaboradoresPermitido ? { servico, fornecedorId: fornecedor.id } : undefined}
+          salvarPrestador={verColaboradoresPermitido ? async dados => {
+            await servico.atribuirDocumentoPrestador(fornecedor, conferir, dados.prestador,
+              { tipo: dados.tipo, norma: dados.norma, emissao: dados.emissao, vencimento: dados.vencimento, observacoes: dados.observacoes },
+              dados.documentosDoPrestador, dados.tipos, usuarioNome);
+            setConferir(undefined);
+            setHistorico(undefined);
+            const aviso = await avancarSeCompleta(await carregarDocumentos());
+            await aoAlterar(`${dados.prestador.nome}: ${dados.tipo.nome}${dados.norma ? ` (${dados.norma})` : ''} atribuído.${aviso}`);
+          } : undefined}
           salvarContrato={async dados => {
             await servico.converterEmContrato(fornecedor, conferir, dados, usuarioNome);
             setConferir(undefined);
@@ -1317,6 +1367,22 @@ const DetalheFornecedorView: React.FC<{
             setHistorico(undefined);
             const aviso = await avancarSeCompleta(await carregarDocumentos());
             await aoAlterar(`${dados.tipo.nome}: conferido.${aviso}`);
+          }}
+        />
+      )}
+
+      {importar && (
+        <ImportarPrestadoresModal
+          servico={servico}
+          fornecedor={fornecedor}
+          recebido={importar}
+          usuarioNome={usuarioNome}
+          fechar={() => setImportar(undefined)}
+          aoImportar={async aviso => {
+            setImportar(undefined);
+            setHistorico(undefined);
+            const avanco = await avancarSeCompleta(await carregarDocumentos());
+            await aoAlterar(`${aviso}${avanco}`);
           }}
         />
       )}

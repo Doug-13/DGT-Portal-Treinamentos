@@ -43,6 +43,16 @@ namespace DGT.Treinamentos.Plugins
             return Servico;
         }
 
+        // Categoria com prestadores terceiros (externo ou interno)? O Fluxo 1
+        // usa a resposta do receberFicha para anexar a planilha de
+        // prestadores ao primeiro e-mail (docs/fornecedores.md, seção 7g).
+        public static bool EhPrestador(string categoria)
+        {
+            var c = Normalizar(categoria);
+            return string.Equals(c, PrestadorExterno, StringComparison.OrdinalIgnoreCase)
+                || string.Equals(c, PrestadorInterno, StringComparison.OrdinalIgnoreCase);
+        }
+
         // dgt_tipodocumentofornecedor.dgt_categorias ("A;B"; vazio = todas)
         // vale para a categoria do fornecedor? Compara os nomes atuais.
         public static bool TipoSeAplica(string categoriasDoTipo, string categoria)

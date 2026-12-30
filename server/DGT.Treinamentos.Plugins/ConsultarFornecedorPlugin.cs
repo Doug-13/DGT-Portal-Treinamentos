@@ -2229,7 +2229,10 @@ namespace DGT.Treinamentos.Plugins
                 ["razaoSocial"] = gravado.GetAttributeValue<string>("dgt_name") ?? string.Empty,
                 ["pasta"] = DocumentosRecebidosFornecedor.NomePasta(gravado.GetAttributeValue<string>("dgt_name"), id),
                 ["dadosBancariosAlterados"] = !novo && bancoAlterado,
-                ["documentosPendentes"] = new JArray(DocumentosParaEnviar(sistema, categoria).Cast<object>().ToArray())
+                ["documentosPendentes"] = new JArray(DocumentosParaEnviar(sistema, categoria).Cast<object>().ToArray()),
+                // Prestador (externo ou interno): o Fluxo 1 anexa a planilha de
+                // prestadores terceiros (Nome, CPF, Função) ao primeiro e-mail.
+                ["anexarPlanilhaPrestadores"] = CategoriasFornecedor.EhPrestador(categoria)
             };
         }
 

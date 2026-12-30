@@ -110,7 +110,25 @@ export const ETAPAS_FLUXO_HOMOLOGACAO = {
   documentosPendentes: 'documentos-pendentes',
   analiseSuprimentos: 'analise-suprimentos',
   analiseJuridico: 'analise-juridico',
+  // Documentos dos prestadores terceiros (área SEG, antes de Integrações).
+  solicitacaoDocsPrestadores: 'solicitacao-docs-prestadores',
+  aguardandoEnvioPrestadores: 'aguardando-envio-prestadores',
   integracoes: 'integracoes'
+};
+
+// Resultados das ações das etapas dos prestadores (pacote SUP-HOM).
+export const RESULTADOS_PRESTADORES = {
+  // Solicitação docs prestadores → Aguardando envio: grava o e-mail com os
+  // documentos de cada prestador.
+  pedidoEnviado: 'pedidoEnviado',
+  // Solicitação docs prestadores → Integração, sem pedido (não há prestadores).
+  semPrestadores: 'semPrestadores',
+  // Aguardando envio → Integração.
+  documentosRecebidos: 'documentosRecebidos',
+  // Integração → Aguardando envio: grava o e-mail só com o que falta.
+  solicitarFaltantes: 'solicitarFaltantes',
+  // Integração → Homologado (travada com obrigatório faltando, salvo justificativa).
+  integracoesConcluidas: 'integracoesConcluidas'
 };
 
 const MAPA_ETAPA_KANBAN: Record<string, EtapaHomologacao> = {
@@ -118,8 +136,17 @@ const MAPA_ETAPA_KANBAN: Record<string, EtapaHomologacao> = {
   'documentos-pendentes': 'Documentos pendentes',
   'analise-suprimentos': 'Em análise',
   'analise-juridico': 'Aguardando Jurídico',
+  'solicitacao-docs-prestadores': 'Docs prestadores',
+  'aguardando-envio-prestadores': 'Aguardando envio',
   'integracoes': 'Integrações'
 };
+
+// Etapas em que o painel "Documentos dos prestadores" aparece no card.
+export const ETAPAS_PAINEL_PRESTADORES = [
+  'solicitacao-docs-prestadores',
+  'aguardando-envio-prestadores',
+  'integracoes'
+];
 
 const semAcento = (valor: string): string =>
   (valor || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').trim();
@@ -135,6 +162,8 @@ export const etapaKanbanDoFluxo = (elementoId: string, elementoNome: string, con
     return direta;
   }
   const nome = semAcento(elementoNome);
+  if (nome.indexOf('aguardando envio') >= 0) { return 'Aguardando envio'; }
+  if (nome.indexOf('prestador') >= 0) { return 'Docs prestadores'; }
   if (nome.indexOf('integra') >= 0) { return 'Integrações'; }
   if (nome.indexOf('juridic') >= 0) { return 'Aguardando Jurídico'; }
   if (nome.indexOf('document') >= 0) { return 'Documentos pendentes'; }
@@ -169,7 +198,27 @@ export const CAMPOS_FLUXO_HOMOLOGACAO = {
   // "Sim" = passa pela etapa Integrações depois do Jurídico (gateway no fluxo).
   encaminharIntegracoes: 'encaminharIntegracoes',
   // Obrigatória quando encaminharIntegracoes = "Não" (regra do portal).
-  justificativaSemIntegracoes: 'justificativaSemIntegracoes'
+  justificativaSemIntegracoes: 'justificativaSemIntegracoes',
+  // "Integrações concluídas" com documento obrigatório de prestador
+  // faltando: só com esta justificativa (histórico e relatório).
+  justificativaPendenciasPrestadores: 'justificativaPendenciasPrestadores'
+};
+
+// Trava de "Integrações concluídas": prestador com documento obrigatório
+// faltando ou vencido só passa com justificativa. pendencias = texto de
+// cada pendência ("Nome: ASO, NR-35"). Vazio = pode seguir.
+export const bloqueioConclusaoIntegracoes = (
+  elementoAtual: string,
+  resultadoAcao: string,
+  valores: Record<string, string>,
+  pendencias: string[]
+): string => {
+  if (elementoAtual !== ETAPAS_FLUXO_HOMOLOGACAO.integracoes || resultadoAcao !== RESULTADOS_PRESTADORES.integracoesConcluidas) { return ''; }
+  if (pendencias.length === 0) { return ''; }
+  if ((valores[CAMPOS_FLUXO_HOMOLOGACAO.justificativaPendenciasPrestadores] || '').trim()) { return ''; }
+  const lista = pendencias.slice(0, 5).join('; ') + (pendencias.length > 5 ? `; e mais ${pendencias.length - 5}` : '');
+  return `Há documentos obrigatórios de prestadores faltando ou vencidos (${lista}). ` +
+    'Peça os faltantes ou, para concluir mesmo assim, preencha "Justificativa (pendências dos prestadores)".';
 };
 
 // Integrações = "Não" exige justificativa ao enviar ao Jurídico. O motor
@@ -190,7 +239,11 @@ export const bloqueioJustificativaIntegracoes = (
 export const textoIntegracoes = (valores: Record<string, string> | undefined): string => {
   const v = valores || {};
   const resposta = (v[CAMPOS_FLUXO_HOMOLOGACAO.encaminharIntegracoes] || '').trim();
-  if (resposta === 'Sim') { return 'Sim — passa por Integrações (Segurança) depois do Jurídico'; }
+  if (resposta === 'Sim') {
+    const pendencias = (v[CAMPOS_FLUXO_HOMOLOGACAO.justificativaPendenciasPrestadores] || '').trim();
+    return 'Sim — passa por Integrações (Segurança) depois do Jurídico' +
+      (pendencias ? ` · concluída com pendências de documentos dos prestadores: ${pendencias}` : '');
+  }
   if (resposta === 'Não') {
     const justificativa = (v[CAMPOS_FLUXO_HOMOLOGACAO.justificativaSemIntegracoes] || '').trim();
     return `Não${justificativa ? ` — ${justificativa}` : ''}`;

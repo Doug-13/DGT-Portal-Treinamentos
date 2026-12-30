@@ -38,5 +38,16 @@ namespace DGT.Treinamentos.Plugins.Tests
             Assert.True(CategoriasFornecedor.TipoSeAplica("", "Material"));
             Assert.False(CategoriasFornecedor.TipoSeAplica("Material", "Serviço"));
         }
+
+        [Fact]
+        public void Prestador_externo_ou_interno_recebe_a_planilha_de_prestadores()
+        {
+            Assert.True(CategoriasFornecedor.EhPrestador(CategoriasFornecedor.PrestadorExterno));
+            Assert.True(CategoriasFornecedor.EhPrestador(CategoriasFornecedor.PrestadorInterno));
+            Assert.True(CategoriasFornecedor.EhPrestador("Terceirizado em campo"));
+            Assert.False(CategoriasFornecedor.EhPrestador("Material"));
+            Assert.False(CategoriasFornecedor.EhPrestador(""));
+            Assert.False(CategoriasFornecedor.EhPrestador(null));
+        }
     }
 }

@@ -195,6 +195,22 @@ export class SharePointDocumentoService {
     return resposta.arrayBuffer();
   }
 
+  // Manda o arquivo para a lixeira do site (como "Excluir" no SharePoint).
+  // Usado ao importar a planilha de prestadores (o CPF só fica na coluna
+  // protegida). Arquivo que já não existe (404) conta como apagado.
+  public async excluirArquivo(caminhoServidor: string): Promise<void> {
+    const resposta = await this.client.post(
+      `${this.siteUrl}/_api/web/GetFileByServerRelativePath(decodedurl='${encodeURIComponent(escaparOData(caminhoServidor))}')/recycle()`,
+      SPHttpClient.configurations.v1,
+      { headers: { Accept: 'application/json;odata=nometadata' } }
+    );
+    if (!resposta.ok && resposta.status !== 404) {
+      throw new Error(resposta.status === 401 || resposta.status === 403
+        ? 'sem permissão para apagar o arquivo no SharePoint'
+        : `o SharePoint não apagou o arquivo (${resposta.status})`);
+    }
+  }
+
   private async criarBibliotecaDocumentos():
     Promise<void> {
 
