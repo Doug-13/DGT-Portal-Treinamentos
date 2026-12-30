@@ -277,6 +277,11 @@ export interface IExecucaoFluxoBom {
   preparar?: () => Promise<void>;
   // Desfaz o preparo se o fluxo recusar a ação.
   desfazer?: () => Promise<void>;
+  // "Executar ação como administrador" (menu ⋮): o Administrador do
+  // Sistema age sem ser responsável pela etapa; o comentário é a
+  // justificativa (obrigatório) e o histórico marca a ação como
+  // administrativa.
+  comoAdministrador?: boolean;
 }
 
 export interface IDependenciasFluxoBom {
@@ -920,7 +925,17 @@ export class BomFluxoService {
 
     let valores = await execucao.valores();
 
-    if (!this.podeAgir(antes, bom, contexto, valores)) {
+    const comoAdministrador = !!execucao.comoAdministrador;
+    if (comoAdministrador) {
+      if (contexto.perfil !== 'Administrador') {
+        return { ok: false, erros: ['Somente o Administrador do Sistema pode executar ações como administrador.'], avisos: [] };
+      }
+      if (!(execucao.comentario || '').trim()) {
+        return { ok: false, erros: ['Informe no comentário a justificativa da ação executada como administrador.'], avisos: [] };
+      }
+    }
+
+    if (!comoAdministrador && !this.podeAgir(antes, bom, contexto, valores)) {
       return { ok: false, erros: [`${contexto.nome} não é responsável pela etapa "${elemento.nome}".`], avisos: [] };
     }
 
@@ -972,7 +987,8 @@ export class BomFluxoService {
             acaoChave: acao.chave,
             comentario: execucao.comentario,
             valores,
-            ator: this.ator(antes.definicao, bom, contexto, this.valoresConsolidados(antes.instancia, valores))
+            ator: this.ator(antes.definicao, bom, contexto, this.valoresConsolidados(antes.instancia, valores)),
+            ...(comoAdministrador ? { comoAdministrador: true } : {})
           },
           this.contextoExecucao(bom, valores)
         );
@@ -1005,6 +1021,48 @@ export class BomFluxoService {
       }
     }
 
+    return { ok: true, erros: [], avisos, estado: depois };
+  }
+
+  // "Editar como administrador" (menu ⋮): corrige campos do fluxo sem
+  // mudar de etapa; fica no histórico como edição administrativa.
+  public async editarComoAdministrador(
+    bom: IBomRegistro,
+    contexto: IContextoAcesso,
+    valores: Record<string, string>,
+    comentario: string
+  ): Promise<IResultadoFluxoBom> {
+    if (contexto.perfil !== 'Administrador') {
+      return { ok: false, erros: ['Somente o Administrador do Sistema pode editar como administrador.'], avisos: [] };
+    }
+    const antes = await this.carregar(bom.id);
+    if (!antes) {
+      return { ok: false, erros: ['O fluxo deste B.O.M. ainda não foi iniciado.'], avisos: [] };
+    }
+    if (antes.instancia.status !== 'emAndamento') {
+      return { ok: false, erros: ['Somente B.O.M. com o fluxo em andamento podem ser editados.'], avisos: [] };
+    }
+    let resultado;
+    try {
+      resultado = await this.fluxo.editarCamposAdministrador(
+        bom.id,
+        { valores, comentario, ator: this.ator(antes.definicao, bom, contexto, this.valoresConsolidados(antes.instancia, valores)) },
+        this.contextoExecucao(bom, valores)
+      );
+    } catch (erro) {
+      return { ok: false, erros: [mensagem(erro)], avisos: [] };
+    }
+    if (!resultado.ok) {
+      return { ok: false, erros: resultado.erros, avisos: resultado.avisos || [] };
+    }
+    const avisos = (resultado.avisos || []).slice();
+    const depois = await this.carregar(bom.id);
+    if (depois) {
+      const aviso = await this.sincronizar(bom, depois);
+      if (aviso) {
+        avisos.push(aviso);
+      }
+    }
     return { ok: true, erros: [], avisos, estado: depois };
   }
 

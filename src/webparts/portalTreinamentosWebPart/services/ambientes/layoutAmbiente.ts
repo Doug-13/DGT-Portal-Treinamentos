@@ -140,10 +140,14 @@ const gerarId = (): string =>
 // Etapas do fluxo na ordem do processo
 // ------------------------------------------------------------
 
-// Etapas humanas na ordem em que o processo as percorre: busca em
-// largura a partir do Início, seguindo as ligações (decisões e tarefas
-// automáticas são atravessadas, não aparecem). Ligações de exceção
-// (devolver/retornar) ficam por último, para não bagunçar a ordem.
+// Etapas humanas na ordem em que o processo as percorre. Cada etapa fica
+// depois de TODAS as que podem vir antes dela (caminho mais longo a
+// partir do Início): uma etapa opcional (ex.: "Suprimentos" só no edital)
+// aparece antes da etapa que vem depois dela nos dois caminhos (ex.:
+// "Cálculo de HH"). Ligações de exceção (devolver/retornar) e voltas no
+// fluxo (ex.: "houve alterações → volta ao B.O.M. pronto") não contam
+// para a ordem. Decisões e tarefas automáticas são atravessadas, não
+// aparecem. Empate: a ordem da busca em largura.
 export const etapasDoFluxo = (
   definicao?: IFluxoDefinicao
 ): IFluxoElemento[] => {
@@ -153,36 +157,75 @@ export const etapasDoFluxo = (
   }
 
   const inicio = definicao.elementos.find(item => item.tipo === 'inicio');
-  const ordem: IFluxoElemento[] = [];
-  const visitados: string[] = [];
-  const fila: string[] = inicio ? [inicio.id] : [];
+  const ehEtapa = (elemento?: IFluxoElemento): boolean =>
+    !!elemento && (elemento.tipo === 'tarefaHumana' || elemento.tipo === 'subprocesso');
+  const saidas = (id: string, comExcecao: boolean): string[] =>
+    definicao.transicoes
+      .filter(item => item.origemId === id && (comExcecao || !item.excecao))
+      .sort((a, b) => Number(a.excecao) - Number(b.excecao))
+      .map(item => item.destinoId);
 
+  // Busca em largura (todas as ligações): alcance e desempate.
+  const ordemBusca: string[] = [];
+  const fila: string[] = inicio ? [inicio.id] : [];
   while (fila.length > 0) {
     const id = fila.shift() as string;
-    if (visitados.indexOf(id) >= 0) {
+    if (ordemBusca.indexOf(id) >= 0) {
       continue;
     }
-    visitados.push(id);
-
-    const elemento = definicao.elementos.find(item => item.id === id);
-    if (!elemento) {
-      continue;
-    }
-    // Etapas com pessoas e subprocessos (ex.: "Criar B.O.M.") entram
-    // na sequência.
-    if (elemento.tipo === 'tarefaHumana' || elemento.tipo === 'subprocesso') {
-      ordem.push(elemento);
-    }
-
-    definicao.transicoes
-      .filter(item => item.origemId === id)
-      .sort((a, b) => Number(a.excecao) - Number(b.excecao))
-      .forEach(item => fila.push(item.destinoId));
+    ordemBusca.push(id);
+    saidas(id, true).forEach(destino => fila.push(destino));
   }
+
+  // Profundidade: ligações normais, sem as que voltam para trás (destino
+  // ainda aberto na busca em profundidade).
+  const nivel: Record<string, number> = {};
+  const posOrdem: string[] = [];
+  const aberto: Record<string, boolean> = {};
+  const visto: Record<string, boolean> = {};
+  const avante: Record<string, string[]> = {};
+  const visitar = (id: string): void => {
+    visto[id] = true;
+    aberto[id] = true;
+    avante[id] = [];
+    saidas(id, false).forEach(destino => {
+      if (aberto[destino]) {
+        return;
+      }
+      avante[id].push(destino);
+      if (!visto[destino]) {
+        visitar(destino);
+      }
+    });
+    aberto[id] = false;
+    posOrdem.push(id);
+  };
+  if (inicio) {
+    visitar(inicio.id);
+    nivel[inicio.id] = 0;
+  }
+  // Ordem topológica = pós-ordem invertida; caminho mais longo.
+  posOrdem.slice().reverse().forEach(id => {
+    (avante[id] || []).forEach(destino => {
+      nivel[destino] = Math.max(nivel[destino] !== undefined ? nivel[destino] : 0, (nivel[id] || 0) + 1);
+    });
+  });
+  // Só alcançadas por exceção: logo depois de quem as alcança.
+  ordemBusca.forEach(id => {
+    if (nivel[id] === undefined) {
+      const origens = definicao.transicoes.filter(item => item.destinoId === id && nivel[item.origemId] !== undefined);
+      nivel[id] = origens.length > 0 ? Math.max(...origens.map(item => nivel[item.origemId])) + 1 : ordemBusca.length;
+    }
+  });
+
+  const ordem = ordemBusca
+    .map(id => definicao.elementos.find(item => item.id === id))
+    .filter((elemento): elemento is IFluxoElemento => ehEtapa(elemento))
+    .sort((a, b) => (nivel[a.id] - nivel[b.id]) || (ordemBusca.indexOf(a.id) - ordemBusca.indexOf(b.id)));
 
   // Etapas soltas (sem caminho a partir do Início) vão ao final.
   definicao.elementos
-    .filter(item => (item.tipo === 'tarefaHumana' || item.tipo === 'subprocesso') && visitados.indexOf(item.id) < 0)
+    .filter(item => ehEtapa(item) && ordemBusca.indexOf(item.id) < 0)
     .forEach(item => ordem.push(item));
 
   return ordem;

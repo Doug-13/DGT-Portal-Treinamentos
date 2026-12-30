@@ -114,7 +114,9 @@ import {
   IUsuarioAreaAdmin
 } from '../../services/AreaAdminService';
 
-import PainelFluxoOrcamento from '../Orcamento/PainelFluxoOrcamento';
+import PainelFluxoOrcamento, { CamposLeituraFluxo } from '../Orcamento/PainelFluxoOrcamento';
+import MenuAdministrador from '../../components/fluxo/MenuAdministradorFluxo';
+import { estadoDaEtapa, etapasDoFluxo } from '../../services/ambientes/layoutAmbiente';
 
 import HistoricoFluxoBom from './HistoricoFluxoBom';
 import RodapeAcoes, { EncaixesRodapeContext } from './RodapeAcoes';
@@ -147,6 +149,7 @@ import {
   cartao,
   envioFechado,
   formatarData,
+  formatarDataHora,
   formatarNumero
 } from './arquiteturaComum';
 
@@ -307,6 +310,17 @@ const IconeX: React.FC = () => (
 
 type AbaBom = 'demanda' | 'gonogo' | 'kit' | 'hh' | 'pronto';
 
+// Etapa da sequência do cabeçalho (lida do fluxo publicado).
+interface IEtapaSequenciaBom {
+  id: string;
+  nome: string;
+  estado: 'concluida' | 'atual' | 'futura';
+  resumo: string;
+  // Tela do módulo que a etapa abre (sem tela: mostra os campos dela).
+  aba?: AbaBom;
+  travada?: boolean;
+}
+
 const ABA_DO_PASSO: Record<number, AbaBom> = { 1: 'demanda', 2: 'gonogo', 3: 'kit', 4: 'hh', 5: 'pronto', 6: 'pronto', 7: 'pronto' };
 
 // Etapa em que o B.O.M. está → aba que abre.
@@ -333,7 +347,14 @@ const CabecalhoBom: React.FC<{
   revisoesAnteriores?: string[];
   revisaoVista?: string;
   onRevisao?: (revisao: string) => void;
-}> = ({ bom, demanda, etapa, ultima, aba, onAba, onVoltar, revisoesAnteriores = [], revisaoVista = '', onRevisao }) => {
+  // Sequência lida do FLUXO publicado (etapas com pessoas, na ordem do
+  // processo): muda sozinha quando o fluxo muda. Sem fluxo, os passos fixos.
+  sequencia?: IEtapaSequenciaBom[];
+  etapaVista?: string;
+  onEtapaFluxo?: (etapa: IEtapaSequenciaBom) => void;
+  // Botões à direita do título (ex.: menu ⋮ do administrador).
+  acoes?: React.ReactNode;
+}> = ({ bom, demanda, etapa, ultima, aba, onAba, onVoltar, revisoesAnteriores = [], revisaoVista = '', onRevisao, sequencia, etapaVista, onEtapaFluxo, acoes }) => {
 
   const atual = ETAPAS[etapa].passo;
   const bloqueado = etapa === 'Bloqueado no Go/No-Go' || etapa === 'Encerrado (NO-GO)';
@@ -465,10 +486,69 @@ const CabecalhoBom: React.FC<{
 
         <strong style={{ fontSize: '15px', color: ESCURO.texto }}>{titulo}</strong>
 
-        <span style={{ fontSize: '12.5px', color: ESCURO.texto2 }}>{meta}</span>
+        <span style={{ fontSize: '12.5px', color: ESCURO.texto2, flex: 1, minWidth: '160px' }}>{meta}</span>
+
+        {acoes}
       </div>
 
-      {/* Linha 2: etapas */}
+      {/* Linha 2: etapas do fluxo publicado */}
+      {sequencia && sequencia.length > 0 && (
+        <div role="list" aria-label="Sequência de atividades do fluxo" style={{ display: 'flex', alignItems: 'center', marginTop: '14px', overflowX: 'auto', paddingBottom: '6px' }}>
+          {sequencia.map((item, indice) => {
+            const concluida = item.estado === 'concluida';
+            const corrente = item.estado === 'atual';
+            const marcada = etapaVista === item.id || (!etapaVista && !!item.aba && item.aba === aba && corrente);
+            const corBorda = item.travada ? ESCURO.vermelho : corrente ? ESCURO.azul : concluida ? ESCURO.verde : '#CBD5E1';
+            return (
+              <React.Fragment key={item.id}>
+                <button
+                  type="button"
+                  role="listitem"
+                  data-estado={item.estado}
+                  aria-current={corrente ? 'step' : undefined}
+                  title={`${indice + 1}. ${item.nome} — ${concluida ? 'concluída' : corrente ? 'etapa atual' : 'a fazer'}`}
+                  onClick={() => { if (onEtapaFluxo) { onEtapaFluxo(item); } }}
+                  style={{
+                    display: 'flex', alignItems: 'flex-start', gap: '8px', flex: '0 0 auto',
+                    width: corrente ? '200px' : '170px', padding: corrente ? '9px 11px' : '7px 10px', borderRadius: '10px',
+                    border: `${corrente ? 2 : 1}px solid ${corBorda}`,
+                    background: corrente ? ESCURO.azul : concluida ? '#E7F6EC' : '#F7F9FB',
+                    boxShadow: corrente ? '0 4px 12px rgba(11,92,171,.25)' : marcada ? `0 0 0 3px ${concluida ? 'rgba(16,124,16,.18)' : 'rgba(100,116,139,.18)'}` : 'none',
+                    cursor: 'pointer', fontFamily: FONTE, textAlign: 'left'
+                  }}
+                >
+                  <span style={{
+                    width: '24px', height: '24px', borderRadius: '50%', flexShrink: 0, display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
+                    background: item.travada ? ESCURO.vermelho : corrente ? '#FFFFFF' : concluida ? ESCURO.verde : '#E2E8F0',
+                    color: item.travada ? '#FFFFFF' : corrente ? ESCURO.azul : concluida ? '#FFFFFF' : ESCURO.texto2,
+                    fontSize: '12px', fontWeight: 800
+                  }}>
+                    {item.travada ? <IconeX /> : concluida ? <IconeCheck /> : indice + 1}
+                  </span>
+                  <span style={{ minWidth: 0 }}>
+                    <strong style={{
+                      display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden',
+                      fontSize: corrente ? '13px' : '12.5px', lineHeight: '16px',
+                      color: corrente ? '#FFFFFF' : concluida ? '#0E5A12' : ESCURO.texto2
+                    }}>
+                      {item.nome}
+                    </strong>
+                    <span style={{ display: 'block', marginTop: '2px', fontSize: '11px', fontWeight: 600, color: corrente ? '#DCEBFA' : item.travada ? ESCURO.vermelho : concluida ? ESCURO.verde : ESCURO.texto2 }}>
+                      {item.resumo}
+                    </span>
+                  </span>
+                </button>
+                {indice < sequencia.length - 1 && (
+                  <span aria-hidden="true" style={{ flex: '0 0 18px', height: '2px', margin: '0 4px', borderRadius: '2px', background: concluida ? ESCURO.verde : ESCURO.trilho }} />
+                )}
+              </React.Fragment>
+            );
+          })}
+        </div>
+      )}
+
+      {/* Linha 2 (sem fluxo): passos fixos do módulo */}
+      {!(sequencia && sequencia.length > 0) && (
       <div style={{ display: 'flex', alignItems: 'center', marginTop: '16px', overflowX: 'auto', gap: 0 }}>
         {
           PASSOS.map((item, indice) => {
@@ -580,6 +660,7 @@ const CabecalhoBom: React.FC<{
           })
         }
       </div>
+      )}
     </div>
   );
 };
@@ -669,6 +750,11 @@ const ArquiteturaPage: React.FC<IArquiteturaPageProps> = ({
   const [vistaBom, setVistaBom] = React.useState<'etapa' | 'historico'>('etapa');
   // Revisão anterior aberta para consulta ('' = revisão atual).
   const [revisaoVista, setRevisaoVista] = React.useState<string>('');
+  // Menu ⋮ do Administrador do Sistema (como nos ambientes).
+  const [modoEdicaoAdmin, setModoEdicaoAdmin] = React.useState(false);
+  const [modoExecucaoAdmin, setModoExecucaoAdmin] = React.useState(false);
+  // Etapa da sequência aberta para consulta (etapas sem tela no módulo).
+  const [etapaVista, setEtapaVista] = React.useState('');
   React.useEffect(() => { setRevisaoVista(''); }, [bomId]);
   // Rodapé único de ações (fluxo + etapa), sempre no fim da tela.
   const [encaixeFluxo, setEncaixeFluxo] = React.useState<HTMLElement | null>(null);
@@ -1088,7 +1174,8 @@ const ArquiteturaPage: React.FC<IArquiteturaPageProps> = ({
         }
       }
       avisar(`${sucesso}${destino}${todosAvisos.length > 0 ? ` ${todosAvisos.join(' ')}` : ''}`);
-      window.scrollTo(0, 0);
+      setModoExecucaoAdmin(false);
+      setEtapaVista('');
       window.scrollTo(0, 0);
       return [];
     } catch (error) {
@@ -1174,6 +1261,43 @@ const ArquiteturaPage: React.FC<IArquiteturaPageProps> = ({
     const etapa = etapaDe(bom);
     const ultima = visao ? visao.ultimaAnalise[demanda.id] : undefined;
 
+    // Sequência do cabeçalho lida do fluxo publicado: as etapas com
+    // pessoas, na ordem do processo (a mesma regra dos ambientes). Uma
+    // etapa nova no fluxo aparece aqui sem mexer no módulo.
+    const situacaoAtual = estadoFluxo ? situacaoFluxoBom(estadoFluxo.instancia) : undefined;
+    const sequenciaFluxo: IEtapaSequenciaBom[] | undefined = estadoFluxo
+      ? etapasDoFluxo(estadoFluxo.definicao).map(elemento => {
+        const estadoEtapa = estadoDaEtapa(elemento.id, estadoFluxo.instancia);
+        const papel = papelDoElemento(elemento);
+        const resumo =
+          papel === 'goNoGo' && estadoEtapa === 'concluida' && ultima
+            ? `${DECISAO[ultima.decisao].texto} · ${formatarNumero(ultima.pontuacao)} pts`
+            : estadoEtapa === 'atual' ? 'Etapa atual' : estadoEtapa === 'concluida' ? 'Concluída' : 'A fazer';
+        return {
+          id: elemento.id,
+          nome: elemento.nome,
+          estado: estadoEtapa,
+          resumo,
+          aba: abaDoPapel(papel),
+          travada: papel === 'bloqueado' && estadoEtapa === 'atual'
+        };
+      }).concat(estadoFluxo.instancia.status === 'concluido'
+        ? [{
+          id: '__fim',
+          nome: situacaoAtual === 'encerrado' ? 'Demanda encerrada (NO-GO)' : 'B.O.M. aprovado',
+          estado: 'concluida' as const,
+          resumo: 'Fluxo concluído',
+          aba: situacaoAtual === 'encerrado' ? 'gonogo' as const : 'pronto' as const,
+          travada: situacaoAtual === 'encerrado'
+        }]
+        : [])
+      : undefined;
+    const elementoVisto = estadoFluxo && etapaVista ? estadoFluxo.definicao.elementos.find(item => item.id === etapaVista) : undefined;
+    const adminSistema = !!contexto && contexto.perfil === 'Administrador';
+    const fluxoEmAndamento = !!estadoFluxo && estadoFluxo.instancia.status === 'emAndamento';
+    const execucaoAdmin = modoExecucaoAdmin && adminSistema && fluxoEmAndamento;
+    const edicaoAdmin = modoEdicaoAdmin && adminSistema && fluxoEmAndamento;
+
     return (
       <EncaixesRodapeContext.Provider value={encaixesRodape}>
       <section style={{ fontFamily: FONTE }}>
@@ -1188,7 +1312,61 @@ const ArquiteturaPage: React.FC<IArquiteturaPageProps> = ({
           revisoesAnteriores={revisoesArquivadas.map(r => r.revisao)}
           revisaoVista={revisaoVista}
           onRevisao={setRevisaoVista}
+          sequencia={sequenciaFluxo}
+          etapaVista={etapaVista}
+          onEtapaFluxo={item => {
+            if (item.aba && item.estado !== 'futura') {
+              setEtapaVista('');
+              setAba(item.aba);
+              return;
+            }
+            setEtapaVista(item.id === etapaVista || item.id === '__fim' ? '' : item.id);
+          }}
+          acoes={adminSistema && fluxoEmAndamento ? (
+            <MenuAdministrador
+              desabilitado={salvando}
+              onEditar={() => { setModoExecucaoAdmin(false); setModoEdicaoAdmin(true); window.scrollTo(0, 0); }}
+              onExecutar={() => { setModoEdicaoAdmin(false); setModoExecucaoAdmin(true); window.scrollTo(0, 0); }}
+            />
+          ) : undefined}
         />
+
+        {/* Etapa da sequência aberta para consulta (o que ela pede / o que foi preenchido). */}
+        {elementoVisto && estadoFluxo && (() => {
+          const estadoEtapa = estadoDaEtapa(elementoVisto.id, estadoFluxo.instancia);
+          const passo = estadoFluxo.instancia.historico.filter(item => item.elementoId === elementoVisto.id && !item.sistema).slice(-1)[0];
+          return (
+            <div style={{ ...cartao, borderColor: '#9ADDEB' }}>
+              <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'baseline', gap: '10px', marginBottom: '10px' }}>
+                <strong style={{ fontSize: '15px', color: COR.azul }}>{elementoVisto.nome}</strong>
+                <span style={{ fontSize: '12.5px', color: COR.texto2 }}>
+                  {estadoEtapa === 'concluida'
+                    ? `Concluída${passo ? ` por ${passo.executadoPorNome} em ${formatarDataHora(passo.data)}` : ''}`
+                    : estadoEtapa === 'atual'
+                      ? 'Etapa atual — campos e botões no painel do fluxo, logo abaixo.'
+                      : 'Ainda não alcançada — estes campos serão pedidos nela.'}
+                </span>
+                <button type="button" onClick={() => setEtapaVista('')} style={{ marginLeft: 'auto', border: 0, background: 'transparent', color: '#0874CE', fontWeight: 700, cursor: 'pointer', fontFamily: FONTE, fontSize: '12.5px' }}>
+                  Fechar
+                </button>
+              </div>
+              {elementoVisto.instrucoes && (
+                <div style={{ fontSize: '12.5px', color: COR.texto2, marginBottom: '10px', whiteSpace: 'pre-line' }}>{elementoVisto.instrucoes}</div>
+              )}
+              {(elementoVisto.campos || []).length > 0
+                ? (
+                  <CamposLeituraFluxo
+                    campos={elementoVisto.campos || []}
+                    valores={estadoFluxo.instancia.valores}
+                    usuarios={usuarios}
+                    dataverseService={dataverseService}
+                    idPrefixo={`bom-etapa-${elementoVisto.id}`}
+                  />
+                )
+                : <div style={{ fontSize: '12.5px', color: COR.texto2 }}>Esta etapa não tem campos próprios.</div>}
+            </div>
+          );
+        })()}
 
         {revisaoVista && revisoesArquivadas.filter(r => r.revisao === revisaoVista).map(arquivo => (
           <RevisaoObsoletaBom
@@ -1225,12 +1403,45 @@ const ArquiteturaPage: React.FC<IArquiteturaPageProps> = ({
             };
             return (
               <div style={{ marginBottom: '16px' }}>
+                {execucaoAdmin && !podeAgirFluxo && (
+                  <div data-execucao-admin="true" style={{ marginBottom: '10px', padding: '10px 12px', borderRadius: '8px', background: '#FFF7E6', border: '1px solid #F5C26B', fontSize: '12.5px', color: '#7A4B00' }}>
+                    <strong>Executando como administrador.</strong> Os botões da etapa estão liberados no painel abaixo. A ação fica no histórico em seu nome, marcada como administrativa; o comentário é obrigatório e serve de justificativa.{' '}
+                    <button type="button" onClick={() => setModoExecucaoAdmin(false)} style={{ border: 0, background: 'transparent', color: '#0874CE', fontWeight: 700, cursor: 'pointer', fontFamily: FONTE, fontSize: '12.5px', padding: 0 }}>
+                      Sair do modo administrador
+                    </button>
+                  </div>
+                )}
                 <PainelFluxoOrcamento
                   estado={estadoFluxo}
                   dadosResponsaveis={fluxoServico.dadosResponsaveis(bom, { ...estadoFluxo.instancia.valores, ...valoresTela })}
                   vinculos={vinculos}
                   usuarios={usuarios}
-                  podeAgir={podeAgirFluxo}
+                  podeAgir={podeAgirFluxo || execucaoAdmin}
+                  modoEdicaoAdmin={edicaoAdmin}
+                  onSalvarAdmin={async (valoresAdmin, comentarioAdmin) => {
+                    if (!contexto) {
+                      return ['Sem conexão com o Dataverse.'];
+                    }
+                    setSalvando(true);
+                    try {
+                      const resultado = await fluxoServico.editarComoAdministrador(bom, contexto, valoresAdmin, comentarioAdmin);
+                      if (!resultado.ok) {
+                        return resultado.erros;
+                      }
+                      if (resultado.estado) {
+                        setEstadoFluxo(resultado.estado);
+                      }
+                      setModoEdicaoAdmin(false);
+                      await carregar();
+                      avisar(`Edição administrativa salva. O B.O.M. continua na mesma etapa.${resultado.avisos.length > 0 ? ` ${resultado.avisos.join(' ')}` : ''}`);
+                      return [];
+                    } catch (falha) {
+                      return [(falha as Error).message || String(falha)];
+                    } finally {
+                      setSalvando(false);
+                    }
+                  }}
+                  onCancelarEdicaoAdmin={() => setModoEdicaoAdmin(false)}
                   processando={salvando}
                   diagramaAberto={false}
                   rotuloFluxo="Fluxo do B.O.M."
@@ -1242,7 +1453,7 @@ const ArquiteturaPage: React.FC<IArquiteturaPageProps> = ({
                   camposOcultos={comTela || papelFluxo === 'aprovacao' ? CAMPOS_DAS_TELAS_BOM : ['goNoGo']}
                   onValoresAlterados={novos => { extrasPainel.current = novos; }}
                   encaixeCampos={papelFluxo === 'demanda' && aba === 'demanda' ? encaixeDemanda : undefined}
-                  acoesOcultas={principal ? [principal.chave] : []}
+                  acoesOcultas={principal && !execucaoAdmin ? [principal.chave] : []}
                   // Etapas com tela: a tela já explica a etapa e tem o botão.
                   ocultarInstrucoes={comTela}
                   observacaoAcoesOcultas={
@@ -1262,9 +1473,16 @@ const ArquiteturaPage: React.FC<IArquiteturaPageProps> = ({
                     const nome = contexto && contexto.nome ? contexto.nome : '';
                     const anterior = selecaoKit;
                     const aprovada = aprovaSuprimentos && selecaoKit ? marcarReferenciaSuprimentos(selecaoKit, tiposBom, nome) : undefined;
+                    // Administrador agindo fora da sua responsabilidade:
+                    // justificativa obrigatória e ação marcada no histórico.
+                    const comoAdministrador = execucaoAdmin && !podeAgirFluxo;
+                    if (comoAdministrador && !(comentario || '').trim()) {
+                      return Promise.resolve(['Informe no comentário a justificativa da ação executada como administrador.']);
+                    }
                     return acaoFluxo({
                       acaoChave,
                       comentario,
+                      comoAdministrador: comoAdministrador || undefined,
                       valores: () => ({ ...valoresTela, ...valoresPainel }),
                       preparar: aprovada ? async () => {
                         await servico.salvarSelecaoKit(bom.id, aprovada, nome);
@@ -1274,7 +1492,9 @@ const ArquiteturaPage: React.FC<IArquiteturaPageProps> = ({
                         await servico.salvarSelecaoKit(bom.id, anterior, nome);
                         setSelecaoKit(anterior);
                       } : undefined,
-                      sucesso: aprovada ? 'Alterações do Suprimentos aprovadas.' : 'Ação registrada no fluxo do B.O.M.',
+                      sucesso: comoAdministrador
+                        ? 'Ação executada como administrador e registrada no histórico.'
+                        : aprovada ? 'Alterações do Suprimentos aprovadas.' : 'Ação registrada no fluxo do B.O.M.',
                       mostrarErro: false
                     });
                   }}

@@ -8,6 +8,12 @@ começando por "- Novo:", "- Melhoria:" ou "- Correção:". No próximo
 
 ## [Não publicado]
 
+## [1.4.67] - 2026-12-30
+
+- Melhoria: Arquitetura de Soluções — menu ⋮ do Administrador do Sistema no B.O.M., como nos ambientes: "Editar como administrador" (corrige campos do fluxo sem mudar de etapa) e "Executar ação como administrador" (libera os botões da etapa atual no painel do fluxo; comentário obrigatório como justificativa; ação marcada como administrativa no histórico).
+- Melhoria: Arquitetura de Soluções — a sequência de etapas do cabeçalho do B.O.M. passa a vir do fluxo publicado (etapas com pessoas, na ordem do processo): etapas novas no fluxo aparecem sozinhas. Etapas com tela no módulo abrem a aba; as demais mostram o que pedem ou o que foi preenchido, por quem e quando. Sem fluxo, continuam os passos fixos.
+- Correção: Ambientes e B.O.M. — a ordem da sequência de etapas considera o caminho mais longo a partir do Início: uma etapa opcional (ex.: Suprimentos, só no edital) aparece antes da etapa que vem depois dela (ex.: Cálculo de HH), e voltas no fluxo não bagunçam a ordem.
+
 ## [1.4.66] - 2026-12-29
 
 - Melhoria: Arquitetura de Soluções — negociação do Suprimentos (edital). Na etapa Suprimentos, a aba Seleção de kit mostra o quadro "Negociação de valores": o Suprimentos informa o preço negociado de cada código (o preço do CIGAM continua registrado e é o usado nos cálculos; os dois aparecem lado a lado, com diferença e totais) e troca produtos ponto a ponto na Seleção de kit ("Salvar trocas de produto"). "Concluir negociação" compara com o kit aprovado pela Arquitetura: com alterações, vai para a nova tarefa "Aprovar alterações do Suprimentos" (Arquitetura), que mostra o que mudou e aprova (segue ao Cálculo de HH) ou devolve ao Suprimentos com comentário; sem alterações, segue direto ao HH. O B.O.M. pronto mostra o preço negociado abaixo do preço do CIGAM e o total com os preços negociados. Nova etapa "Suprimentos" no B.O.M. (criar-fluxo-bom.ps1 cria a opção; sem ela, grava "Seleção de kit"). Fluxo ARQ-SOL v22 em docs/exemplos.

@@ -59,6 +59,8 @@ import {
 
 import { totalizarItens } from './valoresBom';
 
+import { etapasDoFluxo } from '../ambientes/layoutAmbiente';
+
 import {
   gravarPrecosNegociados,
   marcarReferenciaSuprimentos
@@ -339,7 +341,7 @@ const NOME_ELEMENTO = (c: Cenario): string => {
 // Cenários
 // ------------------------------------------------------------
 
-describe('Fluxo ARQ-SOL completo (pacote v21, dados do módulo)', () => {
+describe('Fluxo ARQ-SOL completo (pacote v22, dados do módulo)', () => {
 
   afterAll(() => {
     if (process.env.RELATORIO_FLUXO) {
@@ -528,6 +530,16 @@ describe('Fluxo ARQ-SOL completo (pacote v21, dados do módulo)', () => {
     expect(c.agir('concluir', c.valoresModulo())).toEqual([]);
     expect(c.instancia.valores.alteracoesSuprimentos).toBe('Não');
     expect(NOME_ELEMENTO(c)).toBe('hh');
+  });
+
+  it('Sequência do cabeçalho vem do fluxo publicado (inclui as etapas novas, na ordem)', () => {
+    const nomes = etapasDoFluxo(montarDefinicao()).map(e => e.nome);
+    const pos = (nome: string): number => nomes.indexOf(nome);
+    expect(pos('Seleção de kit')).toBeGreaterThan(-1);
+    expect(pos('Suprimentos')).toBeGreaterThan(pos('Seleção de kit'));
+    expect(pos('Aprovar alterações do Suprimentos')).toBeGreaterThan(pos('Suprimentos'));
+    expect(pos('Cálculo de HH')).toBeGreaterThan(pos('Suprimentos'));
+    expect(nomes.some(n => /aprova/i.test(n))).toBe(true);
   });
 
   it('C · GO com restrição: parecer obrigatório para liberar o kit', () => {
