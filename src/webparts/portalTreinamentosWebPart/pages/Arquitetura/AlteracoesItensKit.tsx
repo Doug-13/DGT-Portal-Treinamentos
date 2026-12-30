@@ -105,15 +105,18 @@ export interface IModalAlterarItemProps {
   usuarioNome?: string;
   // Etapa Suprimentos: opção "Alterar valor" e valor do item que entra.
   negociacao?: INegociacaoNoItem;
+  // Item que não sai de nenhum ponto (ex.: licença ou servidor do projeto
+  // inteiro): só "Alterar valor".
+  somenteValor?: boolean;
   onConfirmar: (dados: IDadosAlteracaoItem) => void;
   onFechar: () => void;
 }
 
 export const ModalAlterarItem: React.FC<IModalAlterarItemProps> = ({
-  item, nomePonto, quantidadePorPonto, pontosIguais, usuarioNome, negociacao, onConfirmar, onFechar
+  item, nomePonto, quantidadePorPonto, pontosIguais, usuarioNome, negociacao, somenteValor = false, onConfirmar, onFechar
 }) => {
 
-  const [acao, setAcao] = React.useState<AcaoAlteracaoItem | 'valor'>('substituir');
+  const [acao, setAcao] = React.useState<AcaoAlteracaoItem | 'valor'>(somenteValor && negociacao ? 'valor' : 'substituir');
   // Preço negociado: do item atual ("Alterar valor") e do que entra.
   const [valorItemTexto, setValorItemTexto] = React.useState<string>(() => {
     const atual = negociacao && item.codigo ? negociacao.negociadoDe(item.codigo) : undefined;
@@ -243,10 +246,15 @@ export const ModalAlterarItem: React.FC<IModalAlterarItemProps> = ({
           </div>
 
           <div style={{ display: 'flex', gap: '8px', marginBottom: '14px', flexWrap: 'wrap' }}>
-            {opcaoAcao('substituir', 'Substituir por outro item', 'O item sai e outro entra no lugar.')}
+            {!somenteValor && opcaoAcao('substituir', 'Substituir por outro item', 'O item sai e outro entra no lugar.')}
             {negociacao && opcaoAcao('valor', 'Alterar valor', 'Mesmo item, com o preço negociado.', !item.codigo)}
-            {opcaoAcao('remover', 'Só cancelar o item', 'O item sai do kit sem substituto.')}
+            {!somenteValor && opcaoAcao('remover', 'Só cancelar o item', 'O item sai do kit sem substituto.')}
           </div>
+          {somenteValor && (
+            <div style={{ fontSize: '11.5px', color: COR.texto2, margin: '-6px 0 12px' }}>
+              Este item vale para o projeto inteiro (não sai de um ponto): aqui só o valor pode ser negociado. Trocas de software e servidor são feitas na Seleção de kit.
+            </div>
+          )}
 
           {acao === 'valor' && negociacao && (
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: '10px', marginBottom: '4px' }}>

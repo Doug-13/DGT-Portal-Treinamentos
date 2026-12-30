@@ -61,6 +61,7 @@ import EtapaSuprimentos, { ModoSuprimentos } from './EtapaSuprimentos';
 
 import {
   diferencasSuprimentos,
+  alterarItemEmTodosOsPontos,
   gravarPrecosNegociados,
   marcarReferenciaSuprimentos,
   precoNegociado,
@@ -1749,6 +1750,60 @@ const ArquiteturaPage: React.FC<IArquiteturaPageProps> = ({
                       modo={modo}
                       salvando={salvando}
                       trocasNaoSalvas={tiposComRascunho.length > 0}
+                      usuarioNome={nome}
+                      avisoSomenteLeitura={papelFluxo === 'suprimentos' && modo === 'consulta'
+                        ? 'Somente os responsáveis pela etapa Suprimentos podem negociar e trocar itens. Administrador do Sistema: use o menu ⋮ → "Editar como administrador".'
+                        : undefined}
+                      onAlterarValor={async (codigo, valor) => {
+                        if (!selecaoKit) {
+                          return;
+                        }
+                        const atuais: Record<string, number | undefined> = {};
+                        const gravados = selecaoKit.negociacao ? selecaoKit.negociacao.precos : {};
+                        Object.keys(gravados).forEach(chave => { atuais[chave] = gravados[chave].valor; });
+                        atuais[codigo] = valor;
+                        const nova = gravarPrecosNegociados(comReferenciaSuprimentos(selecaoKit, nome), atuais, nome);
+                        await executar(async () => {
+                          await servico.salvarSelecaoKit(bom.id, nova, nome);
+                          setSelecaoKit(nova);
+                        }, valor === undefined ? 'Preço negociado retirado: vale o preço do CIGAM.' : 'Preço negociado gravado.');
+                      }}
+                      onAlterarItem={async (item, dados) => {
+                        if (!selecaoKit) {
+                          return;
+                        }
+                        if (tiposComRascunho.length > 0) {
+                          setErro('Há trocas não salvas na aba "Ver detalhes": salve-as antes de trocar itens pela Negociação de valores.');
+                          window.scrollTo(0, 0);
+                          return;
+                        }
+                        const { selecao: trocada, pontos } = alterarItemEmTodosOsPontos(
+                          comReferenciaSuprimentos(selecaoKit, nome),
+                          tiposBom,
+                          {
+                            acao: dados.acao,
+                            removido: { codigo: item.codigo, descricao: item.descricao, categoria: item.categoria },
+                            adicionado: dados.adicionado,
+                            quantidadePorPonto: dados.quantidadePorPonto,
+                            motivo: dados.motivo
+                          },
+                          nome,
+                          contexto && contexto.usuarioId ? contexto.usuarioId : undefined
+                        );
+                        let nova = trocada;
+                        // Preço negociado do item que entrou (opcional).
+                        if (dados.adicionado && dados.adicionado.codigo && dados.valorNegociado !== undefined) {
+                          const atuais: Record<string, number | undefined> = {};
+                          const gravados = nova.negociacao ? nova.negociacao.precos : {};
+                          Object.keys(gravados).forEach(chave => { atuais[chave] = gravados[chave].valor; });
+                          atuais[dados.adicionado.codigo] = dados.valorNegociado;
+                          nova = gravarPrecosNegociados(nova, atuais, nome);
+                        }
+                        await executar(async () => {
+                          await servico.salvarSelecaoKit(bom.id, nova, nome);
+                          setSelecaoKit(nova);
+                        }, `${dados.acao === 'remover' ? 'Item cancelado' : 'Item substituído'} em ${pontos} ponto(s). Fica no histórico de cada ponto (aba Ver detalhes).`);
+                      }}
                       onSalvar={async valoresPrecos => {
                         if (!selecaoKit) {
                           return;

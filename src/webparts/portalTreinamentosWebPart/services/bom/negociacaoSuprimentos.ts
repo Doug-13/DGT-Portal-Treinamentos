@@ -1,11 +1,17 @@
 import {
+  AcaoAlteracaoItem,
   IItemReferenciaSuprimentos,
   INegociacaoSuprimentos,
   IPrecoNegociado,
-  ISelecaoKit
+  IRefItemBom,
+  ISelecaoKit,
+  mesmoItem,
+  montarBom,
+  normalizarSelecao,
+  novoIdAlteracao
 } from './montadorBom';
 
-import { resultadoConsolidado } from './partesTipoProjeto';
+import { gravarSelecaoDoTipo, resultadoConsolidado, selecaoDoTipo } from './partesTipoProjeto';
 
 // ============================================================
 // NEGOCIAÇÃO DO SUPRIMENTOS (edital / licitação)
@@ -190,3 +196,84 @@ export const precoNegociado = (selecao: ISelecaoKit | undefined, codigo: string)
 
 export const temNegociacao = (selecao?: ISelecaoKit): boolean =>
   !!selecao && !!selecao.negociacao && (Object.keys(selecao.negociacao.precos || {}).length > 0 || !!selecao.negociacao.referencia);
+
+// ------------------------------------------------------------
+// Troca/cancelamento a partir da Negociação de valores (por código):
+// a alteração é registrada em TODOS os pontos (de todos os tipos de
+// projeto) cujo kit tem o item — o mesmo registro que a Seleção de kit
+// faz ponto a ponto (quem, quando, motivo; pode ser desfeita).
+// ------------------------------------------------------------
+
+export interface IPontoComItem {
+  tipo: string;
+  pontoId: string;
+  nomePonto: string;
+  // Quantidade do item em UM ponto (antes de × pontos iguais).
+  quantidadePorPonto: number;
+  pontosIguais: number;
+}
+
+export const pontosComItem = (
+  selecao: ISelecaoKit | undefined,
+  tipos: string[],
+  item: { codigo: string; descricao: string }
+): IPontoComItem[] => {
+  const lista: IPontoComItem[] = [];
+  tipos.forEach(tipo => {
+    const doTipo = selecaoDoTipo(selecao, tipo, tipos);
+    if (!doTipo || doTipo.pontos.length === 0) {
+      return;
+    }
+    montarBom(normalizarSelecao(doTipo)).porPonto.forEach(grupo => {
+      const achado = grupo.itens.find(i => mesmoItem(i, item));
+      if (achado) {
+        const iguais = Math.max(1, grupo.ponto.quantidade);
+        lista.push({ tipo, pontoId: grupo.ponto.id, nomePonto: grupo.ponto.nome, quantidadePorPonto: achado.quantidade / iguais, pontosIguais: iguais });
+      }
+    });
+  });
+  return lista;
+};
+
+export interface IAlteracaoEmTodosOsPontos {
+  acao: AcaoAlteracaoItem;
+  removido: IRefItemBom;
+  adicionado?: IRefItemBom;
+  quantidadePorPonto?: number;
+  motivo: string;
+}
+
+export const alterarItemEmTodosOsPontos = (
+  selecao: ISelecaoKit,
+  tipos: string[],
+  dados: IAlteracaoEmTodosOsPontos,
+  por: string,
+  porId?: string,
+  agora: string = new Date().toISOString()
+): { selecao: ISelecaoKit; pontos: number } => {
+  const alvo = pontosComItem(selecao, tipos, dados.removido);
+  let raiz = selecao;
+  tipos.forEach(tipo => {
+    const ids = alvo.filter(p => p.tipo === tipo).map(p => p.pontoId);
+    if (ids.length === 0) {
+      return;
+    }
+    const doTipo = selecaoDoTipo(raiz, tipo, tipos) as ISelecaoKit;
+    const pontos = doTipo.pontos.map(ponto => ids.indexOf(ponto.id) < 0 ? ponto : {
+      ...ponto,
+      alteracoes: [...(ponto.alteracoes || []), {
+        id: novoIdAlteracao(),
+        acao: dados.acao,
+        removido: dados.removido,
+        ...(dados.adicionado ? { adicionado: dados.adicionado } : {}),
+        ...(dados.quantidadePorPonto !== undefined ? { quantidadePorPonto: dados.quantidadePorPonto } : {}),
+        motivo: dados.motivo,
+        por,
+        ...(porId ? { porId } : {}),
+        em: agora
+      }]
+    });
+    raiz = gravarSelecaoDoTipo(raiz, tipo, tipos, { ...doTipo, pontos });
+  });
+  return { selecao: raiz, pontos: alvo.length };
+};

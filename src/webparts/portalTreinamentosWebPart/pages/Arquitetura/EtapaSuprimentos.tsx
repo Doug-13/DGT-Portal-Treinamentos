@@ -3,12 +3,15 @@ import RodapeAcoes from './RodapeAcoes';
 
 import { COR, botao, cartao, campo, formatarDataHora } from './arquiteturaComum';
 
-import { ISelecaoKit } from '../../services/bom/montadorBom';
+import { IItemBom, ISelecaoKit } from '../../services/bom/montadorBom';
+import { IDadosAlteracaoItem, ModalAlterarItem } from './AlteracoesItensKit';
+import { IconeKit } from './IconesKit';
 import { MapaPrecos, valorDoItem } from '../../services/bom/valoresBom';
 import { resultadoConsolidado } from '../../services/bom/partesTipoProjeto';
 import {
   IDiferencasSuprimentos,
   diferencasSuprimentos,
+  pontosComItem,
   precoNegociado
 } from '../../services/bom/negociacaoSuprimentos';
 
@@ -37,9 +40,17 @@ export interface IEtapaSuprimentosProps {
   trocasNaoSalvas?: boolean;
   onSalvar?: (valores: Record<string, number | undefined>) => Promise<void>;
   onConcluir?: (valores: Record<string, number | undefined>) => Promise<void>;
+  // Botão ⇄ de cada linha: trocar/cancelar o item em todos os pontos onde
+  // ele aparece, ou alterar o valor negociado (gravados na hora).
+  onAlterarItem?: (item: IItemBom, dados: IDadosAlteracaoItem) => Promise<void>;
+  onAlterarValor?: (codigo: string, valor: number | undefined, motivo: string) => Promise<void>;
+  usuarioNome?: string;
+  // Etapa Suprimentos aberta só para consulta: por quê.
+  avisoSomenteLeitura?: string;
 }
 
 interface ILinhaNegociacao {
+  item: IItemBom;
   codigo: string;
   descricao: string;
   quantidade: number;
@@ -64,8 +75,11 @@ const textoDoValor = (valor?: number): string =>
   valor === undefined ? '' : valor.toFixed(2).replace('.', ',');
 
 const EtapaSuprimentos: React.FC<IEtapaSuprimentosProps> = ({
-  selecao, tipos, precos, modo, salvando, trocasNaoSalvas = false, onSalvar, onConcluir
+  selecao, tipos, precos, modo, salvando, trocasNaoSalvas = false, onSalvar, onConcluir,
+  onAlterarItem, onAlterarValor, usuarioNome, avisoSomenteLeitura
 }) => {
+
+  const [alterando, setAlterando] = React.useState<ILinhaNegociacao | undefined>(undefined);
 
   const variosTipos = tipos.length > 1;
 
@@ -78,6 +92,7 @@ const EtapaSuprimentos: React.FC<IEtapaSuprimentosProps> = ({
         return;
       }
       const linha = mapa[item.codigo] || (mapa[item.codigo] = {
+        item,
         codigo: item.codigo, descricao: item.descricao, quantidade: 0, porTipo: {}, cigam: valorDoItem(precos, item.codigo)
       });
       linha.quantidade += item.quantidade;
@@ -188,6 +203,11 @@ const EtapaSuprimentos: React.FC<IEtapaSuprimentosProps> = ({
       {/* Preços: CIGAM × negociado */}
       <div style={{ ...cartao, padding: 0, overflow: 'hidden' }}>
         <div style={{ padding: '14px 18px 8px' }}>
+          {avisoSomenteLeitura && (
+            <div role="note" style={{ marginBottom: '10px', padding: '8px 12px', borderRadius: '8px', background: '#FFF4E5', border: '1px solid #F5D7A8', color: '#7C2D12', fontSize: '12.5px' }}>
+              {avisoSomenteLeitura}
+            </div>
+          )}
           <h3 style={titulo}>
             Negociação de valores
             <span style={{ fontSize: '12.5px', fontWeight: 400, color: COR.texto2 }}>
@@ -196,14 +216,17 @@ const EtapaSuprimentos: React.FC<IEtapaSuprimentosProps> = ({
           </h3>
           <p style={{ margin: 0, fontSize: '12.5px', color: COR.texto2 }}>
             {editavel
-              ? 'Informe o preço unitário negociado com o fornecedor (vazio = sem negociação). O preço do CIGAM continua registrado e é o usado nos cálculos do B.O.M.; os dois aparecem lado a lado. Para trocar um produto, abra a aba "Ver detalhes": lá está o kit de cada tipo de projeto, ponto a ponto.'
+              ? 'Informe o preço unitário negociado (vazio = sem negociação) ou use o botão ⇄ da linha para trocar o item por outro, alterar o valor ou cancelá-lo — a troca vale para todos os pontos onde o item aparece. O preço do CIGAM continua registrado e é o usado nos cálculos; os dois aparecem lado a lado. Para trocar só em um ponto, use a aba "Ver detalhes".'
               : 'Preço do CIGAM e preço negociado pelo Suprimentos, lado a lado. Os cálculos do B.O.M. usam o preço do CIGAM.'}
           </p>
         </div>
         <div style={{ overflowX: 'auto' }}>
           <table style={{ width: '100%', borderCollapse: 'collapse', minWidth: '860px' }}>
             <thead>
-              <tr>{['Código CIGAM', 'Descrição', 'Qtd.', 'Preço CIGAM', 'Preço negociado', 'Diferença', 'Total CIGAM', 'Total negociado'].map((t, i) => <th key={t} style={{ ...th, textAlign: i >= 2 ? 'right' : 'left' }}>{t}</th>)}</tr>
+              <tr>
+                {['Código CIGAM', 'Descrição', 'Qtd.', 'Preço CIGAM', 'Preço negociado', 'Diferença', 'Total CIGAM', 'Total negociado'].map((t, i) => <th key={t} style={{ ...th, textAlign: i >= 2 ? 'right' : 'left' }}>{t}</th>)}
+                {editavel && <th style={{ ...th, textAlign: 'center' }} aria-label="Ações">Ações</th>}
+              </tr>
             </thead>
             <tbody>
               {linhas.map((l, i) => {
@@ -244,6 +267,23 @@ const EtapaSuprimentos: React.FC<IEtapaSuprimentosProps> = ({
                     <td style={{ ...num, fontWeight: negociado !== undefined ? 700 : 400 }}>
                       {negociado !== undefined ? moeda(negociado * l.quantidade) : (l.cigam !== undefined ? moeda(l.cigam * l.quantidade) : '—')}
                     </td>
+                    {editavel && (
+                      <td style={{ ...td, textAlign: 'center' }}>
+                        <button
+                          type="button"
+                          title="Trocar, cancelar ou alterar valor"
+                          aria-label={`Trocar, cancelar ou alterar valor de ${l.descricao}`}
+                          disabled={salvando}
+                          onClick={() => setAlterando(l)}
+                          style={{
+                            display: 'inline-flex', alignItems: 'center', justifyContent: 'center', width: '30px', height: '30px', borderRadius: '7px',
+                            border: `1px solid ${COR.borda}`, background: '#FFFFFF', color: COR.indigo, cursor: salvando ? 'not-allowed' : 'pointer'
+                          }}
+                        >
+                          <IconeKit nome="trocar" tamanho={14} />
+                        </button>
+                      </td>
+                    )}
                   </tr>
                 );
               })}
@@ -256,11 +296,47 @@ const EtapaSuprimentos: React.FC<IEtapaSuprimentosProps> = ({
                 </td>
                 <td style={{ ...num, fontWeight: 800, background: '#EDF0F5', borderTop: `2px solid ${COR.azul}` }}>{moeda(totalCigam)}</td>
                 <td style={{ ...num, fontWeight: 800, background: '#EDF0F5', borderTop: `2px solid ${COR.azul}` }}>{moeda(totalNegociado)}</td>
+                {editavel && <td style={{ ...td, background: '#EDF0F5', borderTop: `2px solid ${COR.azul}` }} />}
               </tr>
             </tfoot>
           </table>
         </div>
       </div>
+
+      {alterando && (() => {
+        // Onde o item aparece: troca/cancelamento vale para todos esses pontos.
+        const pontos = pontosComItem(selecao, tipos, alterando.item);
+        const primeiro = pontos[0];
+        const nomes = pontos.map(p => (variosTipos && p.tipo ? `${p.tipo} · ${p.nomePonto}` : p.nomePonto));
+        return (
+          <ModalAlterarItem
+            item={{ ...alterando.item, quantidade: alterando.quantidade }}
+            nomePonto={pontos.length === 0 ? 'projeto inteiro' : pontos.length === 1 ? nomes[0] : `${pontos.length} pontos (${nomes.slice(0, 3).join(', ')}${nomes.length > 3 ? '…' : ''})`}
+            quantidadePorPonto={primeiro ? primeiro.quantidadePorPonto : alterando.quantidade}
+            pontosIguais={primeiro && pontos.length === 1 ? primeiro.pontosIguais : 1}
+            usuarioNome={usuarioNome}
+            somenteValor={pontos.length === 0}
+            negociacao={{
+              cigamDe: codigo => valorDoItem(precos, codigo),
+              negociadoDe: codigo => precoNegociado(selecao, codigo),
+              onAlterarValor: (codigo, valor, motivo) => {
+                setAlterando(undefined);
+                if (onAlterarValor) {
+                  onAlterarValor(codigo, valor, motivo).catch(() => undefined);
+                }
+              }
+            }}
+            onConfirmar={dados => {
+              const linha = alterando;
+              setAlterando(undefined);
+              if (onAlterarItem) {
+                onAlterarItem(linha.item, dados).catch(() => undefined);
+              }
+            }}
+            onFechar={() => setAlterando(undefined)}
+          />
+        );
+      })()}
 
       {editavel && (
         <div style={{ ...cartao, display: 'flex', gap: '10px', alignItems: 'center', flexWrap: 'wrap' }}>

@@ -8,6 +8,10 @@ começando por "- Novo:", "- Melhoria:" ou "- Correção:". No próximo
 
 ## [Não publicado]
 
+## [1.4.71] - 2026-12-30
+
+- Melhoria: Arquitetura de Soluções — na Negociação de valores (etapa Suprimentos), cada linha ganhou o botão ⇄ "Trocar, cancelar ou alterar valor": substituir ou cancelar o item vale para todos os pontos (de todos os tipos de projeto) onde ele aparece, registrado no histórico de cada ponto; "Alterar valor" grava o preço negociado. Itens do projeto inteiro (licenças, servidor) só têm "Alterar valor". Quando a etapa está só para consulta, a tela explica quem pode negociar e o caminho do administrador.
+
 ## [1.4.70] - 2026-12-30
 
 - Melhoria: Arquitetura de Soluções — na etapa Suprimentos (aba Ver detalhes), o botão de cada item abre "Trocar, cancelar ou alterar valor": além de substituir ou cancelar, o Suprimentos pode "Alterar valor" (preço negociado do mesmo item, com o preço do CIGAM ao lado; vazio volta ao CIGAM) e, ao substituir, informar o preço negociado do item que entra. O preço é gravado na hora e entra nas alterações para a Arquitetura aprovar; a tabela de itens do ponto mostra o preço negociado abaixo do preço do CIGAM.

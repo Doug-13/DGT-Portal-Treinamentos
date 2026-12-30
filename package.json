@@ -1,6 +1,6 @@
 {
   "name": "DGT-Portal-Treinamentos",
-  "version": "1.4.70",
+  "version": "1.4.71",
   "private": true,
   "engines": {
     "node": ">=22.14.0 < 23.0.0"

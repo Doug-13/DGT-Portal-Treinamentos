@@ -1,6 +1,9 @@
 import { ISelecaoKit, novoPonto, selecaoVazia } from './montadorBom';
 import { gravarSelecaoDoTipo } from './partesTipoProjeto';
+import { resultadoConsolidado } from './partesTipoProjeto';
 import {
+  alterarItemEmTodosOsPontos,
+  pontosComItem,
   diferencasSuprimentos,
   gravarPrecosNegociados,
   marcarReferenciaSuprimentos,
@@ -49,6 +52,24 @@ describe('Negociação do Suprimentos', () => {
     expect(resumoDiferencasSuprimentos(dif, true)).toContain('[Locação 24 meses]');
     // Aprovado: vira a nova referência.
     expect(diferencasSuprimentos(marcarReferenciaSuprimentos(trocado, TIPOS, 'Arquiteto'), TIPOS).alterou).toBe(false);
+  });
+
+  it('troca pela Negociação de valores: vale em todos os pontos (de todos os tipos) que têm o item', () => {
+    const base = marcarReferenciaSuprimentos(selecao(2), TIPOS, 'Arquiteto');
+    const item = (resultadoConsolidado(base, TIPOS) as NonNullable<ReturnType<typeof resultadoConsolidado>>).itens.find(i => i.codigo && i.categoria === 'Câmera');
+    expect(item).toBeDefined();
+    if (!item) {
+      return;
+    }
+    const pontos = pontosComItem(base, TIPOS, item);
+    expect(pontos.map(p => p.tipo).sort()).toEqual(TIPOS.slice().sort());
+    const { selecao: cancelada, pontos: n } = alterarItemEmTodosOsPontos(base, TIPOS, {
+      acao: 'remover', removido: { codigo: item.codigo, descricao: item.descricao, categoria: item.categoria }, motivo: 'cliente já tem'
+    }, 'Supply');
+    expect(n).toBe(2);
+    const depois = (resultadoConsolidado(cancelada, TIPOS) as NonNullable<ReturnType<typeof resultadoConsolidado>>).itens;
+    expect(depois.some(i => i.codigo === item.codigo)).toBe(false);
+    expect(diferencasSuprimentos(cancelada, TIPOS).itens.filter(d => d.codigo === item.codigo && d.depois === 0).length).toBe(2);
   });
 
   it('papéis: Suprimentos e a aprovação da Arquitetura; "Supply" não', () => {
