@@ -1772,6 +1772,10 @@ const ArquiteturaPage: React.FC<IArquiteturaPageProps> = ({
                         if (!selecaoKit) {
                           return;
                         }
+                        if (dados.acao === 'remover') {
+                          setErro('Na etapa Suprimentos o item não pode ser cancelado: troque-o por outro ou altere o valor.');
+                          return;
+                        }
                         if (tiposComRascunho.length > 0) {
                           setErro('Há trocas não salvas na aba "Ver detalhes": salve-as antes de trocar itens pela Negociação de valores.');
                           window.scrollTo(0, 0);

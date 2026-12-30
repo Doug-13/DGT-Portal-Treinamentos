@@ -723,6 +723,10 @@ const SelecaoKitEtapa: React.FC<ISelecaoKitEtapaProps> = ({
     if (!ponto || !trocando) {
       return;
     }
+    // Etapa Suprimentos: cancelar item não é permitido.
+    if (negociacao && dados.acao === 'remover') {
+      return;
+    }
     const nova: IAlteracaoItemKit = {
       id: novoIdAlteracao(),
       acao: dados.acao,
@@ -1347,7 +1351,7 @@ const SelecaoKitEtapa: React.FC<ISelecaoKitEtapaProps> = ({
         {!somenteLeitura && (
           <div style={{ ...dica, display: 'flex', alignItems: 'center', gap: '5px' }}>
             <IconeKit nome="trocar" tamanho={13} /> {negociacao
-              ? 'Use o botão ao lado de cada item para trocá-lo por outro, alterar o valor negociado ou cancelá-lo neste ponto.'
+              ? 'Use o botão ao lado de cada item para trocá-lo por outro ou alterar o valor negociado (nesta etapa o item não pode ser cancelado).'
               : 'Use o botão ao lado de cada item para trocá-lo por outro ou cancelá-lo neste ponto.'}
           </div>
         )}

@@ -229,7 +229,7 @@ export const ModalAlterarItem: React.FC<IModalAlterarItemProps> = ({
       >
         <div style={{ padding: '16px 20px', borderBottom: `1px solid ${COR.borda}`, display: 'flex', alignItems: 'center', gap: '8px' }}>
           <IconeKit nome="trocar" tamanho={19} cor={COR.indigo} />
-          <h3 id="titulo-alterar-item" style={{ margin: 0, fontSize: '16px', color: COR.azul }}>{negociacao ? 'Trocar, cancelar ou alterar valor' : 'Trocar ou cancelar item'}</h3>
+          <h3 id="titulo-alterar-item" style={{ margin: 0, fontSize: '16px', color: COR.azul }}>{negociacao ? 'Trocar item ou alterar valor' : 'Trocar ou cancelar item'}</h3>
           <button type="button" aria-label="Fechar" onClick={onFechar} style={{ marginLeft: 'auto', border: 0, background: 'transparent', fontSize: '20px', color: COR.texto2, cursor: 'pointer', lineHeight: 1 }}>×</button>
         </div>
 
@@ -248,7 +248,8 @@ export const ModalAlterarItem: React.FC<IModalAlterarItemProps> = ({
           <div style={{ display: 'flex', gap: '8px', marginBottom: '14px', flexWrap: 'wrap' }}>
             {!somenteValor && opcaoAcao('substituir', 'Substituir por outro item', 'O item sai e outro entra no lugar.')}
             {negociacao && opcaoAcao('valor', 'Alterar valor', 'Mesmo item, com o preço negociado.', !item.codigo)}
-            {!somenteValor && opcaoAcao('remover', 'Só cancelar o item', 'O item sai do kit sem substituto.')}
+            {/* Etapa Suprimentos (negociação): o item não pode ser cancelado, só trocado ou ter o valor alterado. */}
+            {!somenteValor && !negociacao && opcaoAcao('remover', 'Só cancelar o item', 'O item sai do kit sem substituto.')}
           </div>
           {somenteValor && (
             <div style={{ fontSize: '11.5px', color: COR.texto2, margin: '-6px 0 12px' }}>

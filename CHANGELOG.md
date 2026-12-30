@@ -8,6 +8,10 @@ começando por "- Novo:", "- Melhoria:" ou "- Correção:". No próximo
 
 ## [Não publicado]
 
+## [1.4.72] - 2026-12-30
+
+- Correção: Arquitetura de Soluções — na etapa Suprimentos o item não pode mais ser cancelado: a janela do botão ⇄ (Negociação de valores e Ver detalhes) passa a ser "Trocar item ou alterar valor", só com Substituir por outro item e Alterar valor.
+
 ## [1.4.71] - 2026-12-30
 
 - Melhoria: Arquitetura de Soluções — na Negociação de valores (etapa Suprimentos), cada linha ganhou o botão ⇄ "Trocar, cancelar ou alterar valor": substituir ou cancelar o item vale para todos os pontos (de todos os tipos de projeto) onde ele aparece, registrado no histórico de cada ponto; "Alterar valor" grava o preço negociado. Itens do projeto inteiro (licenças, servidor) só têm "Alterar valor". Quando a etapa está só para consulta, a tela explica quem pode negociar e o caminho do administrador.

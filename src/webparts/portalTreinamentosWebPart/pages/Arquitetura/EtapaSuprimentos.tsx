@@ -216,7 +216,7 @@ const EtapaSuprimentos: React.FC<IEtapaSuprimentosProps> = ({
           </h3>
           <p style={{ margin: 0, fontSize: '12.5px', color: COR.texto2 }}>
             {editavel
-              ? 'Informe o preço unitário negociado (vazio = sem negociação) ou use o botão ⇄ da linha para trocar o item por outro, alterar o valor ou cancelá-lo — a troca vale para todos os pontos onde o item aparece. O preço do CIGAM continua registrado e é o usado nos cálculos; os dois aparecem lado a lado. Para trocar só em um ponto, use a aba "Ver detalhes".'
+              ? 'Informe o preço unitário negociado (vazio = sem negociação) ou use o botão ⇄ da linha para trocar o item por outro ou alterar o valor — a troca vale para todos os pontos onde o item aparece (nesta etapa o item não pode ser cancelado). O preço do CIGAM continua registrado e é o usado nos cálculos; os dois aparecem lado a lado. Para trocar só em um ponto, use a aba "Ver detalhes".'
               : 'Preço do CIGAM e preço negociado pelo Suprimentos, lado a lado. Os cálculos do B.O.M. usam o preço do CIGAM.'}
           </p>
         </div>
@@ -271,8 +271,8 @@ const EtapaSuprimentos: React.FC<IEtapaSuprimentosProps> = ({
                       <td style={{ ...td, textAlign: 'center' }}>
                         <button
                           type="button"
-                          title="Trocar, cancelar ou alterar valor"
-                          aria-label={`Trocar, cancelar ou alterar valor de ${l.descricao}`}
+                          title="Trocar item ou alterar valor"
+                          aria-label={`Trocar item ou alterar valor de ${l.descricao}`}
                           disabled={salvando}
                           onClick={() => setAlterando(l)}
                           style={{
