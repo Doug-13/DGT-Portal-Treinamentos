@@ -755,6 +755,8 @@ const ArquiteturaPage: React.FC<IArquiteturaPageProps> = ({
   const [modoExecucaoAdmin, setModoExecucaoAdmin] = React.useState(false);
   // Etapa da sequência aberta para consulta (etapas sem tela no módulo).
   const [etapaVista, setEtapaVista] = React.useState('');
+  // Etapa Suprimentos: "Negociação" (padrão) ou "Ver detalhes" (kit por tipo).
+  const [vistaSuprimentos, setVistaSuprimentos] = React.useState<'negociacao' | 'detalhes'>('negociacao');
   React.useEffect(() => { setRevisaoVista(''); }, [bomId]);
   // Rodapé único de ações (fluxo + etapa), sempre no fim da tela.
   const [encaixeFluxo, setEncaixeFluxo] = React.useState<HTMLElement | null>(null);
@@ -1678,7 +1680,30 @@ const ArquiteturaPage: React.FC<IArquiteturaPageProps> = ({
               ? <div style={{ ...cartao, color: COR.texto2 }}>Carregando a seleção de kit...</div>
               : (
                 <>
-                {(() => {
+                {/* Etapa Suprimentos (e aprovação das alterações): duas abas —
+                    a negociação e o kit por tipo de projeto, só em "Ver detalhes". */}
+                {(papelFluxo === 'suprimentos' || papelFluxo === 'aprovacaoSuprimentos') && (
+                  <div role="tablist" aria-label="Etapa Suprimentos" style={{ display: 'flex', gap: '4px', borderBottom: `2px solid ${COR.borda}`, marginBottom: '14px' }}>
+                    {([['negociacao', 'Negociação de valores'], ['detalhes', variosTipos(tiposBom) ? `Ver detalhes · ${tiposBom.join(', ')}` : 'Ver detalhes do kit']] as Array<['negociacao' | 'detalhes', string]>).map(([chave, rotulo]) => (
+                      <button
+                        key={chave}
+                        type="button"
+                        role="tab"
+                        aria-selected={vistaSuprimentos === chave}
+                        onClick={() => setVistaSuprimentos(chave)}
+                        style={{
+                          padding: '9px 16px', border: 0, marginBottom: '-2px', background: 'transparent', cursor: 'pointer', fontFamily: FONTE,
+                          fontSize: '13px', fontWeight: 700, color: vistaSuprimentos === chave ? COR.azul : COR.texto2,
+                          borderBottom: `3px solid ${vistaSuprimentos === chave ? '#0874CE' : 'transparent'}`
+                        }}
+                      >
+                        {rotulo}
+                        {chave === 'detalhes' && tiposComRascunho.length > 0 && <span style={{ marginLeft: '6px', color: '#B45309' }} title="Trocas não salvas">●</span>}
+                      </button>
+                    ))}
+                  </div>
+                )}
+                {!((papelFluxo === 'suprimentos' || papelFluxo === 'aprovacaoSuprimentos') && vistaSuprimentos === 'detalhes') && (() => {
                   // Negociação com Suprimentos: na etapa do Suprimentos, na
                   // aprovação da Arquitetura e, depois, para consulta.
                   const modo: ModoSuprimentos | undefined =
@@ -1729,6 +1754,7 @@ const ArquiteturaPage: React.FC<IArquiteturaPageProps> = ({
                     />
                   );
                 })()}
+                {!((papelFluxo === 'suprimentos' || papelFluxo === 'aprovacaoSuprimentos') && vistaSuprimentos === 'negociacao') && (<>
                 {abasTipos(
                   Array.from(new Set([...tiposSemKit(selecaoComRascunhos(selecaoKit), tiposBom), ...tiposComRascunho])),
                   tiposComRascunho.length > 0
@@ -1815,6 +1841,7 @@ const ArquiteturaPage: React.FC<IArquiteturaPageProps> = ({
                     }
                   }}
                 />
+                </>)}
                 </>
               )
           )

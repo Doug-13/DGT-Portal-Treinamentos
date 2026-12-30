@@ -8,6 +8,10 @@ começando por "- Novo:", "- Melhoria:" ou "- Correção:". No próximo
 
 ## [Não publicado]
 
+## [1.4.68] - 2026-12-30
+
+- Melhoria: Arquitetura de Soluções — na etapa Suprimentos (e na aprovação das alterações dele), a aba Seleção de kit abre em duas abas: "Negociação de valores" (padrão) e "Ver detalhes", com o kit de cada tipo de projeto (Aquisição, Locação 24/36 meses…) para consultar e trocar produtos por ponto. O kit completo não aparece mais abaixo da negociação.
+
 ## [1.4.67] - 2026-12-30
 
 - Melhoria: Arquitetura de Soluções — menu ⋮ do Administrador do Sistema no B.O.M., como nos ambientes: "Editar como administrador" (corrige campos do fluxo sem mudar de etapa) e "Executar ação como administrador" (libera os botões da etapa atual no painel do fluxo; comentário obrigatório como justificativa; ação marcada como administrativa no histórico).

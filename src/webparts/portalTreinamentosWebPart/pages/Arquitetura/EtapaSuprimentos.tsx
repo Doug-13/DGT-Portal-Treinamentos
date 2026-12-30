@@ -196,7 +196,7 @@ const EtapaSuprimentos: React.FC<IEtapaSuprimentosProps> = ({
           </h3>
           <p style={{ margin: 0, fontSize: '12.5px', color: COR.texto2 }}>
             {editavel
-              ? 'Informe o preço unitário negociado com o fornecedor (vazio = sem negociação). O preço do CIGAM continua registrado e é o usado nos cálculos do B.O.M.; os dois aparecem lado a lado. Para trocar um produto, use a Seleção de kit abaixo, ponto a ponto.'
+              ? 'Informe o preço unitário negociado com o fornecedor (vazio = sem negociação). O preço do CIGAM continua registrado e é o usado nos cálculos do B.O.M.; os dois aparecem lado a lado. Para trocar um produto, abra a aba "Ver detalhes": lá está o kit de cada tipo de projeto, ponto a ponto.'
               : 'Preço do CIGAM e preço negociado pelo Suprimentos, lado a lado. Os cálculos do B.O.M. usam o preço do CIGAM.'}
           </p>
         </div>
@@ -267,7 +267,7 @@ const EtapaSuprimentos: React.FC<IEtapaSuprimentosProps> = ({
           <span style={{ fontSize: '12.5px', color: COR.texto2 }}>
             {invalidos.length > 0 && <span style={{ color: '#B42318', fontWeight: 700 }}>{invalidos.length} preço(s) inválido(s) · </span>}
             {alterado && <span style={{ color: '#B45309', fontWeight: 700 }}>preços não salvos · </span>}
-            {trocasNaoSalvas && <span style={{ color: '#B45309', fontWeight: 700 }}>trocas de produto não salvas na Seleção de kit · </span>}
+            {trocasNaoSalvas && <span style={{ color: '#B45309', fontWeight: 700 }}>trocas de produto não salvas em Ver detalhes · </span>}
             {diferencas.alterou ? 'Com alterações: vai para a Arquitetura aprovar.' : 'Sem alterações: segue para o Cálculo de HH.'}
           </span>
           <RodapeAcoes>
@@ -276,7 +276,7 @@ const EtapaSuprimentos: React.FC<IEtapaSuprimentosProps> = ({
               Salvar preços
             </button>
             <button type="button" style={botao('principal', salvando || invalidos.length > 0 || trocasNaoSalvas)} disabled={salvando || invalidos.length > 0 || trocasNaoSalvas}
-              title={trocasNaoSalvas ? 'Salve as trocas de produto na Seleção de kit antes de concluir' : undefined}
+              title={trocasNaoSalvas ? 'Salve as trocas de produto na aba Ver detalhes antes de concluir' : undefined}
               onClick={() => { if (onConcluir) { onConcluir(valores()).catch(() => undefined); } }}>
               Concluir negociação →
             </button>
