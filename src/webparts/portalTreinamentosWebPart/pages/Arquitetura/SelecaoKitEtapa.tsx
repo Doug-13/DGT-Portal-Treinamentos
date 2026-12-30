@@ -77,6 +77,7 @@ import {
 import {
   HistoricoAlteracoes,
   IDadosAlteracaoItem,
+  INegociacaoNoItem,
   ModalAlterarItem,
   quemQuando
 } from './AlteracoesItensKit';
@@ -116,6 +117,8 @@ export interface ISelecaoKitEtapaProps {
   // Negociação do Suprimentos: só salva (sem "Concluir seleção de kit").
   semConcluir?: boolean;
   rotuloSalvar?: string;
+  // Etapa Suprimentos: "Alterar valor" e preço do item que entra na troca.
+  negociacao?: INegociacaoNoItem;
 }
 
 const VERDE = '#107C10';
@@ -343,7 +346,9 @@ const TabelaItens: React.FC<{
   onDesfazer?: (registro: IAlteracaoAplicada) => void;
   bloqueado?: boolean;
   precos?: MapaPrecos;
-}> = ({ itens, mostrarOrigem, alteracoes, onTrocar, onDesfazer, bloqueado, precos }) => {
+  // Etapa Suprimentos: preço negociado (aparece abaixo do preço do CIGAM).
+  negociadoDe?: (codigo: string) => number | undefined;
+}> = ({ itens, mostrarOrigem, alteracoes, onTrocar, onDesfazer, bloqueado, precos, negociadoDe }) => {
 
   const comValores = !!precos;
   const numero: React.CSSProperties = { padding: '8px 12px', verticalAlign: 'top', textAlign: 'right', whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' };
@@ -433,7 +438,14 @@ const TabelaItens: React.FC<{
           const v = i.codigo && !i.pendente ? valorDoItem(precos, i.codigo) : undefined;
           return (
             <>
-              <td style={{ ...numero, color: COR.azul }}>{v !== undefined ? formatarMoeda(v) : semValorCel(i.codigo && !i.pendente ? 'sem valor' : '—')}</td>
+              <td style={{ ...numero, color: COR.azul }}>
+                {v !== undefined ? formatarMoeda(v) : semValorCel(i.codigo && !i.pendente ? 'sem valor' : '—')}
+                {negociadoDe && i.codigo && negociadoDe(i.codigo) !== undefined && (
+                  <div style={{ fontSize: '11.5px', fontWeight: 700, color: '#8A5A00' }} title="Preço negociado pelo Suprimentos (os cálculos usam o do CIGAM)">
+                    negociado {formatarMoeda(negociadoDe(i.codigo) as number)}
+                  </div>
+                )}
+              </td>
               <td style={{ ...numero, color: COR.azul, fontWeight: 700 }}>{v !== undefined ? formatarMoeda(v * i.quantidade) : '—'}</td>
             </>
           );
@@ -515,6 +527,7 @@ const SelecaoKitEtapa: React.FC<ISelecaoKitEtapaProps> = ({
   modoSimulacao,
   semConcluir = false,
   rotuloSalvar,
+  negociacao,
   onAlterar,
   usuarioNome,
   usuarioId,
@@ -723,6 +736,10 @@ const SelecaoKitEtapa: React.FC<ISelecaoKitEtapaProps> = ({
     };
     mudarPonto({ alteracoes: [...(ponto.alteracoes || []), nova] });
     setTrocando(undefined);
+    // Suprimentos: preço negociado do item que entrou.
+    if (negociacao && dados.adicionado && dados.adicionado.codigo && dados.valorNegociado !== undefined) {
+      negociacao.onAlterarValor(dados.adicionado.codigo, dados.valorNegociado, dados.motivo);
+    }
   };
 
   // Desfazer não apaga: marca a alteração como desfeita (quem, quando).
@@ -1325,10 +1342,13 @@ const SelecaoKitEtapa: React.FC<ISelecaoKitEtapaProps> = ({
           onDesfazer={somenteLeitura ? undefined : desfazerAlteracao}
           bloqueado={bloqueado}
           precos={precos}
+          negociadoDe={negociacao ? negociacao.negociadoDe : undefined}
         />
         {!somenteLeitura && (
           <div style={{ ...dica, display: 'flex', alignItems: 'center', gap: '5px' }}>
-            <IconeKit nome="trocar" tamanho={13} /> Use o botão ao lado de cada item para trocá-lo por outro ou cancelá-lo neste ponto.
+            <IconeKit nome="trocar" tamanho={13} /> {negociacao
+              ? 'Use o botão ao lado de cada item para trocá-lo por outro, alterar o valor negociado ou cancelá-lo neste ponto.'
+              : 'Use o botão ao lado de cada item para trocá-lo por outro ou cancelá-lo neste ponto.'}
           </div>
         )}
 
@@ -1459,6 +1479,10 @@ const SelecaoKitEtapa: React.FC<ISelecaoKitEtapaProps> = ({
           quantidadePorPonto={trocando.quantidade / Math.max(1, ponto.quantidade)}
           pontosIguais={Math.max(1, ponto.quantidade)}
           usuarioNome={usuarioNome}
+          negociacao={negociacao ? {
+            ...negociacao,
+            onAlterarValor: (codigo, valor, motivo) => { negociacao.onAlterarValor(codigo, valor, motivo); setTrocando(undefined); }
+          } : undefined}
           onConfirmar={registrarAlteracao}
           onFechar={() => setTrocando(undefined)}
         />

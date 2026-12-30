@@ -63,6 +63,7 @@ import {
   diferencasSuprimentos,
   gravarPrecosNegociados,
   marcarReferenciaSuprimentos,
+  precoNegociado,
   temNegociacao
 } from '../../services/bom/negociacaoSuprimentos';
 
@@ -133,7 +134,8 @@ import {
 import {
   formatarMoeda,
   mapaPrecosDoCatalogo,
-  totalizarItens
+  totalizarItens,
+  valorDoItem
 } from '../../services/bom/valoresBom';
 import { resumoValoresBom } from '../../services/hh/valoresProjeto';
 
@@ -1794,6 +1796,25 @@ const ArquiteturaPage: React.FC<IArquiteturaPageProps> = ({
                     : undefined}
                   semConcluir={papelFluxo === 'suprimentos'}
                   rotuloSalvar={papelFluxo === 'suprimentos' ? 'Salvar trocas de produto' : undefined}
+                  negociacao={papelFluxo === 'suprimentos' && editavel('suprimentos') && selecaoKit ? {
+                    cigamDe: codigo => valorDoItem(precos, codigo),
+                    negociadoDe: codigo => precoNegociado(selecaoKit, codigo),
+                    // "Alterar valor" (ou o valor do item que entrou na troca):
+                    // grava o preço negociado na hora; as trocas seguem no
+                    // rascunho até "Salvar trocas de produto".
+                    onAlterarValor: (codigo, valor) => {
+                      const nome = contexto && contexto.nome ? contexto.nome : '';
+                      const atuais: Record<string, number | undefined> = {};
+                      const precosAtuais = selecaoKit.negociacao ? selecaoKit.negociacao.precos : {};
+                      Object.keys(precosAtuais).forEach(chave => { atuais[chave] = precosAtuais[chave].valor; });
+                      atuais[codigo] = valor;
+                      const nova = gravarPrecosNegociados(comReferenciaSuprimentos(selecaoKit, nome), atuais, nome);
+                      executar(async () => {
+                        await servico.salvarSelecaoKit(bom.id, nova, nome);
+                        setSelecaoKit(nova);
+                      }, valor === undefined ? 'Preço negociado retirado: vale o preço do CIGAM.' : 'Preço negociado gravado.').catch(() => undefined);
+                    }
+                  } : undefined}
                   semColuna={kitSemColuna}
                   canal={demanda.canal}
                   salvando={salvando}
@@ -1821,7 +1842,9 @@ const ArquiteturaPage: React.FC<IArquiteturaPageProps> = ({
                       // Suprimentos: troca produtos por ponto e só salva
                       // (a negociação é concluída no quadro acima).
                       if (!editavel('kit') && editavel('suprimentos')) {
-                        const comRef = comReferenciaSuprimentos(selecao, nome);
+                        // Os preços negociados ficam como estão gravados (a
+                        // tela do kit só troca produtos).
+                        const comRef = comReferenciaSuprimentos({ ...selecao, negociacao: selecaoKit ? selecaoKit.negociacao : selecao.negociacao }, nome);
                         await executar(async () => {
                           await servico.salvarSelecaoKit(bom.id, comRef, nome);
                           setSelecaoKit(comRef);

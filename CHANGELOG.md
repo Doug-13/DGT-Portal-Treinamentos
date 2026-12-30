@@ -8,6 +8,10 @@ começando por "- Novo:", "- Melhoria:" ou "- Correção:". No próximo
 
 ## [Não publicado]
 
+## [1.4.70] - 2026-12-30
+
+- Melhoria: Arquitetura de Soluções — na etapa Suprimentos (aba Ver detalhes), o botão de cada item abre "Trocar, cancelar ou alterar valor": além de substituir ou cancelar, o Suprimentos pode "Alterar valor" (preço negociado do mesmo item, com o preço do CIGAM ao lado; vazio volta ao CIGAM) e, ao substituir, informar o preço negociado do item que entra. O preço é gravado na hora e entra nas alterações para a Arquitetura aprovar; a tabela de itens do ponto mostra o preço negociado abaixo do preço do CIGAM.
+
 ## [1.4.69] - 2026-12-30
 
 - Correção: Arquitetura de Soluções — em "Editar como administrador" e "Executar ação como administrador", as telas do módulo da etapa atual (ex.: Negociação de valores e trocas do Suprimentos, Seleção de kit, HH) ficam liberadas para o Administrador do Sistema alterar e salvar; antes ficavam só para consulta. Concluir a etapa como administrador continua pelo botão da etapa no painel do fluxo, com comentário.

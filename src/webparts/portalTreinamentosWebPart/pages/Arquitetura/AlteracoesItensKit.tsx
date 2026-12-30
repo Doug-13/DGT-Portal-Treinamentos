@@ -71,7 +71,30 @@ export interface IDadosAlteracaoItem {
   adicionado?: IRefItemBom;
   quantidadePorPonto?: number;
   motivo: string;
+  // Suprimentos: preço negociado do item que entra (opcional).
+  valorNegociado?: number;
 }
+
+// Negociação do Suprimentos: preços do CIGAM e negociados por código.
+export interface INegociacaoNoItem {
+  cigamDe: (codigo: string) => number | undefined;
+  negociadoDe: (codigo: string) => number | undefined;
+  // Grava o preço negociado (undefined = volta ao preço do CIGAM).
+  onAlterarValor: (codigo: string, valor: number | undefined, motivo: string) => void;
+}
+
+const moedaBr = (valor?: number): string =>
+  valor === undefined ? '—' : valor.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+
+const lerValor = (texto: string): number | undefined => {
+  const limpo = texto.trim().replace(/\s/g, '').replace(/^R\$/, '');
+  if (!limpo) {
+    return undefined;
+  }
+  const normalizado = limpo.indexOf(',') >= 0 ? limpo.replace(/\./g, '').replace(',', '.') : limpo;
+  const valor = Number(normalizado);
+  return Number.isFinite(valor) && valor > 0 ? Math.round(valor * 100) / 100 : undefined;
+};
 
 export interface IModalAlterarItemProps {
   item: IItemBom;
@@ -80,15 +103,23 @@ export interface IModalAlterarItemProps {
   quantidadePorPonto: number;
   pontosIguais: number;
   usuarioNome?: string;
+  // Etapa Suprimentos: opção "Alterar valor" e valor do item que entra.
+  negociacao?: INegociacaoNoItem;
   onConfirmar: (dados: IDadosAlteracaoItem) => void;
   onFechar: () => void;
 }
 
 export const ModalAlterarItem: React.FC<IModalAlterarItemProps> = ({
-  item, nomePonto, quantidadePorPonto, pontosIguais, usuarioNome, onConfirmar, onFechar
+  item, nomePonto, quantidadePorPonto, pontosIguais, usuarioNome, negociacao, onConfirmar, onFechar
 }) => {
 
-  const [acao, setAcao] = React.useState<AcaoAlteracaoItem>('substituir');
+  const [acao, setAcao] = React.useState<AcaoAlteracaoItem | 'valor'>('substituir');
+  // Preço negociado: do item atual ("Alterar valor") e do que entra.
+  const [valorItemTexto, setValorItemTexto] = React.useState<string>(() => {
+    const atual = negociacao && item.codigo ? negociacao.negociadoDe(item.codigo) : undefined;
+    return atual !== undefined ? atual.toFixed(2).replace('.', ',') : '';
+  });
+  const [valorNovoTexto, setValorNovoTexto] = React.useState('');
   const [busca, setBusca] = React.useState('');
   const [escolhido, setEscolhido] = React.useState<IRefItemBom | undefined>();
   const [manual, setManual] = React.useState(false);
@@ -131,25 +162,43 @@ export const ModalAlterarItem: React.FC<IModalAlterarItemProps> = ({
 
   const motivoOk = motivo.trim().length >= 3;
   const quantidadeOk = mesmaQuantidade || quantidade >= 1;
-  const podeConfirmar = motivoOk && (acao === 'remover' || (!!novoItem && quantidadeOk));
+  const valorItem = lerValor(valorItemTexto);
+  const valorItemOk = !valorItemTexto.trim() || valorItem !== undefined;
+  const valorNovo = lerValor(valorNovoTexto);
+  const valorNovoOk = !valorNovoTexto.trim() || valorNovo !== undefined;
+  const negociadoAtual = negociacao && item.codigo ? negociacao.negociadoDe(item.codigo) : undefined;
+  const podeConfirmar = motivoOk && (
+    acao === 'remover' ||
+    (acao === 'valor' && !!item.codigo && valorItemOk && valorItem !== negociadoAtual) ||
+    (acao === 'substituir' && !!novoItem && quantidadeOk && valorNovoOk)
+  );
 
   const confirmar = (): void => {
     if (!podeConfirmar) {
+      return;
+    }
+    if (acao === 'valor') {
+      if (negociacao && item.codigo) {
+        negociacao.onAlterarValor(item.codigo, valorItem, motivo.trim());
+      }
       return;
     }
     onConfirmar({
       acao,
       adicionado: acao === 'substituir' ? novoItem : undefined,
       quantidadePorPonto: acao === 'substituir' && !mesmaQuantidade ? quantidade : undefined,
-      motivo: motivo.trim()
+      motivo: motivo.trim(),
+      valorNegociado: acao === 'substituir' && negociacao && novoItem && novoItem.codigo ? valorNovo : undefined
     });
   };
 
   const rotulo: React.CSSProperties = { display: 'block', fontSize: '12px', fontWeight: 700, color: COR.azul, margin: '0 0 5px' };
-  const opcaoAcao = (id: AcaoAlteracaoItem, texto: string, descricao: string): React.ReactElement => (
+  const opcaoAcao = (id: AcaoAlteracaoItem | 'valor', texto: string, descricao: string, desabilitada = false): React.ReactElement => (
     <button
       type="button"
       aria-pressed={acao === id}
+      disabled={desabilitada}
+      title={desabilitada ? 'Item sem código CIGAM: não tem preço para negociar.' : undefined}
       onClick={() => setAcao(id)}
       style={{
         flex: '1 1 0', textAlign: 'left', padding: '10px 12px', borderRadius: '10px', cursor: 'pointer', fontFamily: FONTE,
@@ -177,7 +226,7 @@ export const ModalAlterarItem: React.FC<IModalAlterarItemProps> = ({
       >
         <div style={{ padding: '16px 20px', borderBottom: `1px solid ${COR.borda}`, display: 'flex', alignItems: 'center', gap: '8px' }}>
           <IconeKit nome="trocar" tamanho={19} cor={COR.indigo} />
-          <h3 id="titulo-alterar-item" style={{ margin: 0, fontSize: '16px', color: COR.azul }}>Trocar ou cancelar item</h3>
+          <h3 id="titulo-alterar-item" style={{ margin: 0, fontSize: '16px', color: COR.azul }}>{negociacao ? 'Trocar, cancelar ou alterar valor' : 'Trocar ou cancelar item'}</h3>
           <button type="button" aria-label="Fechar" onClick={onFechar} style={{ marginLeft: 'auto', border: 0, background: 'transparent', fontSize: '20px', color: COR.texto2, cursor: 'pointer', lineHeight: 1 }}>×</button>
         </div>
 
@@ -185,7 +234,7 @@ export const ModalAlterarItem: React.FC<IModalAlterarItemProps> = ({
 
           {/* item que sai */}
           <div style={{ border: `1px solid #F3B8B3`, background: '#FEF6F5', borderRadius: '10px', padding: '10px 12px', marginBottom: '14px' }}>
-            <div style={{ fontSize: '11.5px', color: VERMELHO_ALT, fontWeight: 700, marginBottom: '3px' }}>Sai do kit de {nomePonto}</div>
+            <div style={{ fontSize: '11.5px', color: VERMELHO_ALT, fontWeight: 700, marginBottom: '3px' }}>{acao === 'valor' ? `Item do kit de ${nomePonto}` : `Sai do kit de ${nomePonto}`}</div>
             <div style={{ color: COR.azul, fontWeight: 700, fontSize: '13.5px' }}>{item.descricao}</div>
             <div style={{ fontSize: '12px', color: COR.texto2, marginTop: '2px' }}>
               {item.codigo || 'sem código'} · {item.categoria} · {quantidadePorPonto.toLocaleString('pt-BR')} por ponto
@@ -193,10 +242,39 @@ export const ModalAlterarItem: React.FC<IModalAlterarItemProps> = ({
             </div>
           </div>
 
-          <div style={{ display: 'flex', gap: '8px', marginBottom: '14px' }}>
+          <div style={{ display: 'flex', gap: '8px', marginBottom: '14px', flexWrap: 'wrap' }}>
             {opcaoAcao('substituir', 'Substituir por outro item', 'O item sai e outro entra no lugar.')}
+            {negociacao && opcaoAcao('valor', 'Alterar valor', 'Mesmo item, com o preço negociado.', !item.codigo)}
             {opcaoAcao('remover', 'Só cancelar o item', 'O item sai do kit sem substituto.')}
           </div>
+
+          {acao === 'valor' && negociacao && (
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: '10px', marginBottom: '4px' }}>
+              <div>
+                <span style={rotulo}>Preço CIGAM</span>
+                <div style={{ fontSize: '14px', fontWeight: 700, color: COR.azul, padding: '8px 0' }}>{moedaBr(item.codigo ? negociacao.cigamDe(item.codigo) : undefined)}</div>
+              </div>
+              <div>
+                <span style={rotulo}>Negociado atual</span>
+                <div style={{ fontSize: '14px', fontWeight: 700, color: '#8A5A00', padding: '8px 0' }}>{moedaBr(negociadoAtual)}</div>
+              </div>
+              <div>
+                <label style={rotulo} htmlFor="valor-negociado-item">Novo preço negociado (unitário)</label>
+                <input
+                  id="valor-negociado-item"
+                  autoFocus
+                  inputMode="decimal"
+                  placeholder="Vazio = volta ao preço do CIGAM"
+                  value={valorItemTexto}
+                  onChange={e => setValorItemTexto(e.target.value)}
+                  style={{ ...campo, textAlign: 'right', borderColor: valorItemOk ? COR.borda : VERMELHO_ALT }}
+                />
+              </div>
+              <div style={{ gridColumn: '1 / -1', fontSize: '11.5px', color: COR.texto2 }}>
+                O preço do CIGAM continua registrado; os dois aparecem lado a lado. O preço vale para este código em todo o B.O.M. e é gravado na hora.
+              </div>
+            </div>
+          )}
 
           {acao === 'substituir' && (
             <>
@@ -303,6 +381,28 @@ export const ModalAlterarItem: React.FC<IModalAlterarItemProps> = ({
                   </div>
                 )}
               </div>
+
+              {negociacao && (
+                <div style={{ marginTop: '14px' }}>
+                  <label style={rotulo} htmlFor="valor-negociado-novo">Preço negociado do novo item (opcional)</label>
+                  <div style={{ display: 'flex', gap: '10px', alignItems: 'center', flexWrap: 'wrap' }}>
+                    <input
+                      id="valor-negociado-novo"
+                      inputMode="decimal"
+                      placeholder="—"
+                      disabled={!novoItem || !novoItem.codigo}
+                      value={valorNovoTexto}
+                      onChange={e => setValorNovoTexto(e.target.value)}
+                      style={{ ...campo, width: '160px', textAlign: 'right', borderColor: valorNovoOk ? COR.borda : VERMELHO_ALT }}
+                    />
+                    <span style={{ fontSize: '12px', color: COR.texto2 }}>
+                      {novoItem && novoItem.codigo
+                        ? `Preço CIGAM: ${moedaBr(negociacao.cigamDe(novoItem.codigo))}`
+                        : 'Escolha um item com código CIGAM para informar o preço.'}
+                    </span>
+                  </div>
+                </div>
+              )}
             </>
           )}
 
@@ -328,7 +428,7 @@ export const ModalAlterarItem: React.FC<IModalAlterarItemProps> = ({
         <div style={{ padding: '12px 20px', borderTop: `1px solid ${COR.borda}`, display: 'flex', justifyContent: 'flex-end', gap: '8px' }}>
           <button type="button" style={botao('secundario')} onClick={onFechar}>Cancelar</button>
           <button type="button" style={botao(acao === 'remover' ? 'perigo' : 'principal', !podeConfirmar)} disabled={!podeConfirmar} onClick={confirmar}>
-            {acao === 'remover' ? 'Cancelar item' : 'Substituir item'}
+            {acao === 'remover' ? 'Cancelar item' : acao === 'valor' ? 'Gravar valor' : 'Substituir item'}
           </button>
         </div>
       </div>
